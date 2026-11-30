@@ -1,7 +1,7 @@
 <template>
   <footer class="relative z-10 border-t border-gray-100 px-6 py-8">
     <!-- B 站可在后台配置自定义页脚 HTML；未配置时保留默认页脚 -->
-    <div v-if="footerHtml" class="mx-auto max-w-7xl text-sm text-gray-500" v-html="footerHtml"></div>
+    <div v-if="footerHtml" class="mx-auto max-w-7xl text-center text-sm text-gray-500" v-html="footerHtml"></div>
     <div v-else class="mx-auto max-w-7xl">
       <div class="flex flex-col items-center justify-center gap-4 text-center text-sm text-gray-500 sm:flex-row sm:text-left">
         <p>&copy; {{ currentYear }} Three Router. {{ t('home.footer.allRightsReserved') }}</p>
