@@ -392,6 +392,13 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 		return false
 	}
 
+	if len(requestedModel) > 0 && isUpstreamModelNotFoundError(statusCode, responseBody) &&
+		account.IsCline() && statusCode == http.StatusForbidden {
+		if kind, _ := parseClineError(responseBody); kind != clineErrorNone {
+			s.handleClineError(ctx, account, statusCode, responseBody, sanitizeUpstreamErrorMessage(extractUpstreamErrorMessage(responseBody)))
+			return false
+		}
+	}
 	if len(requestedModel) > 0 && s.HandleUpstreamModelNotFound(ctx, account, requestedModel[0], statusCode, responseBody) {
 		return true
 	}

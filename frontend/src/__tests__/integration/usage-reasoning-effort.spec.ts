@@ -140,6 +140,7 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
+  useRouter: () => ({ resolve: vi.fn(() => ({ href: '/admin/usage/ip' })) }),
 }))
 
 const layoutStub = { template: '<div><slot /></div>' }

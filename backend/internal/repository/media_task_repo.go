@@ -171,7 +171,7 @@ func (r *mediaTaskRepository) ListByUserID(ctx context.Context, userID int64, li
 		offset = 0
 	}
 	tasks, err := query.
-		Order(dbmediatask.ByCreatedAt(entsql.OrderDesc())).
+		Order(dbmediatask.ByCreatedAt(entsql.OrderDesc()), dbmediatask.ByID(entsql.OrderDesc())).
 		Limit(limit).
 		Offset(offset).
 		All(ctx)
@@ -207,7 +207,7 @@ func (r *mediaTaskRepository) ListAdmin(ctx context.Context, userID int64, statu
 		offset = 0
 	}
 	tasks, err := query.
-		Order(dbmediatask.ByCreatedAt(entsql.OrderDesc())).
+		Order(dbmediatask.ByCreatedAt(entsql.OrderDesc()), dbmediatask.ByID(entsql.OrderDesc())).
 		Limit(limit).
 		Offset(offset).
 		All(ctx)
@@ -230,7 +230,7 @@ func (r *mediaTaskRepository) ListProcessingTasks(ctx context.Context, before ti
 			dbmediatask.StatusEQ("processing"),
 			dbmediatask.CreatedAtLTE(before),
 		).
-		Order(dbmediatask.ByCreatedAt(entsql.OrderAsc())).
+		Order(dbmediatask.ByCreatedAt(entsql.OrderAsc()), dbmediatask.ByID(entsql.OrderAsc())).
 		Limit(limit).
 		All(ctx)
 	if err != nil {

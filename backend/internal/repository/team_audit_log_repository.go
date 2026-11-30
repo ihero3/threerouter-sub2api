@@ -1,4 +1,4 @@
-﻿package repository
+package repository
 
 import (
 	"context"
@@ -111,7 +111,7 @@ func (r *teamAuditLogRepository) ListByTeam(ctx context.Context, teamID int64, p
 	}
 
 	list, err := query.
-		Order(teamauditlog.ByCreatedAt(entsql.OrderDesc())).
+		Order(teamauditlog.ByCreatedAt(entsql.OrderDesc()), teamauditlog.ByID(entsql.OrderDesc())).
 		Offset(p.Offset()).
 		Limit(p.Limit()).
 		All(ctx)

@@ -493,6 +493,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.SubscriptionID = &subscription.ID
 	}
 
+	s.applyComplianceRetention(ctx, usageLog)
+
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）
 	if apiKey.GroupID != nil {
 		applyAccountStatsCost(ctx, usageLog, s.channelService, s.billingService,
@@ -1231,4 +1233,33 @@ func cloneImageSizeBreakdown(input map[string]int) map[string]int {
 		output[key] = value
 	}
 	return output
+}
+
+// applyComplianceRetention stamps optional detail-retention metadata on both
+// OpenAI-compatible usage writers. A missing or failing profile lookup must not
+// drop or delay billing, so compliance remains best-effort.
+func (s *OpenAIGatewayService) applyComplianceRetention(ctx context.Context, log *UsageLog) {
+	if s == nil || log == nil {
+		return
+	}
+	applyComplianceRetention(ctx, s.complianceProfileSvc, log.UserID, log)
+}
+
+func applyComplianceRetention(
+	ctx context.Context,
+	profiles *UserComplianceProfileService,
+	userID int64,
+	log *UsageLog,
+) {
+	if profiles == nil || log == nil || userID <= 0 {
+		return
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	aggregateOnly, _, expiresAt, err := profiles.GetEffectiveZDRSettings(lookupCtx, userID)
+	if err != nil {
+		return
+	}
+	log.AggregateOnly = aggregateOnly
+	log.RetentionExpiresAt = expiresAt
 }

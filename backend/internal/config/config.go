@@ -2764,6 +2764,16 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("gateway.user_message_queue.mode", "")
 	viper.SetDefault("update.proxy_url", "")
 
+	// Compliance settings are optional, but still need addressable keys for env-only deployments.
+	viper.SetDefault("compliance.deployment_region", "")
+	viper.SetDefault("compliance.organization_name", "")
+	viper.SetDefault("compliance.legal_entity", "")
+	viper.SetDefault("compliance.dpo_contact", "")
+	viper.SetDefault("compliance.geoip.enabled", false)
+	viper.SetDefault("compliance.geoip.database_path", "")
+	viper.SetDefault("compliance.geoip.fallback_enabled", false)
+	viper.SetDefault("compliance.geoip.asn_database_path", "")
+
 	// sticky_escape_enabled is the one exception to the zero-value rule: its
 	// effective default is true, applied post-unmarshal via a viper.IsSet guard.
 	// Registering false would make IsSet always report true and permanently

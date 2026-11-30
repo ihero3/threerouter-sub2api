@@ -86,6 +86,7 @@ var usageLogInsertColumnNames = [...]string{
 	"session_id",
 	"request_preview",
 	"native_compaction_v2",
+	"retention_expires_at",
 	"created_at",
 }
 
@@ -152,6 +153,7 @@ var usageLogInsertArgTypes = [...]string{
 	"text",        // session_id
 	"text",        // request_preview
 	"boolean",     // native_compaction_v2
+	"timestamptz", // retention_expires_at
 	"timestamptz", // created_at
 }
 
@@ -756,6 +758,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			session_id,
 			request_preview,
 			native_compaction_v2,
+			retention_expires_at,
 			created_at
 		) AS (VALUES `)
 
@@ -851,6 +854,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				session_id,
 				request_preview,
 				native_compaction_v2,
+				retention_expires_at,
 				created_at
 			)
 			SELECT
@@ -916,6 +920,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				session_id,
 				request_preview,
 				native_compaction_v2,
+				retention_expires_at,
 				created_at
 			FROM input
 			ON CONFLICT (request_id, api_key_id) DO NOTHING
@@ -1021,6 +1026,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			session_id,
 			request_preview,
 			native_compaction_v2,
+			retention_expires_at,
 			created_at
 		) AS (VALUES `)
 
@@ -1112,6 +1118,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			session_id,
 			request_preview,
 			native_compaction_v2,
+			retention_expires_at,
 			created_at
 		)
 		SELECT
@@ -1177,6 +1184,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			session_id,
 			request_preview,
 			native_compaction_v2,
+			retention_expires_at,
 			created_at
 		FROM input
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
@@ -1241,6 +1249,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 	billingMode := nullString(log.BillingMode)
 	upstreamRequestID := nullString(log.UpstreamRequestID)
 	sessionID := nullString(log.SessionID)
+	retentionExpiresAt := nullTime(log.RetentionExpiresAt)
 	requestedModel := strings.TrimSpace(log.RequestedModel)
 	if requestedModel == "" {
 		requestedModel = strings.TrimSpace(log.Model)
@@ -1322,6 +1331,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 			sessionID,                      // session_id
 			nullString(log.RequestPreview), // request_preview
 			log.NativeCompactionV2,
+			retentionExpiresAt,
 			createdAt,
 		},
 	}

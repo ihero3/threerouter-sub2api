@@ -2276,7 +2276,7 @@ func TestOpenAIResponses_APIKeyPassthroughPool5xxRetriesThenExhaustsMaxSwitches(
 		nil,
 		nil,
 		cfg,
-	nil,
+		nil,
 	)
 
 	rec := httptest.NewRecorder()
@@ -2378,7 +2378,7 @@ func TestOpenAIResponses_APIKeyPassthroughPoolAuthFailureRetriesThenSwitchesToHe
 				nil,
 				nil,
 				cfg,
-			nil,
+				nil,
 			)
 
 			rec := httptest.NewRecorder()
@@ -2461,7 +2461,7 @@ func TestOpenAIResponses_APIKeyPassthroughSSERateLimitUsesConfiguredPoolRetry(t 
 		nil,
 		nil,
 		cfg,
-	nil,
+		nil,
 	)
 
 	rec := httptest.NewRecorder()
@@ -3334,6 +3334,42 @@ func TestOpenAIResponsesWebSocketSimpleModeRechecksKeyWindows(t *testing.T) {
 				secondPayload: `{"type":"response.create","model":"gpt-5.1"}`,
 				ingressMode:   mode, simpleModeRejectAtRead: 3, secondTurnCloseExpected: true, closeReason: "billing check failed",
 			})
+		})
+	}
+}
+
+func TestOpenAIGatewayJSONErrorCommitsRequestedStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name   string
+		status int
+		write  func(*gin.Context)
+	}{
+		{
+			name:   "handler error response",
+			status: http.StatusForbidden,
+			write: func(c *gin.Context) {
+				(&OpenAIGatewayHandler{}).errorResponse(c, http.StatusForbidden, "permission_error", "forbidden")
+			},
+		},
+		{
+			name:   "streaming aware coded error",
+			status: http.StatusTooManyRequests,
+			write: func(c *gin.Context) {
+				(&OpenAIGatewayHandler{}).handleStreamingAwareErrorWithCode(c, http.StatusTooManyRequests, "rate_limit_error", gatewayQueueFullCode, "busy", false, false)
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			tc.write(c)
+
+			require.Equal(t, tc.status, c.Writer.Status())
+			require.Equal(t, tc.status, rec.Code)
+			require.NotEmpty(t, rec.Body.Bytes())
 		})
 	}
 }

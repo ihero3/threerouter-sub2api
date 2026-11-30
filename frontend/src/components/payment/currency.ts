@@ -1,4 +1,4 @@
-export const DEFAULT_PAYMENT_CURRENCY = 'USD'
+export const DEFAULT_PAYMENT_CURRENCY = 'CNY'
 
 const PAYMENT_CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$',

@@ -118,7 +118,8 @@ func TestHandleUpstreamError_KimiGeneric403StillEscalates(t *testing.T) {
 	shouldDisable := runKimi403(service, account, `{"error":{"message":"policy rejected this request"}}`)
 
 	require.True(t, shouldDisable)
-	require.Equal(t, 1, repo.setErrorCalls, "non-quota 403 keeps the generic escalation path")
+	require.Equal(t, 1, repo.tempCalls, "generic 403 uses temporary cooldown instead of permanent SetError")
+	require.Zero(t, repo.setErrorCalls)
 	require.Equal(t, 0, repo.rateLimitedCalls)
 }
 
@@ -133,9 +134,9 @@ func TestHandleUpstreamError_KimiNonCodingPlanQuotaMessageUsesGeneric403(t *test
 	shouldDisable := runKimi403(service, account, kimiWeeklyQuotaExhaustedBody)
 
 	require.True(t, shouldDisable)
-	require.Equal(t, 1, repo.setErrorCalls, "non-coding-plan account must keep the generic 403 escalation")
+	require.Equal(t, 1, repo.tempCalls, "non-coding-plan account uses generic temporary cooldown")
+	require.Zero(t, repo.setErrorCalls)
 	require.Equal(t, 0, repo.rateLimitedCalls)
-	require.Equal(t, 0, repo.tempCalls)
 }
 
 func TestHandleUpstreamError_NonCNAccessTerminated403KeepsGenericPath(t *testing.T) {

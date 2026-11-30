@@ -97,8 +97,12 @@ func (VideoTask) Edges() []ent.Edge {
 
 func (VideoTask) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("status", "created_at"),
-		index.Fields("user_id", "created_at"),
+		index.Fields("created_at", "id").
+			StorageKey("idx_video_tasks_created_id"),
+		index.Fields("status", "created_at", "id").
+			StorageKey("idx_video_tasks_status_created_id"),
+		index.Fields("user_id", "created_at", "id").
+			StorageKey("idx_video_tasks_user_created_id"),
 		index.Fields("account_id"),
 	}
 }

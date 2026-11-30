@@ -138,6 +138,16 @@ export default defineConfig(({ mode }) => {
               return 'vendor-ui'
             }
 
+            // 富文本编辑器仅在后台博客页使用，避免进入共享首屏依赖。
+            if (id.includes('/@wangeditor/') || id.includes('/slate/') || id.includes('/prosemirror/')) {
+              return 'vendor-editor'
+            }
+
+            // Markdown 仅由懒加载的文档、公告与博客页使用。
+            if (id.includes('/marked/') || id.includes('/dompurify/')) {
+              return 'vendor-markdown'
+            }
+
             // 图表库
             if (id.includes('/chart.js/') || id.includes('/vue-chartjs/')) {
               return 'vendor-chart'

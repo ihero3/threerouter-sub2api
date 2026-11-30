@@ -1417,6 +1417,8 @@ func (s *GatewayService) buildRecordUsageLog(
 		usageLog.LongContextBillingApplied = cost.LongContextBillingApplied
 	}
 
+	applyComplianceRetention(ctx, s.complianceProfileSvc, user.ID, usageLog)
+
 	return usageLog
 }
 

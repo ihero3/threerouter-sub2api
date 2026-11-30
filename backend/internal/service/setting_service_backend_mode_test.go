@@ -60,6 +60,10 @@ func (s *bmUpdateRepoStub) Get(ctx context.Context, key string) (*Setting, error
 
 func (s *bmUpdateRepoStub) GetValue(ctx context.Context, key string) (string, error) {
 	if s.getValueFn == nil {
+		// Settings updates read existing SMTP accounts to preserve blank passwords.
+		if key == SettingKeySMTPAccounts {
+			return "", ErrSettingNotFound
+		}
 		panic("unexpected GetValue call")
 	}
 	return s.getValueFn(ctx, key)
@@ -103,6 +107,9 @@ func TestIsBackendModeEnabled_ReturnsTrue(t *testing.T) {
 
 	repo := &bmRepoStub{
 		getValueFn: func(ctx context.Context, key string) (string, error) {
+			if key == SettingKeySMTPAccounts {
+				return "", ErrSettingNotFound
+			}
 			require.Equal(t, SettingKeyBackendModeEnabled, key)
 			return "true", nil
 		},
@@ -163,6 +170,9 @@ func TestIsBackendModeEnabled_CachesResult(t *testing.T) {
 
 	repo := &bmRepoStub{
 		getValueFn: func(ctx context.Context, key string) (string, error) {
+			if key == SettingKeySMTPAccounts {
+				return "", ErrSettingNotFound
+			}
 			require.Equal(t, SettingKeyBackendModeEnabled, key)
 			return "true", nil
 		},
@@ -184,6 +194,9 @@ func TestUpdateSettings_InvalidatesBackendModeCache(t *testing.T) {
 
 	repo := &bmUpdateRepoStub{
 		getValueFn: func(ctx context.Context, key string) (string, error) {
+			if key == SettingKeySMTPAccounts {
+				return "", ErrSettingNotFound
+			}
 			require.Equal(t, SettingKeyBackendModeEnabled, key)
 			return "true", nil
 		},

@@ -68,6 +68,38 @@ const usersRegisterIPIndexMigration = "251_add_users_register_ip_index_notx.sql"
 const usersRegisterIPIndex = "idx_users_register_ip_created_at"
 const usageLogsCreatedIPUserIndexMigration = "255_add_usage_logs_created_ip_user_index_notx.sql"
 const usageLogsCreatedIPUserIndex = "idx_usage_logs_created_ip_user"
+const usageLogsRetentionIndexMigration = "257_add_usage_logs_retention_index_notx.sql"
+const usageLogsRetentionIndex = "idx_usage_logs_retention_expires"
+const usageLogsDefaultSortIndexMigration = "258_optimize_usage_logs_default_sort_notx.sql"
+const usageLogsDefaultSortIndex = "idx_usage_logs_created_id"
+const usageLogsDropLegacyCreatedIndexMigration = "259_drop_usage_logs_created_at_index_notx.sql"
+const usageLogsLegacyCreatedIndex = "idx_usage_logs_created_at"
+const mediaTaskIndexesMigration = "260_optimize_media_task_indexes_notx.sql"
+const paymentOrderIndexesMigration = "261_optimize_payment_order_indexes_notx.sql"
+const usageCleanupTaskIndexesMigration = "262_optimize_usage_cleanup_task_indexes_notx.sql"
+const mediaTaskMediaKindIndexMigration = "263_restore_media_tasks_media_kind_index_notx.sql"
+const mediaTaskMediaKindIndex = "idx_media_tasks_media_kind_status_created_id"
+
+var mediaTaskIndexes = []string{
+	"idx_media_tasks_created_id",
+	"idx_media_tasks_status_created_id",
+	"idx_media_tasks_user_created_id",
+	"idx_video_tasks_created_id",
+	"idx_video_tasks_status_created_id",
+	"idx_video_tasks_user_created_id",
+}
+
+var paymentOrderIndexes = []string{
+	"idx_payment_orders_created_id",
+	"idx_payment_orders_user_created_id",
+	"idx_payment_orders_status_expires_id",
+	"idx_payment_orders_type_paid_id",
+}
+
+var usageCleanupTaskIndexes = []string{
+	"idx_usage_cleanup_tasks_created_id",
+	"idx_usage_cleanup_tasks_status_created_id",
+}
 
 type migrationChecksumCompatibilityRule struct {
 	fileChecksum       string
@@ -319,9 +351,32 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		return dropInvalidIndexIfPresent(ctx, db, usersRegisterIPIndex)
 	case usageLogsCreatedIPUserIndexMigration:
 		return dropInvalidIndexIfPresent(ctx, db, usageLogsCreatedIPUserIndex)
+	case usageLogsRetentionIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsRetentionIndex)
+	case usageLogsDefaultSortIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsDefaultSortIndex)
+	case usageLogsDropLegacyCreatedIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsLegacyCreatedIndex)
+	case mediaTaskIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, mediaTaskIndexes)
+	case paymentOrderIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, paymentOrderIndexes)
+	case usageCleanupTaskIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, usageCleanupTaskIndexes)
+	case mediaTaskMediaKindIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, mediaTaskMediaKindIndex)
 	default:
 		return nil
 	}
+}
+
+func dropInvalidIndexesIfPresent(ctx context.Context, db migrationConnection, indexNames []string) error {
+	for _, indexName := range indexNames {
+		if err := dropInvalidIndexIfPresent(ctx, db, indexName); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func preparePaymentOrdersOutTradeNoUniqueMigration(ctx context.Context, db migrationConnection) error {

@@ -240,7 +240,7 @@ func newGrokMediaSlotHandler(t *testing.T, oauth, mismatch bool, platforms ...st
 	bindings.writes = 0
 	billing := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil, nil)
 	t.Cleanup(billing.Stop)
-	handler := NewOpenAIGatewayHandler(gateway, concurrency, billing, service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg)
+	handler := NewOpenAIGatewayHandler(gateway, concurrency, billing, service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg, nil)
 	return handler, slots, bindings, upstream
 }
 
@@ -268,7 +268,8 @@ func grokMediaSlotContext(ctx context.Context, generation bool) (*gin.Context, *
 func TestGrokMediaLookupSlotLifecycle(t *testing.T) {
 	for _, scenario := range []string{"normal", "mismatch acquired", "mismatch wait", "full", "queue full", "cancel while waiting", "wait then acquired", "upstream error", "cancel", "panic"} {
 		t.Run(scenario, func(t *testing.T) {
-			h, slots, bindings, upstream := newGrokMediaSlotHandler(t, false, strings.HasPrefix(scenario, "mismatch"))
+			oauth := scenario == "full"
+			h, slots, bindings, upstream := newGrokMediaSlotHandler(t, oauth, strings.HasPrefix(scenario, "mismatch"))
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if scenario == "full" || scenario == "mismatch wait" || scenario == "queue full" || scenario == "cancel while waiting" {

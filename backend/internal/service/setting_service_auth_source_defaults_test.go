@@ -21,7 +21,10 @@ func (s *authSourceDefaultsRepoStub) Get(ctx context.Context, key string) (*Sett
 }
 
 func (s *authSourceDefaultsRepoStub) GetValue(ctx context.Context, key string) (string, error) {
-	panic("unexpected GetValue call")
+	if value, ok := s.values[key]; ok {
+		return value, nil
+	}
+	return "", ErrSettingNotFound
 }
 
 func (s *authSourceDefaultsRepoStub) Set(ctx context.Context, key, value string) error {

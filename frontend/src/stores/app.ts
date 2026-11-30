@@ -6,13 +6,20 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Toast, ToastType, PublicSettings, SiteProfile } from '@/types'
-import { i18n } from '@/i18n'
 import {
   checkUpdates as checkUpdatesAPI,
   type VersionInfo,
   type ReleaseInfo
 } from '@/api/admin/system'
 import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
+
+type AppTranslator = (key: string) => string
+
+let appTranslator: AppTranslator = (key) => key
+
+export function setAppTranslator(translator: AppTranslator): void {
+  appTranslator = translator
+}
 
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================
@@ -223,7 +230,7 @@ export const useAppStore = defineStore('app', () => {
       const message =
         errorMessage ||
         (error as { message?: string }).message ||
-        i18n.global.t('common.unknownError')
+        appTranslator('common.unknownError')
       showError(message)
       return null
     } finally {

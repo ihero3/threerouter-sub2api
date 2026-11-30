@@ -909,6 +909,10 @@ func (s *OpenAIGatewayService) handleOpenAIImagesErrorResponse(
 	requestedModel ...string,
 ) (*OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	if isOpenAIImagesSelfBuiltRequest(ctx) && s.rateLimitService != nil {
+		_ = s.rateLimitService.HandleOpenAIImageCapabilityLoss(ctx, account, resp.StatusCode, body)
+	}
 
 	upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 	upstreamDetail := ""

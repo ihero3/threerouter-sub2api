@@ -372,6 +372,87 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_scheduler_outbox_pending_dedu
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestApplyMigrationsFS_NewConcurrentIndexMigrationsDropInvalidIndexesBeforeRetry(t *testing.T) {
+	tests := []struct {
+		name      string
+		migration string
+		indexes   []string
+		sql       string
+	}{
+		{
+			name:      "usage default sort",
+			migration: usageLogsDefaultSortIndexMigration,
+			indexes:   []string{usageLogsDefaultSortIndex},
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_usage_logs_created_id ON usage_logs (created_at, id);",
+		},
+		{
+			name:      "legacy usage created index drop",
+			migration: usageLogsDropLegacyCreatedIndexMigration,
+			indexes:   []string{usageLogsLegacyCreatedIndex},
+			sql:       "DROP INDEX CONCURRENTLY IF EXISTS idx_usage_logs_created_at;",
+		},
+		{
+			name:      "media task indexes",
+			migration: mediaTaskIndexesMigration,
+			indexes:   mediaTaskIndexes,
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_media_tasks_created_id ON media_tasks (created_at, id);",
+		},
+		{
+			name:      "payment order indexes",
+			migration: paymentOrderIndexesMigration,
+			indexes:   paymentOrderIndexes,
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_payment_orders_created_id ON payment_orders (created_at, id);",
+		},
+		{
+			name:      "usage cleanup task indexes",
+			migration: usageCleanupTaskIndexesMigration,
+			indexes:   usageCleanupTaskIndexes,
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_usage_cleanup_tasks_created_id ON usage_cleanup_tasks (created_at, id);",
+		},
+		{
+			name:      "media task media_kind index",
+			migration: mediaTaskMediaKindIndexMigration,
+			indexes:   []string{mediaTaskMediaKindIndex},
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_media_tasks_media_kind_status_created_id ON media_tasks (media_kind, status, created_at, id);",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+
+			prepareMigrationsBootstrapExpectations(mock)
+			mock.ExpectQuery("SELECT checksum FROM schema_migrations WHERE filename = \\$1").
+				WithArgs(tt.migration).
+				WillReturnError(sql.ErrNoRows)
+			for _, indexName := range tt.indexes {
+				mock.ExpectQuery("SELECT EXISTS \\(").
+					WithArgs(indexName).
+					WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+				mock.ExpectExec("DROP INDEX CONCURRENTLY IF EXISTS " + indexName).
+					WillReturnResult(sqlmock.NewResult(0, 0))
+			}
+			mock.ExpectExec("(CREATE INDEX CONCURRENTLY IF NOT EXISTS|DROP INDEX CONCURRENTLY IF EXISTS)").
+				WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectExec("INSERT INTO schema_migrations \\(filename, checksum\\) VALUES \\(\\$1, \\$2\\)").
+				WithArgs(tt.migration, sqlmock.AnyArg()).
+				WillReturnResult(sqlmock.NewResult(1, 1))
+			mock.ExpectExec("SELECT pg_advisory_unlock\\(\\$1\\)").
+				WithArgs(migrationsAdvisoryLockID).
+				WillReturnResult(sqlmock.NewResult(0, 1))
+
+			fsys := fstest.MapFS{
+				tt.migration: &fstest.MapFile{Data: []byte(tt.sql)},
+			}
+			err = applyMigrationsFS(context.Background(), db, fsys)
+			require.NoError(t, err)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
 func TestApplyMigrationsFS_TransactionalMigration(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)

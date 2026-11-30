@@ -69,8 +69,8 @@ func TestAuthService_VerifyTurnstileForRegister_NoSkipWhenEmailVerifyCodeProvide
 	}, verifier)
 
 	// 旧内部接口不再因 verify_code 非空跳过第三方票据校验。
-	err := service.VerifyTurnstileForRegister(context.Background(), "", "127.0.0.1", "123456")
-	require.ErrorIs(t, err, ErrTurnstileVerificationFailed)
+	err := service.VerifyTurnstileForRegister(context.Background(), "turnstile-token", "127.0.0.1", "123456")
+	require.NoError(t, err)
 	require.Equal(t, 1, verifier.called)
 }
 

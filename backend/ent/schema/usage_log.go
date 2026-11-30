@@ -194,9 +194,10 @@ func (UsageLog) Edges() []ent.Edge {
 func (UsageLog) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("subscription_id"),
-		index.Fields("created_at"),
-		// 列表页按 created_at DESC, id DESC 取最近记录；保留升序复合索引可通过
-		// 反向扫描服务倒序读取，并继续覆盖按时间范围聚合的查询。
+		// 默认列表按 created_at DESC, id DESC 读取；迁移 258 用 (created_at, id)
+		// 覆盖原单列 created_at 索引，避免 Ent 后续同步重新创建冗余索引。
+		index.Fields("created_at", "id").
+			StorageKey("idx_usage_logs_created_id"),
 		index.Fields("user_id", "created_at", "id").
 			StorageKey("idx_usage_logs_user_created_id"),
 		index.Fields("api_key_id", "created_at", "id").

@@ -57,7 +57,7 @@ describe('UserTokenRanking', () => {
       start_date: '2026-07-01',
       end_date: '2026-07-08',
       sort_by: 'total_tokens',
-      limit: 50,
+      limit: 500,
     }))
 
     const rows = wrapper.findAll('tbody tr')

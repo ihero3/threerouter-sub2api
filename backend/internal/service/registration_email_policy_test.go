@@ -93,7 +93,7 @@ func TestRegistrationEmailQuotaRejectsMalformedDomainWhenWhitelistConfigured(t *
 
 	_, _, err := svc.Register(context.Background(), "malformed-email", "password", "")
 
-	require.ErrorIs(t, err, ErrEmailSuffixNotAllowed)
+	require.ErrorIs(t, err, ErrEmailRiskRejected)
 	require.Empty(t, repo.created)
 }
 

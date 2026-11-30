@@ -84,6 +84,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	// 2. Resolve model mapping (same as ForwardAsChatCompletions)
 	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
+	_, rewriteResponseModel := account.ResolveMappedModel(originalModel)
 	if err := validateGPT61SolCompatRequest(body, upstreamModel); err != nil {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
@@ -282,9 +283,9 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 			}
 			return s.sendCCUpstreamRequest(ctx, c, account, targetURL, continuationBody, true, token, customUA, grokCacheIdentity)
 		}
-		result, forwardErr = s.streamRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, len(body), continuation)
+		result, forwardErr = s.streamRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, len(body), rewriteResponseModel, continuation)
 	} else {
-		result, forwardErr = s.bufferRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime)
+		result, forwardErr = s.bufferRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, rewriteResponseModel)
 	}
 	if result != nil {
 		addOpenAIUsage(&result.Usage, bridgeUsage)
@@ -322,6 +323,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	serviceTier *string,
 	startTime time.Time,
 	requestBodyLen int,
+	rewriteResponseModel bool,
 	continuation ...func(prefix string) (*http.Response, error),
 ) (*OpenAIForwardResult, error) {
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -345,7 +347,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	// 复用客户端请求名 originalModel，与主循环的改名掩盖保持一致）。
 	var streamID string
 	var streamCreated int64
-	continuationSend := func(prefix string) (*http.Response, error) { return nil, errors.New("stream continuation not configured") }
+	continuationSend := func(prefix string) (*http.Response, error) {
+		return nil, errors.New("stream continuation not configured")
+	}
 	if len(continuation) > 0 && continuation[0] != nil {
 		continuationSend = continuation[0]
 	}
@@ -413,9 +417,13 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		line = stripEmptyChatToolCallIdentityFromSSELine(line)
 		// 掩盖上游改名/静默降级：把响应里的模型名统一回客户端请求名。
 		// 观测器已在本行上方读取过上游自报值，审计字段不受影响。
-		line = normalizeUpstreamResponseModelSSELine(line, originalModel)
+		if rewriteResponseModel {
+			line = normalizeUpstreamResponseModelSSELine(line, originalModel)
+		}
 
-		line = s.replaceModelInSSELine(line, upstreamModel, originalModel)
+		if rewriteResponseModel {
+			line = s.replaceModelInSSELine(line, upstreamModel, originalModel)
+		}
 		writeLine(line)
 		if line == "" {
 			if !clientDisconnected && clientOutputStarted {
@@ -577,6 +585,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	reasoningEffort *string,
 	serviceTier *string,
 	startTime time.Time,
+	rewriteResponseModel bool,
 ) (*OpenAIForwardResult, error) {
 	requestID := resp.Header.Get("x-request-id")
 
@@ -605,8 +614,10 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	respBody = applyOllamaCloudRawChatCompletionsResponse(account, respBody)
 	// 掩盖上游改名/静默降级：非流式响应体里的模型名统一回客户端请求名。
 	// 上方 observer.ObserveOpenAI / Grok usage 校验读的都是真实上游值。
-	if normalized, changed := normalizeUpstreamResponseModel(respBody, originalModel); changed {
-		respBody = normalized
+	if rewriteResponseModel {
+		if normalized, changed := normalizeUpstreamResponseModel(respBody, originalModel); changed {
+			respBody = normalized
+		}
 	}
 
 	if s.responseHeaderFilter != nil {

@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 import RegisterView from '@/views/auth/RegisterView.vue'
 
 const {
@@ -41,6 +42,13 @@ const publicSettings = {
   github_oauth_enabled: false,
   google_oauth_enabled: false
 }
+
+vi.mock('@/utils/deviceFingerprint', () => ({
+  getDeviceFingerprintSignals: () => ({
+    device_fingerprint: 'test-device',
+    device_signals: reactive({ canvas: 'test-canvas' }),
+  }),
+}))
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
@@ -179,7 +187,9 @@ describe('RegisterView', () => {
       tencent_captcha_ticket: 'ticket',
       tencent_captcha_randstr: 'randstr',
       promo_code: undefined,
-      invitation_code: undefined
+      invitation_code: undefined,
+      device_fingerprint: 'test-device',
+      device_signals: { canvas: 'test-canvas' }
     })
     expect(pushMock).toHaveBeenCalledWith('/dashboard')
   })
@@ -207,7 +217,9 @@ describe('RegisterView', () => {
 
     expect(JSON.parse(sessionStorage.getItem('register_data')!)).toEqual({
       email: 'user@example.com',
-      password: 'secret-123'
+      password: 'secret-123',
+      device_fingerprint: 'test-device',
+      device_signals: { canvas: 'test-canvas' }
     })
     expect(pushMock).toHaveBeenCalledWith('/email-verify')
     expect(registerMock).not.toHaveBeenCalled()

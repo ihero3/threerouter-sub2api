@@ -50,15 +50,15 @@ func entConsumerToService(c *dbent.Consumer) *service.Consumer {
 		return nil
 	}
 	sc := &service.Consumer{
-		ID:          c.ID,
-		TeamID:      c.TeamID,
-		Type:        c.Type,
-		Name:        c.Name,
-		Status:      c.Status,
-		Source:      c.Source,
-		Settings:    c.Settings,
-		CreatedAt:   c.CreatedAt,
-		UpdatedAt:   c.UpdatedAt,
+		ID:        c.ID,
+		TeamID:    c.TeamID,
+		Type:      c.Type,
+		Name:      c.Name,
+		Status:    c.Status,
+		Source:    c.Source,
+		Settings:  c.Settings,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
 	}
 	if c.DepartmentID != nil {
 		sc.DepartmentID = c.DepartmentID
@@ -233,7 +233,7 @@ func (r *consumerRepository) GetByTeam(ctx context.Context, teamID int64, p pagi
 	}
 
 	list, err := query.
-		Order(consumer.ByCreatedAt(entsql.OrderDesc())).
+		Order(consumer.ByCreatedAt(entsql.OrderDesc()), consumer.ByID(entsql.OrderDesc())).
 		Offset(p.Offset()).
 		Limit(p.Limit()).
 		All(ctx)
@@ -251,7 +251,7 @@ func (r *consumerRepository) GetByTeam(ctx context.Context, teamID int64, p pagi
 func (r *consumerRepository) ListByTeam(ctx context.Context, teamID int64) ([]*service.Consumer, error) {
 	list, err := r.activeQuery().
 		Where(consumer.TeamID(teamID)).
-		Order(consumer.ByCreatedAt(entsql.OrderDesc())).
+		Order(consumer.ByCreatedAt(entsql.OrderDesc()), consumer.ByID(entsql.OrderDesc())).
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list consumers by team %d: %w", teamID, err)
@@ -267,7 +267,7 @@ func (r *consumerRepository) ListByTeam(ctx context.Context, teamID int64) ([]*s
 func (r *consumerRepository) ListByDepartment(ctx context.Context, departmentID int64) ([]*service.Consumer, error) {
 	list, err := r.activeQuery().
 		Where(consumer.DepartmentID(departmentID)).
-		Order(consumer.ByCreatedAt(entsql.OrderDesc())).
+		Order(consumer.ByCreatedAt(entsql.OrderDesc()), consumer.ByID(entsql.OrderDesc())).
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list consumers by department %d: %w", departmentID, err)

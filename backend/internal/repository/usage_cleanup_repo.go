@@ -125,12 +125,13 @@ func (r *usageCleanupRepository) ClaimNextPendingTask(ctx context.Context, stale
 			SELECT id
 			FROM usage_cleanup_tasks
 			WHERE status = $1
-				OR (
-					status = $2
-					AND started_at IS NOT NULL
-					AND started_at < NOW() - ($3 * interval '1 second')
-				)
-			ORDER BY created_at ASC
+			UNION ALL
+			SELECT id
+			FROM usage_cleanup_tasks
+			WHERE status = $2
+				AND started_at IS NOT NULL
+				AND started_at < NOW() - ($3 * interval '1 second')
+			ORDER BY id ASC
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
 		)

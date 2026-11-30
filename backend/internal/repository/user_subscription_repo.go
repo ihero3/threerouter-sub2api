@@ -308,12 +308,17 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 		field = usersubscription.FieldCreatedAt
 	}
 
-	// Determine sort order (default: desc)
+	// Determine sort order (default: desc). Keep a deterministic tie-breaker so
+	// LIMIT/OFFSET pagination does not duplicate or skip rows with equal values.
+	order := dbent.Desc(field)
 	if sortOrder == "asc" && sortBy != "" {
-		q = q.Order(dbent.Asc(field))
-	} else {
-		q = q.Order(dbent.Desc(field))
+		order = dbent.Asc(field)
 	}
+	tieOrder := dbent.Desc(usersubscription.FieldID)
+	if sortOrder == "asc" {
+		tieOrder = dbent.Asc(usersubscription.FieldID)
+	}
+	q = q.Order(order, tieOrder)
 
 	subs, err := q.
 		Offset(params.Offset()).

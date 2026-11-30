@@ -472,6 +472,7 @@ type OpenAIGatewayService struct {
 	balanceNotifyService  *BalanceNotifyService
 	settingService        *SettingService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
+	complianceProfileSvc  *UserComplianceProfileService
 	liveAttestation       liveattestation.Provider
 	liveAttestationCipher SecretEncryptor
 

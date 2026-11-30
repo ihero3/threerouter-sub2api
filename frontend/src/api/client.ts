@@ -5,7 +5,6 @@
 
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
 import type { ApiResponse } from '@/types'
-import { getLocale } from '@/i18n'
 import {
   ADMIN_UI_REQUEST_HEADER,
   USER_UI_REQUEST_HEADER,
@@ -17,6 +16,18 @@ import { getAPIBaseURL } from './url'
 export { buildApiUrl, buildGatewayUrl } from './url'
 
 // ==================== Axios Instance Configuration ====================
+
+const LOCALE_STORAGE_KEY = 'sub2api_locale'
+
+function currentRequestLocale(): string {
+  try {
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY)
+    if (saved === 'en' || saved === 'zh') return saved
+    return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  } catch {
+    return 'en'
+  }
+}
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: getAPIBaseURL(),
@@ -48,7 +59,7 @@ apiClient.interceptors.request.use(
 
     // Attach locale for backend translations
     if (config.headers) {
-      config.headers['Accept-Language'] = getLocale()
+      config.headers['Accept-Language'] = currentRequestLocale()
     }
 
     // Attach timezone for all GET requests (backend may use it for default date ranges)

@@ -390,6 +390,14 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			}
 			continue
 		}
+		if slotResult == openAISlotAcquireConcurrencyExhausted {
+			status, errType, code, message := concurrencyErrorResponse(
+				&ConcurrencyError{SlotType: "account", IsTimeout: true},
+				"account",
+			)
+			h.handleStreamingAwareErrorWithCode(c, status, errType, code, message, streamStarted, false)
+			return
+		}
 		if slotResult != openAISlotAcquireOK {
 			return
 		}

@@ -54,16 +54,17 @@ func TestRateLimitService_HandleStreamTruncation_FirstHitNoPenalty(t *testing.T)
 	require.Empty(t, counter.resetCalls)
 }
 
-// 窗口内第二次截断触发降权：写库 + 写运行时阻塞 + 清零计数。
+// 窗口内第三次截断触发降权：写库 + 写运行时阻塞 + 清零计数。
 func TestRateLimitService_HandleStreamTruncation_ThresholdTriggersPenalty(t *testing.T) {
 	repo := &rateLimitAccountRepoStub{}
-	counter := &streamTruncationCounterCacheStub{counts: []int64{1, 2}}
+	counter := &streamTruncationCounterCacheStub{counts: []int64{1, 2, 3}}
 	blocker := &runtimeBlockRecorder{}
 	svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 	svc.SetStreamTruncationCounterCache(counter)
 	svc.SetAccountRuntimeBlocker(blocker)
 	account := &Account{ID: 702, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
 
+	require.False(t, svc.HandleStreamTruncation(context.Background(), account, "gpt-5.5"))
 	require.False(t, svc.HandleStreamTruncation(context.Background(), account, "gpt-5.5"))
 	require.True(t, svc.HandleStreamTruncation(context.Background(), account, "gpt-5.5"))
 

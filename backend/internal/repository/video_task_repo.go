@@ -179,7 +179,7 @@ func (r *videoTaskRepository) ListByUserID(ctx context.Context, userID int64, li
 		offset = 0
 	}
 	tasks, err := query.
-		Order(dbvideotask.ByCreatedAt(entsql.OrderDesc())).
+		Order(dbvideotask.ByCreatedAt(entsql.OrderDesc()), dbvideotask.ByID(entsql.OrderDesc())).
 		Limit(limit).
 		Offset(offset).
 		All(ctx)
@@ -212,7 +212,7 @@ func (r *videoTaskRepository) ListAdmin(ctx context.Context, userID int64, statu
 		offset = 0
 	}
 	tasks, err := query.
-		Order(dbvideotask.ByCreatedAt(entsql.OrderDesc())).
+		Order(dbvideotask.ByCreatedAt(entsql.OrderDesc()), dbvideotask.ByID(entsql.OrderDesc())).
 		Limit(limit).
 		Offset(offset).
 		All(ctx)
@@ -235,7 +235,7 @@ func (r *videoTaskRepository) ListProcessingTasks(ctx context.Context, before ti
 			dbvideotask.StatusEQ("processing"),
 			dbvideotask.CreatedAtLTE(before),
 		).
-		Order(dbvideotask.ByCreatedAt(entsql.OrderAsc())).
+		Order(dbvideotask.ByCreatedAt(entsql.OrderAsc()), dbvideotask.ByID(entsql.OrderAsc())).
 		Limit(limit).
 		All(ctx)
 	if err != nil {

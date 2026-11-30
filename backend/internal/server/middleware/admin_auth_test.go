@@ -178,6 +178,14 @@ func (s *stubUserRepo) ListWithFilters(ctx context.Context, params pagination.Pa
 	panic("unexpected ListWithFilters call")
 }
 
+func (s *stubUserRepo) GetSharedUsageIPs(ctx context.Context) (map[string]bool, error) {
+	panic("unexpected GetSharedUsageIPs call")
+}
+
+func (s *stubUserRepo) GetLatestUsedIPByUserIDs(ctx context.Context, userIDs []int64) (map[int64]string, error) {
+	panic("unexpected GetLatestUsedIPByUserIDs call")
+}
+
 func (s *stubUserRepo) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs []int64) (map[int64]*time.Time, error) {
 	panic("unexpected GetLatestUsedAtByUserIDs call")
 }

@@ -14,7 +14,14 @@ import (
 // 最后一次调用的时间（不限当前 IP），而不是 users.last_active_at（登录即刷新）。
 // 若某用户只有历史记录、之后再无调用，仍返回其真实的最后调用时间。
 func (r *usageLogRepository) ListUsersByIP(ctx context.Context, ip string, params pagination.PaginationParams) ([]service.UsageIPUser, *pagination.PaginationResult, error) {
-	const where = `EXISTS (SELECT 1 FROM usage_logs x WHERE x.user_id = u.id AND x.ip_address = $1)`
+	// Keep the candidate set bounded and let the primary-key index on users
+	// drive the outer query. EXISTS made the planner execute an IP-log probe for
+	// every user even when the page exposed only a handful of matches.
+	const where = `u.id IN (
+		SELECT DISTINCT x.user_id
+		FROM usage_logs x
+		WHERE x.ip_address = $1
+	)`
 
 	var total int64
 	rows, err := r.sql.QueryContext(ctx, `SELECT COUNT(*) FROM users u WHERE `+where, ip)

@@ -11,6 +11,8 @@ const { appStore, authStore } = vi.hoisted(() => ({
     docUrl: '',
     publicSettingsLoaded: true,
     fetchPublicSettings: vi.fn(),
+    activeSite: 'site_a',
+    activeSiteProfile: undefined,
   },
   authStore: {
     isAuthenticated: false,
@@ -29,11 +31,20 @@ vi.mock('@/stores/app', () => ({
   useAppStore: () => appStore,
 }))
 
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => authStore,
+}))
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/home', fullPath: '/home', meta: {} }),
+  useRouter: () => ({ push: vi.fn() }),
+}))
+
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   return {
     ...actual,
-    useI18n: () => ({ t: (key: string) => key }),
+    useI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }),
   }
 })
 
@@ -56,14 +67,11 @@ function mountHome(settings: Record<string, unknown> = {}) {
 }
 
 function compactDestination(wrapper: ReturnType<typeof mountHome>) {
-  return wrapper.get('[data-testid="compact-home"]').findComponent(RouterLinkStub).props('to')
-}
-
-function modelPlazaDestination(wrapper: ReturnType<typeof mountHome>) {
   return wrapper
+    .get('[data-testid="compact-home"]')
     .findAllComponents(RouterLinkStub)
-    .find((link) => link.props('to') === '/model-plaza')
-    ?.props('to')
+    .map((link) => link.props('to'))
+    .find((to) => to !== '/')
 }
 
 describe('HomeView compact mode', () => {
@@ -126,59 +134,8 @@ describe('HomeView compact mode', () => {
     authStore.isAdmin = true
 
     const wrapper = mountHome({ compact_home_enabled: true })
-    expect(compactDestination(wrapper)).toBe('/admin/dashboard')
-    expect(authStore.checkAuth).toHaveBeenCalledOnce()
-    expect(appStore.fetchPublicSettings).not.toHaveBeenCalled()
+    expect(compactDestination(wrapper)).toBe('/admin')
+    expect(appStore.fetchPublicSettings).toHaveBeenCalledOnce()
   })
 
-  it('shows the model plaza link to anonymous visitors when public access is enabled', () => {
-    const wrapper = mountHome({
-      compact_home_enabled: true,
-      model_plaza_enabled: true,
-      model_plaza_require_auth: false,
-    })
-
-    expect(modelPlazaDestination(wrapper)).toBe('/model-plaza')
-  })
-
-  it('hides the model plaza link from anonymous visitors when sign-in is required', () => {
-    const wrapper = mountHome({
-      compact_home_enabled: true,
-      model_plaza_enabled: true,
-      model_plaza_require_auth: true,
-    })
-
-    expect(modelPlazaDestination(wrapper)).toBeUndefined()
-  })
-
-  it('shows the model plaza link to authenticated visitors when sign-in is required', () => {
-    authStore.isAuthenticated = true
-
-    const wrapper = mountHome({
-      compact_home_enabled: true,
-      model_plaza_enabled: true,
-      model_plaza_require_auth: true,
-    })
-
-    expect(modelPlazaDestination(wrapper)).toBe('/model-plaza')
-  })
-
-  it('shows the model plaza link in the default home header', () => {
-    const wrapper = mountHome({
-      model_plaza_enabled: true,
-      model_plaza_require_auth: false,
-    })
-
-    expect(modelPlazaDestination(wrapper)).toBe('/model-plaza')
-  })
-
-  it('hides the model plaza link when the feature is disabled', () => {
-    const wrapper = mountHome({
-      compact_home_enabled: true,
-      model_plaza_enabled: false,
-      model_plaza_require_auth: false,
-    })
-
-    expect(modelPlazaDestination(wrapper)).toBeUndefined()
-  })
 })

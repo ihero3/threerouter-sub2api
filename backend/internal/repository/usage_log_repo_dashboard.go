@@ -377,26 +377,28 @@ type UserDashboardStats = usagestats.UserDashboardStats
 // PlatformDashboardStats 单平台用量明细
 type PlatformDashboardStats = usagestats.PlatformDashboardStats
 
+// userDashboardAPIKeyCountsQuery keeps total and active key counts in one scan.
+const userDashboardAPIKeyCountsQuery = `
+	SELECT
+		COUNT(*) AS total_api_keys,
+		COUNT(*) FILTER (WHERE status = $2) AS active_api_keys
+	FROM api_keys
+	WHERE user_id = $1
+	  AND deleted_at IS NULL
+`
+
 // GetUserDashboardStats 获取用户专属的仪表盘统计
 func (r *usageLogRepository) GetUserDashboardStats(ctx context.Context, userID int64) (*UserDashboardStats, error) {
 	stats := &UserDashboardStats{}
 	today := timezone.Today()
 
-	// API Key 统计
+	// API Key totals share one scan instead of issuing two COUNT queries.
 	if err := scanSingleRow(
 		ctx,
 		r.sql,
-		"SELECT COUNT(*) FROM api_keys WHERE user_id = $1 AND deleted_at IS NULL",
-		[]any{userID},
-		&stats.TotalAPIKeys,
-	); err != nil {
-		return nil, err
-	}
-	if err := scanSingleRow(
-		ctx,
-		r.sql,
-		"SELECT COUNT(*) FROM api_keys WHERE user_id = $1 AND status = $2 AND deleted_at IS NULL",
+		userDashboardAPIKeyCountsQuery,
 		[]any{userID, service.StatusActive},
+		&stats.TotalAPIKeys,
 		&stats.ActiveAPIKeys,
 	); err != nil {
 		return nil, err
