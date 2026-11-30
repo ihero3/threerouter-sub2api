@@ -204,7 +204,7 @@
           <div class="wrap mode-inner">
             <div class="mode-copy">
               <p class="kicker">{{ mode.kicker }}</p>
-              <h3><span class="mode-no">0{{ mi + 1 }}</span>{{ mode.title }}</h3>
+              <h3>{{ mode.title }}</h3>
               <p class="mode-desc">{{ mode.desc }}</p>
               <ul>
                 <li v-for="item in mode.items" :key="item">{{ item }}</li>
@@ -1639,7 +1639,7 @@ function initReveal() {
 }
 
 .sec-head > p:not(.kicker) {
-  max-width: 860px;
+  max-width: 1050px;
   margin-top: 20px;
   font-size: 19.5px;
   line-height: 1.9;
@@ -2047,8 +2047,8 @@ function initReveal() {
 
 /* 主卡底部：实体隔离关系图，填满跨行留下的空间并强化「防穿帮」主题 */
 .entity-map {
-  margin-top: auto;
-  padding-top: 46px;
+  margin-top: 222px;
+  padding-top: 36px;
   display: flex;
   flex-direction: column;
   gap: 16px;
