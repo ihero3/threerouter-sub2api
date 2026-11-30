@@ -292,7 +292,7 @@ export default {
       geminiCliDesc: '导入为 Gemini CLI 配置'
     },
     // 配额和有效期
-    quotaLimit: '额度限制',
+    quotaLimit: '额度限制（可选）',
     quotaAmount: '额度金额 (USD)',
     quotaAmountPlaceholder: '输入 USD 额度限制',
     quotaAmountHint: '设置此密钥可消费的最大金额。0 = 无限制。',
@@ -486,7 +486,34 @@ export default {
       detailAccuracy: '定位精度',
       detailCoordinates: '坐标',
     },
-    tabs: { usage: '用量明细', errors: '错误请求', ranking: '用户排行', ipRanking: 'IP 排行' },
+    tabs: { usage: '用量明细', errors: '错误请求', bonus: '赠送额度', ranking: '用户排行', ipRanking: 'IP 排行' },
+    hourlyBonus: {
+      currentHour: '本小时赠送额度',
+      currentHourHint: '充值用户每小时自动获得一份免费 token 额度，先用赠送额度、用完再扣余额',
+      remaining: '剩余 {tokens}',
+      usedLabel: '已用',
+      bonusLabel: '赠送',
+      resetHint: '每小时整点重置，未用完的赠送额度自动作废、不累积到下一小时',
+      noBonus: '当前没有可用的每小时赠送额度（未充值或运营未开启该功能）',
+      time: '时间',
+      bonus: '赠送额度',
+      used: '已用',
+      remainingCol: '剩余',
+      status: '状态',
+      statusActive: '进行中',
+      statusExpired: '已作废',
+      empty: '最近 24 小时暂无赠送额度记录',
+      loadFailed: '加载赠送额度记录失败',
+      totalUsed: '最近 24 小时共消耗 {tokens} token',
+      cumulativeTitle: '累计赠送额度',
+      cumulativeHint: '赠送累计不超过「累计充值额换算额度」。每小时只要用了赠送，即按整小时赠送额度计入累计，未用完部分整点作废；送满后再次充值即可继续赠送',
+      cumulativeUsedLabel: '累计已赠送',
+      cumulativeCapLabel: '累计上限',
+      cumulativeRemaining: '还可赠送 {tokens}',
+      cumulativeExhausted: '赠送额度已达上限，充值后可继续赠送',
+      cumulativeUncapped: '未按充值额封顶，每小时额度内不限总量',
+      rechargedAmount: '累计充值 ${amount}'
+    },
     errors: {
       time: '时间', model: '模型', endpoint: '端点', status: '状态码',
       category: '分类', platform: '平台', message: '错误信息',
@@ -773,7 +800,9 @@ export default {
       line2: '被邀请用户充值后，你可获得 {rate} 的返利额度。',
       line3: '返利额度可随时转入账户余额。',
       line4: '新产生的返利需要经过冻结期后才能提现。',
-      registerReward: '每通过您的邀请链接成功注册 1 名新用户，您将立即获得 $6 注册奖励（直接计入返利额度）。'
+      registerReward: '每通过您的邀请链接成功注册 1 名新用户，您将立即获得 {amount} 注册奖励（直接计入返利额度）。',
+      requireInviterRecharged: '需要您自己先充值过，被邀请用户的充值才会产生返利；双方都充值后才返。',
+      rebateCapByInviterRecharge: '您累计获得的返利不会超过您自己累计实充的金额，额度用尽后新的返利不再计提。'
     }
   },
 

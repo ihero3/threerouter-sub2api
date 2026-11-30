@@ -153,7 +153,7 @@ func (r *teamRepository) GetByID(ctx context.Context, id int64) (*service.Team, 
 func (r *teamRepository) GetByOwnerID(ctx context.Context, ownerID int64) ([]*service.Team, error) {
 	list, err := r.activeQuery().
 		Where(team.OwnerID(ownerID)).
-		Order(team.ByCreatedAt(entsql.OrderDesc())).
+		Order(team.ByCreatedAt(entsql.OrderDesc()), team.ByID(entsql.OrderDesc())).
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get teams by owner %d: %w", ownerID, err)
@@ -175,7 +175,7 @@ func (r *teamRepository) List(ctx context.Context, p pagination.PaginationParams
 	}
 
 	list, err := query.
-		Order(team.ByCreatedAt(entsql.OrderDesc())).
+		Order(team.ByCreatedAt(entsql.OrderDesc()), team.ByID(entsql.OrderDesc())).
 		Offset(p.Offset()).
 		Limit(p.Limit()).
 		All(ctx)

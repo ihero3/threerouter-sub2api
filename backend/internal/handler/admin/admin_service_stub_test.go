@@ -18,8 +18,6 @@ type stubAdminService struct {
 	openAISchedulerScorePoolAccounts    []service.Account
 	schedulerScoreFilterCalls           int
 	openAISchedulerScorePoolCalls       int
-	ticketFlagUserID                    int64
-	ticketFlagged                       bool
 	proxies                             []service.Proxy
 	proxyCounts                         []service.ProxyWithAccountCount
 	redeems                             []service.RedeemCode
@@ -224,13 +222,6 @@ func (s *stubAdminService) GetUserAPIKeys(ctx context.Context, userID int64, pag
 
 func (s *stubAdminService) GetUserUsageStats(ctx context.Context, userID int64, period string) (any, error) {
 	return map[string]any{"user_id": userID}, nil
-}
-
-// SetUserTicketFlag 工单标记桩：仅记录入参，供断言使用。
-func (s *stubAdminService) SetUserTicketFlag(ctx context.Context, userID int64, flagged bool) error {
-	s.ticketFlagUserID = userID
-	s.ticketFlagged = flagged
-	return nil
 }
 
 func (s *stubAdminService) GetUserRPMStatus(ctx context.Context, userID int64) (*service.UserRPMStatus, error) {

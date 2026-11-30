@@ -34,9 +34,9 @@ func newContextBoundBlockingReadCloser(data []byte) *contextBoundBlockingReadClo
 
 func (r *contextBoundBlockingReadCloser) Read(p []byte) (int, error) {
 	if r.offset < len(r.data) {
-		n := copy(p, r.data[r.offset:])
-		r.offset += n
-		return n, nil
+		p[0] = r.data[r.offset]
+		r.offset++
+		return 1, nil
 	}
 	select {
 	case <-r.ctx.Done():
@@ -47,10 +47,7 @@ func (r *contextBoundBlockingReadCloser) Read(p []byte) (int, error) {
 }
 
 func (r *contextBoundBlockingReadCloser) Close() error {
-	select {
-	case <-r.ctx.Done():
-	case <-r.forceClose:
-	}
+	r.forceUnblock()
 	return nil
 }
 

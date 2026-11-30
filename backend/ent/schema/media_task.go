@@ -106,8 +106,14 @@ func (MediaTask) Edges() []ent.Edge {
 
 func (MediaTask) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("media_kind", "status", "created_at"),
-		index.Fields("user_id", "created_at"),
+		index.Fields("created_at", "id").
+			StorageKey("idx_media_tasks_created_id"),
+		index.Fields("status", "created_at", "id").
+			StorageKey("idx_media_tasks_status_created_id"),
+		index.Fields("user_id", "created_at", "id").
+			StorageKey("idx_media_tasks_user_created_id"),
+		index.Fields("media_kind", "status", "created_at", "id").
+			StorageKey("idx_media_tasks_media_kind_status_created_id"),
 		index.Fields("account_id"),
 	}
 }

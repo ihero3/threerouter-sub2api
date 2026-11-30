@@ -16,6 +16,7 @@
           <a href="#faq">常见问题</a>
         </div>
         <div class="nav-actions">
+          <LocaleSwitcher v-if="showLanguageSwitcher" class="nav-locale" />
           <router-link :to="dashboardPath" class="nav-login">{{ isAuthenticated ? '控制台' : '登录' }}</router-link>
           <button
             class="theme-toggle"
@@ -385,12 +386,15 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useSEO } from '@/composables/useSEO'
+import { useLocaleAccess } from '@/composables/useLocaleAccess'
 import { sanitizeUrl } from '@/utils/url'
+import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import PromoBanner from '@/components/common/PromoBanner.vue'
 import PublicSiteFooter from '@/components/layout/PublicSiteFooter.vue'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const { localeSwitcherVisible: showLanguageSwitcher } = useLocaleAccess()
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const dashboardPath = computed(() => authStore.isAuthenticated ? (authStore.isAdmin ? '/admin' : '/dashboard') : '/login')
@@ -902,6 +906,31 @@ function initReveal() {
 
 .nav-login:hover {
   color: var(--ink);
+}
+
+.nav-actions :deep(.nav-locale > button) {
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.nav-actions :deep(.nav-locale > button:hover) {
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+.nav-actions :deep(.nav-locale .absolute) {
+  background: var(--surface);
+  border-color: var(--rule);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.4);
+}
+
+.nav-actions :deep(.nav-locale .absolute button) {
+  color: var(--ink);
+}
+
+.nav-actions :deep(.nav-locale .absolute button:hover) {
+  background: var(--surface-1);
 }
 
 .theme-toggle {
@@ -2819,6 +2848,12 @@ function initReveal() {
 }
 
 @media (max-width: 560px) {
+  .nav-actions {
+    gap: 8px;
+  }
+  .nav-actions :deep(.nav-locale > button) {
+    padding: 4px 6px;
+  }
   .brand-text small {
     display: none;
   }

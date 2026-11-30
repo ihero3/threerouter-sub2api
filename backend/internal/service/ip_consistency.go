@@ -17,19 +17,20 @@ import (
 
 // IP 一致性风控（IP consistency guard）。
 //
-// 两档处罚（滚动窗口，默认 10 分钟）：
-//   - 恰好 ipMarkThreshold(3) 个不同客户端 IP：打「IP 可疑」轻标记 + 把余额降到
-//     只剩 $0.03 + 写调账备注 + 给用户发一封通知邮件。账号仍可正常调用，不冻结。
-//   - ≥ipDisableThreshold(4) 个不同客户端 IP：直接禁用账号（Status=disabled，管理员可解封）。
+// 处置统一为「suspect + 扣到 floor + 邮件」（用户拍板 2026-11-21，不再自动禁用）：
+// 滚动窗口内（默认 10 分钟窗口 + 可选 1 小时长窗口，长窗口 0 = 关闭）出现
+// ≥ipMarkThreshold(3) 个不同客户端 IP 时：写真实 suspect 标记（进入人工复核队列，
+// 同时被待复核冻结闸门拦截网关调用与建 Key）+ 把余额降到只剩 $0.03 + 写调账备注 +
+// 给用户发一封通知邮件，并中断本次请求。账号状态不再自动置为 disabled。
 //
-// 命中工单标记 / 人工复核豁免 / IP 白名单的用户整体跳过本风控（见 CheckUser）。
+// 命中工单标记 / 充值付费 / 人工复核豁免 / IP 白名单的用户整体跳过本风控（见 CheckUser）。
 //
 // 两个功能各有独立开关，默认都开启；存量 v1 配置在读取时一次性迁移到 v2，
 // 保证升级后线上立即生效（管理员之后再进后台关闭才会写回 v2 配置）。
 //
 // 覆盖入口：
 //   - 注册：同一邮箱在窗口内从不同 IP 反复提交注册 → 拒绝。
-//   - 登录：登录成功后按用户维度校验，命中 → 禁用并拒绝本次登录。
+//   - 登录：登录成功后按用户维度校验，命中 → 打标扣费并拒绝本次登录。
 //   - 控制台：JWT 鉴权后校验。
 //   - 模型网关：API Key 鉴权后校验。
 //
@@ -45,11 +46,16 @@ const (
 	minIPConsistencyWindowSeconds     = 60
 	maxIPConsistencyWindowSeconds     = 24 * 3600
 
-	// ipMarkThreshold / ipDisableThreshold IP 一致性的两档阈值。
-	// 达到 ipMarkThreshold 个不同 IP 打轻标记并触发扣减；达到 ipDisableThreshold 个直接禁用。
-	// 刻意分开命名，便于后续按运营尺度调整（最近一次调整：标记 4→3、禁用 5→4）。
-	ipMarkThreshold    = 3
-	ipDisableThreshold = 4
+	// ipMarkThreshold IP 一致性阈值：窗口内达到该数量的不同客户端 IP 即触发统一处置
+	// （suspect 标记 + 扣减 + 邮件 + 中断请求）。最近一次调整：标记 4→3、禁用 5→4，
+	// 2026-11-21 起取消独立禁用档，3 个 IP 即统一处置。
+	ipMarkThreshold = 3
+
+	// defaultIPConsistencyLongWindowSeconds 长窗口默认 1 小时（与 10 分钟主窗口互补，
+	// 抓「每 10 分钟窗口都不超标、但 1 小时内缓慢换 IP」的慢速滥用）。
+	defaultIPConsistencyLongWindowSeconds = 3600
+	// ipConsistencyUserLongKeyPrefix 长窗口的用户维度 Redis key 前缀。0 = 长窗口关闭。
+	ipConsistencyUserLongKeyPrefix = "ipguard:user-long:"
 
 	// ipConsistencySettingsVersion 配置结构版本。v1 只有「标记可疑 + 禁用」且默认关闭；
 	// v2 拆成两个独立功能且默认都开。存量 v1 在读取时一次性迁移，保证升级后立即生效。
@@ -93,6 +99,14 @@ const (
 	// ipConsistencyRegIPCorrelationPenaltyKeyPrefix 注册 IP 关联规则的独立扣减幂等键。
 	// 与新用户规则、3/4 IP 规则分开，避免互相吞掉处罚；24h 冷却保证只扣一次。
 	ipConsistencyRegIPCorrelationPenaltyKeyPrefix = "ipguard:regip-penalty:"
+	// ipInviterFirstUseEvalGatePrefix 被邀请人首用评估的一次性门控键：每个被邀请人
+	// 只评估一次邀请人（注册时不再即时评估，见 2026-11-23 拍板）。TTL 取 30 天，
+	// 足够覆盖「首用」语义；评估/处罚失败不重复触发，fail-open 不阻断请求。
+	ipInviterFirstUseEvalGatePrefix = "ipguard:inviter-firstuse-eval:"
+	inviterFirstUseEvalGateTTL      = 30 * 24 * time.Hour
+	// ipConsistencyInviterFirstUsePenaltyKeyPrefix 首用时邀请人处罚的独立扣减幂等键：
+	// 与被罚邀请人的其它规则隔离，24h 冷却内只扣一次、只发一封邮件。
+	ipConsistencyInviterFirstUsePenaltyKeyPrefix = "ipguard:inviter-firstuse-penalty:"
 	// newUserIPMismatchWindow 新用户注册后 IP 严格校验窗口：注册后 3 分钟内。
 	// 窗口内任意一次 API 调用的客户端 IP 与注册 IP 不一致即禁用 + 扣减 + 邮件；
 	// 超过窗口则回落到 CheckUser 的 3/4 IP 滚动窗口规则。
@@ -101,20 +115,43 @@ const (
 	// newUserIPMismatchReason 真实 suspect 标记的原因码（进人工复核队列）。
 	// 保留旧值 new_user_first_use_ip_mismatch 以兼容历史数据，语义已扩展为窗口内任意一次。
 	newUserIPMismatchReason = "new_user_first_use_ip_mismatch"
+	// ipConsistencySkipNoPenaltyDeps 新用户严格规则的放行原因：处罚依赖未注入。
+	ipConsistencySkipNoPenaltyDeps = "penalty_dependencies_not_wired"
+	// ipConsistencySkipInvalidUserID 放行原因：user_id 非法。
+	ipConsistencySkipInvalidUserID = "invalid_user_id"
+	// ipConsistencySkipAdmin 放行原因：管理员账号。
+	ipConsistencySkipAdmin = "admin_exempt"
+	// ipConsistencySkipMissingCreatedAt 放行原因：账号创建时间为零值。
+	ipConsistencySkipMissingCreatedAt = "missing_account_created_at"
+	// ipConsistencySkipOutsideWindow 新用户严格规则的放行原因：注册时间超出窗口。
+	ipConsistencySkipOutsideWindow = "outside_new_user_window"
+	// ipConsistencySkipMissingFields 放行原因：客户端 IP 或注册 IP 缺失。
+	ipConsistencySkipMissingFields = "missing_client_or_register_ip"
+	// ipConsistencySkipFeatureOff 放行原因：两个功能都关闭。
+	ipConsistencySkipFeatureOff = "feature_disabled"
+	// ipConsistencySkipWhitelist 放行原因：用户或 IP 命中白名单。
+	ipConsistencySkipWhitelist = "whitelisted"
+	// ipConsistencySkipExemption 放行原因：命中工单/付费/复核豁免。
+	ipConsistencySkipExemption = "risk_exemption"
+	// ipConsistencySkipIPMatched 放行原因：客户端 IP 与注册 IP 一致。
+	ipConsistencySkipIPMatched = "client_ip_matches_register_ip"
 )
 
 // ErrIPConsistencyBlocked IP 一致性校验未通过（注册/登录返回 403）。
 var ErrIPConsistencyBlocked = infraerrors.Forbidden(
 	"USER_IP_MISMATCH",
-	"account disabled: client IP changed within the monitoring window",
+	"account restricted: client IP changed within the monitoring window",
 )
 
 // IPConsistencySettings IP 一致性风控配置（v2）。
 type IPConsistencySettings struct {
-	// Enabled 功能A：ipMarkThreshold 个 IP 打「IP 可疑」轻标记、≥ipDisableThreshold 个 IP 禁用账号（默认开启）。
+	// Enabled 功能A：≥ipMarkThreshold 个 IP 打真实 suspect 标记并中断请求（默认开启）。
 	Enabled bool `json:"enabled"`
 	// WindowSeconds 滚动窗口秒数（默认 600，取值区间 60 ~ 86400）
 	WindowSeconds int `json:"window_seconds"`
+	// LongWindowSeconds 长窗口秒数（默认 3600；0 = 关闭；开启时取值区间 60 ~ 86400）。
+	// 与主窗口独立计数，任一窗口达到阈值即触发统一处置。
+	LongWindowSeconds int `json:"long_window_seconds"`
 	// WhitelistUserIDs 豁免的用户 ID 列表
 	WhitelistUserIDs []int64 `json:"whitelist_user_ids"`
 	// WhitelistIPs 豁免的 IP / CIDR 列表
@@ -130,11 +167,12 @@ type IPConsistencySettings struct {
 	PenaltyNotifyEmail bool `json:"penalty_notify_email"`
 }
 
-// DefaultIPConsistencySettings 返回 v2 默认配置：两个功能都开启 + 10 分钟窗口。
+// DefaultIPConsistencySettings 返回 v2 默认配置：两个功能都开启 + 10 分钟主窗口 + 1 小时长窗口。
 func DefaultIPConsistencySettings() *IPConsistencySettings {
 	return &IPConsistencySettings{
 		Enabled:               true,
 		WindowSeconds:         defaultIPConsistencyWindowSeconds,
+		LongWindowSeconds:     defaultIPConsistencyLongWindowSeconds,
 		SchemaVersion:         ipConsistencySettingsVersion,
 		BalancePenaltyEnabled: true,
 		BalancePenaltyFloor:   DefaultIPBalancePenaltyFloor,
@@ -167,6 +205,18 @@ func normalizeIPConsistencySettings(s *IPConsistencySettings) {
 	}
 	if s.WindowSeconds > maxIPConsistencyWindowSeconds {
 		s.WindowSeconds = maxIPConsistencyWindowSeconds
+	}
+	// 长窗口：0 表示关闭；负数视为未配置回落默认；开启时与主窗口同区间收敛。
+	if s.LongWindowSeconds < 0 {
+		s.LongWindowSeconds = defaultIPConsistencyLongWindowSeconds
+	}
+	if s.LongWindowSeconds > 0 {
+		if s.LongWindowSeconds < minIPConsistencyWindowSeconds {
+			s.LongWindowSeconds = minIPConsistencyWindowSeconds
+		}
+		if s.LongWindowSeconds > maxIPConsistencyWindowSeconds {
+			s.LongWindowSeconds = maxIPConsistencyWindowSeconds
+		}
 	}
 	if s.BalancePenaltyFloor <= 0 || s.BalancePenaltyFloor > 100 {
 		s.BalancePenaltyFloor = DefaultIPBalancePenaltyFloor
@@ -277,15 +327,6 @@ type IPConsistencyCache interface {
 	Clear(ctx context.Context, key string) error
 }
 
-// UserStatusUpdater IP 一致性风控对用户状态/标记的能力要求（*UserService 实现）。
-type UserStatusUpdater interface {
-	UpdateStatus(ctx context.Context, userID int64, status string) error
-	// MarkIPInconsistent 给用户打「窗口内 IP 不一致」轻标记（risk_level=ip_suspect）。
-	// 刻意不写 risk_level=suspect：后者会触发上一轮的待复核冻结闸门（禁建 Key +
-	// 网关 403），比达到禁用阈值才禁用还早生效，梯度倒挂且误伤真实用户。
-	MarkIPInconsistent(ctx context.Context, userID int64, reason string)
-}
-
 // RiskExemptionCheck 全局豁免判断能力（由 *RiskExemptionChecker 实现）。
 // 独立成窄接口便于测试桩，且同样是可选依赖：未注入时豁免不生效，处罚照常。
 type RiskExemptionCheck interface {
@@ -294,7 +335,7 @@ type RiskExemptionCheck interface {
 }
 
 // NewUserRiskMarker 写入「真实 suspect」标记的能力（由 *AffiliateService 实现）。
-// suspect 会触发 RiskAccessBlocked，并在管理端复核队列中可见；与 ip_suspect
+// suspect 会触发 RiskAccessBlocked，并在管理端复核队列中可见；与旧 ip_suspect
 // 轻标记完全不同的处置档位。独立成窄接口便于测试与可选注入。
 type NewUserRiskMarker interface {
 	MarkUserRisk(ctx context.Context, userID int64, level string, reasons []string)
@@ -305,6 +346,12 @@ type NewUserRiskMarker interface {
 type IPConsistencyPenaltyLocker interface {
 	TryClaimPenalty(ctx context.Context, key string, ttl time.Duration) (bool, error)
 	ReleasePenalty(ctx context.Context, key string) error
+}
+
+// InviterFirstUseEvaluator 首用时对邀请人做风险评估的能力（由 *AffiliateService 实现）。
+// 返回待罚的邀请人 ID 与命中原因；(0, nil) 表示无邀请人 / 豁免 / 未命中。
+type InviterFirstUseEvaluator interface {
+	EvaluateInviterFirstUseRisk(ctx context.Context, inviteeID int64) (int64, []string)
 }
 
 // IPConsistencyPenalty 处罚执行器（余额 + 调账流水 + 通知邮件）。
@@ -326,25 +373,23 @@ type IPConsistencyViolation struct {
 
 // IPConsistencyService IP 一致性风控服务。
 type IPConsistencyService struct {
-	cache             IPConsistencyCache
-	settingsProvider  IPConsistencySettingsProvider
-	userStatusUpdater UserStatusUpdater
-	penalty           IPConsistencyPenalty
-	penaltyLocker     IPConsistencyPenaltyLocker
-	exemptionChecker  RiskExemptionCheck
-	newUserRiskMarker NewUserRiskMarker
+	cache                IPConsistencyCache
+	settingsProvider     IPConsistencySettingsProvider
+	penalty              IPConsistencyPenalty
+	penaltyLocker        IPConsistencyPenaltyLocker
+	exemptionChecker     RiskExemptionCheck
+	newUserRiskMarker    NewUserRiskMarker
+	inviterRiskEvaluator InviterFirstUseEvaluator
 }
 
 // NewIPConsistencyService 创建 IP 一致性风控服务。
 func NewIPConsistencyService(
 	cache IPConsistencyCache,
 	settingsProvider IPConsistencySettingsProvider,
-	userStatusUpdater UserStatusUpdater,
 ) *IPConsistencyService {
 	return &IPConsistencyService{
-		cache:             cache,
-		settingsProvider:  settingsProvider,
-		userStatusUpdater: userStatusUpdater,
+		cache:            cache,
+		settingsProvider: settingsProvider,
 	}
 }
 
@@ -376,10 +421,19 @@ func (s *IPConsistencyService) SetNewUserRiskMarker(marker NewUserRiskMarker) {
 	s.newUserRiskMarker = marker
 }
 
+// SetInviterRiskEvaluator 注入首用时邀请人风险评估器（可选依赖，由 *AffiliateService 实现）。
+// 未注入时首用评估静默跳过，绝不阻断鉴权。
+func (s *IPConsistencyService) SetInviterRiskEvaluator(evaluator InviterFirstUseEvaluator) {
+	if s == nil {
+		return
+	}
+	s.inviterRiskEvaluator = evaluator
+}
+
 // CheckNewUserFirstUseIP 新用户注册后 3 分钟内「客户端 IP 与注册 IP 不一致」的严格校验。
 //
 // 与按窗口统计 IP 数量的 CheckUser 是两条独立规则：这里只比对注册 IP 与当前 IP，
-// 窗口内任意一次不一致即 suspect + 禁用 + 扣减 + 邮件，并中断本次请求。返回非 nil 表示命中。
+// 窗口内任意一次不一致即 suspect + 扣减 + 邮件（2026-11-21 起不再自动禁用），并中断本次请求。返回非 nil 表示命中。
 //
 // 与旧版「仅首调」语义的关键差异（用户拍板 2026-11-20）：
 //   - 旧版用 Redis SETNX 首调令牌，首调 IP 一致就消费令牌，之后换 IP 不追罚；
@@ -390,23 +444,70 @@ func (s *IPConsistencyService) SetNewUserRiskMarker(marker NewUserRiskMarker) {
 // IP 一致的调用直接放行，不占用该键，保证窗口内后续一旦换 IP 仍能被抓到。
 //
 // Redis 不可用、字段缺失、超过窗口、管理员、白名单与工单/复核豁免均 fail-open。
+//
+// 可观测性（2026-11-26 加）：每条放行路径都留下一条 debug 日志并带 skip_reason，
+// 便于排查「新号注册后立刻换 IP 却没被拦」这类工单——判定与处罚行为完全不变。
 func (s *IPConsistencyService) CheckNewUserFirstUseIP(
 	ctx context.Context,
 	userID int64,
 	role, clientIP, registerIP string,
 	createdAt time.Time,
 ) *IPConsistencyViolation {
-	if s == nil || s.penaltyLocker == nil || userID <= 0 || role == RoleAdmin || createdAt.IsZero() {
+	// 日志只带判定所需的输入，字段名与命中路径保持一致，便于按 user_id 串联。
+	//
+	// 级别分流（默认 log.level=info，debug 在生产不可见）：
+	//   - 「本该拦却没拦得成」的原因用 Info：处罚依赖缺失、注册 IP 缺失、豁免命中、
+	//     白名单、功能关闭。这些是新号换 IP 逃过严格规则的唯一可能路径，必须在生产可见；
+	//   - 「规则正常放行」的原因用 Debug：IP 一致、超出窗口、管理员。这三个是预期行为，
+	//     放进 info 会按请求量刷屏。
+	logSkip := func(reason string, age time.Duration, anomalous bool) {
+		level := slog.LevelDebug
+		if anomalous {
+			level = slog.LevelInfo
+		}
+		slog.Log(ctx, level, "new-user ip rule skipped",
+			"audit", true,
+			"user_id", userID,
+			"skip_reason", reason,
+			"current_ip", normalizeClientIP(clientIP),
+			"register_ip", normalizeClientIP(registerIP),
+			"account_age", age,
+			"window", newUserIPMismatchWindow,
+		)
+	}
+	// nil 接收者下无法调用 logSkip（闭包捕获了 s 之外的字段），直接返回。
+	if s == nil {
+		return nil
+	}
+	// 处罚依赖缺失时只记依赖状态，不记录该用户的 IP（避免把与判定无关的隐私字段刷进日志）。
+	if s.penaltyLocker == nil {
+		slog.Log(ctx, slog.LevelInfo, "new-user ip rule skipped: penalty dependencies not wired",
+			"audit", true, "user_id", userID, "skip_reason", ipConsistencySkipNoPenaltyDeps)
+		return nil
+	}
+	// 各条 fail-open 分支分别标注原因，避免排查时只看到「没命中」却不知道卡在哪一步。
+	if userID <= 0 {
+		logSkip(ipConsistencySkipInvalidUserID, 0, false)
+		return nil
+	}
+	if role == RoleAdmin {
+		logSkip(ipConsistencySkipAdmin, 0, false)
+		return nil
+	}
+	if createdAt.IsZero() {
+		logSkip(ipConsistencySkipMissingCreatedAt, 0, true)
 		return nil
 	}
 	age := time.Since(createdAt)
 	if age < 0 || age >= newUserIPMismatchWindow {
+		logSkip(ipConsistencySkipOutsideWindow, age, false)
 		return nil
 	}
 
 	clientIP = normalizeClientIP(clientIP)
 	registerIP = normalizeClientIP(registerIP)
 	if clientIP == "" || registerIP == "" {
+		logSkip(ipConsistencySkipMissingFields, age, true)
 		return nil
 	}
 
@@ -416,35 +517,35 @@ func (s *IPConsistencyService) CheckNewUserFirstUseIP(
 	}
 	// 与主 IP 规则同口径：两个功能都关时整条规则不生效；白名单、工单与复核豁免照旧。
 	if !settings.Enabled && !settings.BalancePenaltyEnabled {
+		logSkip(ipConsistencySkipFeatureOff, age, true)
 		return nil
 	}
 	if containsInt64(settings.WhitelistUserIDs, userID) || ipWhitelisted(clientIP, settings.WhitelistIPs) {
+		logSkip(ipConsistencySkipWhitelist, age, true)
 		return nil
 	}
 	if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(ctx, userID) {
+		logSkip(ipConsistencySkipExemption, age, true)
 		return nil
 	}
 
 	// 窗口内 IP 一致：直接放行，绝不消费扣减幂等键——否则后续换 IP 就罚不到了。
 	if clientIP == registerIP {
+		logSkip(ipConsistencySkipIPMatched, age, false)
 		return nil
 	}
 
 	if s.newUserRiskMarker != nil {
 		s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{newUserIPMismatchReason})
 	}
-	if s.userStatusUpdater != nil {
-		if err := s.userStatusUpdater.UpdateStatus(ctx, userID, StatusDisabled); err != nil {
-			slog.Error("failed to disable user after new-user registration ip mismatch",
-				"user_id", userID, "error", err)
-		}
-	}
-	// 严格规则无条件扣钱，不受「3/4 IP」规则的功能B 开关影响；使用独立幂等键，
+	// 统一处置（用户拍板 2026-11-21）：suspect + 扣到 floor + 邮件，不再自动禁用账号；
+	// suspect 触发的待复核冻结闸门（禁建 Key + 网关 403）承担后续拦截。
+	// 严格规则无条件扣钱，不受「3 IP」规则的功能B 开关影响；使用独立幂等键，
 	// 该键的 24h 冷却保证窗口内多次命中只扣一次钱、只发一封邮件。
 	s.scheduleBalancePenaltyWithKey(ctx, userID, settings.BalancePenaltyFloor,
 		settings.PenaltyNotifyEmail, ipConsistencyNewUserPenaltyKeyPrefix+fmt.Sprintf("%d", userID))
 
-	slog.Warn("account disabled: new-user client ip differs from registration ip within guard window",
+	slog.Warn("account marked suspect: new-user client ip differs from registration ip within guard window",
 		"audit", true,
 		"user_id", userID,
 		"current_ip", clientIP,
@@ -457,8 +558,9 @@ func (s *IPConsistencyService) CheckNewUserFirstUseIP(
 	}
 }
 
-// CheckUser 记录并校验已认证用户的客户端 IP 一致性。
-// 返回 nil 表示放行；返回非 nil 表示命中 ≥ipDisableThreshold 个 IP，账号已被自动禁用。
+// CheckUser 记录并校验已认证用户的客户端 IP 一致性（主窗口 + 可选长窗口）。
+// 返回 nil 表示放行；返回非 nil 表示任一窗口内命中 ≥ipMarkThreshold 个不同 IP，
+// 已写真实 suspect 标记、触发扣减并中断本次请求。
 func (s *IPConsistencyService) CheckUser(ctx context.Context, userID int64, role, clientIP string) *IPConsistencyViolation {
 	if s == nil || s.cache == nil || s.settingsProvider == nil || userID <= 0 {
 		return nil
@@ -480,64 +582,71 @@ func (s *IPConsistencyService) CheckUser(ctx context.Context, userID int64, role
 	if clientIP == "" || ipWhitelisted(clientIP, settings.WhitelistIPs) {
 		return nil
 	}
-	// 全局豁免：提过工单 / 人工复核放行 / IP 白名单命中者，跳过一切自动处罚
-	// （轻标记 + 扣减 + 禁用）。白名单已在上面判断；这里查工单标记与复核豁免。
+	// 全局豁免：提过工单 / 充过值支付过 / 人工复核放行 / IP 白名单命中者，跳过一切自动处罚
+	// （suspect 标记 + 扣减）。白名单已在上面判断；这里查工单标记、付费与复核豁免。
 	if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(ctx, userID) {
 		return nil
 	}
 
-	key := ipConsistencyUserKeyPrefix + fmt.Sprintf("%d", userID)
-	ips, err := s.cache.RecordAndListIPs(ctx, key, clientIP, time.Now(), time.Duration(settings.WindowSeconds)*time.Second)
+	// 主窗口（默认 10 分钟）与长窗口（默认 1 小时，0 = 关闭）独立计数；
+	// 任一窗口达到阈值即触发统一处置。两个窗口共用同一处罚幂等键（24h 冷却），
+	// 保证同一次滥用只扣一次钱、只发一封邮件。
+	mainKey := ipConsistencyUserKeyPrefix + fmt.Sprintf("%d", userID)
+	ips, err := s.cache.RecordAndListIPs(ctx, mainKey, clientIP, time.Now(), time.Duration(settings.WindowSeconds)*time.Second)
 	if err != nil {
 		// 降级放行：Redis 故障不应导致整站 403。
 		slog.Warn("ip consistency check skipped: cache unavailable", "user_id", userID, "error", err)
 		return nil
 	}
+	var longIPs []string
+	if settings.LongWindowSeconds > 0 {
+		longKey := ipConsistencyUserLongKeyPrefix + fmt.Sprintf("%d", userID)
+		recorded, longErr := s.cache.RecordAndListIPs(ctx, longKey, clientIP, time.Now(), time.Duration(settings.LongWindowSeconds)*time.Second)
+		if longErr != nil {
+			// 长窗口降级不影响主窗口判定（fail-open）。
+			slog.Warn("ip consistency long-window check skipped: cache unavailable", "user_id", userID, "error", longErr)
+		} else {
+			longIPs = recorded
+		}
+	}
 
-	// 功能B：达到 ipMarkThreshold 个 IP 触发减额度处罚。幂等锁保证一个冷却期内只扣一次、只发一封信，
-	// 即使 IP 继续上涨也不会重复处罚。
-	if settings.BalancePenaltyEnabled && len(ips) >= ipMarkThreshold {
+	mainHit := len(ips) >= ipMarkThreshold
+	longHit := len(longIPs) >= ipMarkThreshold
+	if !mainHit && !longHit {
+		return nil
+	}
+
+	hitIPs := ips
+	hitWindow := settings.WindowSeconds
+	if !mainHit {
+		hitIPs = longIPs
+		hitWindow = settings.LongWindowSeconds
+	}
+
+	// 功能B：扣到 floor + 通知邮件。幂等锁保证一个冷却期内只扣一次、只发一封信。
+	if settings.BalancePenaltyEnabled {
 		s.scheduleBalancePenalty(ctx, userID, settings)
 	}
 
-	// 功能A：恰好 ipMarkThreshold 个 IP 打轻标记；≥ipDisableThreshold 个 IP 禁用账号并中断本次请求。
-	if !settings.Enabled {
-		return nil
-	}
-	switch {
-	case len(ips) >= ipDisableThreshold:
-		if s.userStatusUpdater != nil {
-			if err := s.userStatusUpdater.UpdateStatus(ctx, userID, StatusDisabled); err != nil {
-				slog.Error("failed to disable user after ip consistency violation",
-					"user_id", userID, "error", err)
-			}
+	// 功能A：写真实 suspect 标记（进人工复核队列，并由待复核冻结闸门拦截后续调用），
+	// 中断本次请求。不再自动禁用账号（用户拍板 2026-11-21）。
+	if settings.Enabled {
+		if s.newUserRiskMarker != nil {
+			s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{ipInconsistencyReason})
 		}
-		_ = s.cache.Clear(ctx, key)
-
-		slog.Warn("account disabled: multiple client ips within monitoring window",
+		slog.Warn("user marked suspect: threshold client ips within monitoring window",
 			"audit", true,
 			"user_id", userID,
 			"current_ip", clientIP,
-			"known_ips", ips,
-			"window_seconds", settings.WindowSeconds,
+			"known_ips", hitIPs,
+			"window_seconds", hitWindow,
+			"long_window_hit", !mainHit,
 		)
-
 		return &IPConsistencyViolation{
 			UserID:    userID,
 			CurrentIP: clientIP,
-			KnownIPs:  ips,
+			KnownIPs:  hitIPs,
 		}
-	case len(ips) == ipMarkThreshold:
-		if s.userStatusUpdater != nil {
-			s.userStatusUpdater.MarkIPInconsistent(ctx, userID, ipInconsistencyReason)
-		}
-		slog.Warn("user marked ip-suspect: threshold client ips within monitoring window",
-			"audit", true,
-			"user_id", userID,
-			"current_ip", clientIP,
-			"known_ips", ips,
-			"window_seconds", settings.WindowSeconds,
-		)
 	}
 	return nil
 }
@@ -566,6 +675,61 @@ func (s *IPConsistencyService) ScheduleRegistrationIPCorrelationPenalty(ctx cont
 	}
 	s.scheduleBalancePenaltyWithKey(ctx, userID, floor, notify,
 		ipConsistencyRegIPCorrelationPenaltyKeyPrefix+fmt.Sprintf("%d", userID))
+}
+
+// EvaluateInviterRiskOnFirstUse 被邀请人首次调用 API 时的邀请人风险评估（用户拍板 2026-11-23）。
+//
+// 与注册阶段的即时评估不同：注册时不再打标/扣款/邮件，等到被邀请人真正使用服务时
+// 才评估其邀请人，且只罚邀请人——被邀请人很可能是正常用户，绝不因邀请关系受罚。
+//
+// 执行顺序：
+//  1. 一次性门控：每个被邀请人只评估一次（Redis SETNX + 30 天 TTL），避免递归 CTE
+//     查询落在每次 API 调用的热路径上；
+//  2. 邀请人风险判定（委托 AffiliateService：24h>5 / 累计>10 / 链深≥4 / 邮箱>25 / 旧规则）；
+//  3. 全局豁免（工单标记 / 提单 / 复核放行）与充值豁免（评估器内）；
+//  4. 命中则给邀请人打 suspect + 走独立幂等键异步扣到 floor + 邮件。
+//
+// 全程非阻断、fail-open：任何依赖缺失或失败都只影响处罚本身，不影响被邀请人的请求。
+func (s *IPConsistencyService) EvaluateInviterRiskOnFirstUse(ctx context.Context, inviteeID int64) {
+	if s == nil || s.inviterRiskEvaluator == nil || s.penaltyLocker == nil || inviteeID <= 0 {
+		return
+	}
+	gateKey := ipInviterFirstUseEvalGatePrefix + fmt.Sprintf("%d", inviteeID)
+	claimed, err := s.penaltyLocker.TryClaimPenalty(ctx, gateKey, inviterFirstUseEvalGateTTL)
+	if err != nil {
+		slog.Warn("inviter first-use eval gate unavailable", "user_id", inviteeID, "error", err)
+		return
+	}
+	if !claimed {
+		return // 已评估过（或 30 天内评估过），不重复查库
+	}
+
+	// 评估含递归 CTE + 多次查库，与扣款一样异步执行，绝不拖慢鉴权热路径；
+	// 客户端断连不影响评估完成（context.WithoutCancel）。
+	go func() {
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		inviterID, reasons := s.inviterRiskEvaluator.EvaluateInviterFirstUseRisk(bgCtx, inviteeID)
+		if inviterID <= 0 || len(reasons) == 0 {
+			return
+		}
+		// 工单 / 复核豁免针对「被处罚的邀请人」；与评估器内的充值豁免互补。
+		if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(bgCtx, inviterID) {
+			return
+		}
+		if s.newUserRiskMarker != nil {
+			s.newUserRiskMarker.MarkUserRisk(bgCtx, inviterID, AffiliateRiskLevelSuspect, reasons)
+		}
+		floor := DefaultIPBalancePenaltyFloor
+		notify := true
+		if s.settingsProvider != nil {
+			settings := s.settingsProvider.GetIPConsistencySettingsCached(bgCtx)
+			floor = settings.BalancePenaltyFloor
+			notify = settings.PenaltyNotifyEmail
+		}
+		s.scheduleBalancePenaltyWithKey(bgCtx, inviterID, floor, notify,
+			ipConsistencyInviterFirstUsePenaltyKeyPrefix+fmt.Sprintf("%d", inviterID))
+	}()
 }
 
 // scheduleBalancePenaltyWithKey 是处罚调度的唯一实现；不同规则通过不同 key 隔离幂等。
@@ -639,7 +803,7 @@ func (s *IPConsistencyService) CheckRegistration(ctx context.Context, email, cli
 	return ErrIPConsistencyBlocked
 }
 
-// RecordUserIP 把账号的首次 IP（如注册 IP）写入用户维度窗口，
+// RecordUserIP 把账号的首次 IP（如注册 IP）写入用户维度主窗口与长窗口，
 // 让后续登录/控制台/API 访问能与之比对。
 func (s *IPConsistencyService) RecordUserIP(ctx context.Context, userID int64, clientIP string) {
 	if s == nil || s.cache == nil || s.settingsProvider == nil || userID <= 0 {
@@ -654,9 +818,23 @@ func (s *IPConsistencyService) RecordUserIP(ctx context.Context, userID int64, c
 	if clientIP == "" {
 		return
 	}
-	key := ipConsistencyUserKeyPrefix + fmt.Sprintf("%d", userID)
-	if _, err := s.cache.RecordAndListIPs(ctx, key, clientIP, time.Now(), time.Duration(settings.WindowSeconds)*time.Second); err != nil {
-		slog.Warn("failed to record registration ip", "user_id", userID, "error", err)
+	now := time.Now()
+	windows := []struct {
+		key    string
+		window time.Duration
+	}{
+		{ipConsistencyUserKeyPrefix + fmt.Sprintf("%d", userID), time.Duration(settings.WindowSeconds) * time.Second},
+	}
+	if settings.LongWindowSeconds > 0 {
+		windows = append(windows, struct {
+			key    string
+			window time.Duration
+		}{ipConsistencyUserLongKeyPrefix + fmt.Sprintf("%d", userID), time.Duration(settings.LongWindowSeconds) * time.Second})
+	}
+	for _, w := range windows {
+		if _, err := s.cache.RecordAndListIPs(ctx, w.key, clientIP, now, w.window); err != nil {
+			slog.Warn("failed to record registration ip", "user_id", userID, "error", err)
+		}
 	}
 }
 

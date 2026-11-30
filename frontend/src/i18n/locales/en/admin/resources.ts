@@ -577,8 +577,7 @@ export default {
         },
         marks: {
           deleted: 'Deleted',
-          recharged: 'Recharged',
-          ticket: 'Has ticket'
+          recharged: 'Recharged'
         }
       },
       tokenRanking: {

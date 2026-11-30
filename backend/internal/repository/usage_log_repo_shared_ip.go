@@ -17,27 +17,24 @@ import (
 // 软删除用户排除，避免给已注销账号写标记/扣减。
 // 抽成常量便于在无真库的单测里对 SQL 契约做断言。
 const sharedIPRiskUserIDsSQL = `
-SELECT DISTINCT l.user_id
-FROM usage_logs l
-WHERE l.ip_address IS NOT NULL
-  AND l.ip_address <> ''
-  AND l.created_at >= $2
-  AND l.user_id IN (
-      SELECT l2.user_id
-      FROM usage_logs l2
-      WHERE l2.ip_address = l.ip_address
-        AND l2.created_at >= $2
-  )
-  AND l.ip_address IN (
-      SELECT ip_address
-      FROM usage_logs
-      WHERE ip_address IS NOT NULL
-        AND ip_address <> ''
-        AND created_at >= $2
-      GROUP BY ip_address
-      HAVING COUNT(DISTINCT user_id) >= $1
-  )
-  AND EXISTS (SELECT 1 FROM users u WHERE u.id = l.user_id AND u.deleted_at IS NULL)
+WITH recent AS MATERIALIZED (
+    SELECT DISTINCT user_id, ip_address
+    FROM usage_logs
+    WHERE ip_address IS NOT NULL
+      AND ip_address <> ''
+      AND created_at >= $2
+),
+shared_ips AS (
+    SELECT ip_address
+    FROM recent
+    GROUP BY ip_address
+    HAVING COUNT(*) >= $1
+)
+SELECT DISTINCT r.user_id
+FROM recent r
+JOIN shared_ips s ON s.ip_address = r.ip_address
+JOIN users u ON u.id = r.user_id
+WHERE u.deleted_at IS NULL
 `
 
 // ListUserIDsBySharedIP 返回命中共享 IP 风险的用户 ID 集合。

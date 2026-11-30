@@ -465,6 +465,16 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched)", resp.StatusCode)
 	}
 
+	// 模型级「不支持/不存在」不是平台故障：目标池里没有能服务该模型的账号，
+	// 报 502「上游错误」会让用户以为是平台挂了，还会诱发重试风暴。
+	// 直接按上游语义回 404 model_not_found，让客户端立刻知道该换模型而不是重试。
+	// 判定沿用 isUpstreamModelNotFoundError（含 403/404 + model 门控），与
+	// failover / HandleUpstreamModelNotFound 的口径完全一致，不会把账号级错误当成模型错误。
+	if isUpstreamModelNotFoundError(resp.StatusCode, body) {
+		c.JSON(http.StatusNotFound, ModelUnavailableBody())
+		return nil, fmt.Errorf("upstream error: %d (model unavailable)", resp.StatusCode)
+	}
+
 	// 根据状态码返回平台统一错误响应（不透传上游详细信息）
 	statusCode, errType, errMsg := MapUpstreamErrorToClient(resp.StatusCode)
 
@@ -542,9 +552,17 @@ func (s *GatewayService) handleRetryExhaustedSideEffects(ctx context.Context, re
 // For HTTP 429 with a parseable upstream quota reset time ("It will reset at
 // ..." or Retry-After), the account is marked with rate_limit_reset_at and an
 // auto-recover tag in error_message; AccountAutoRecoveryService flips it back
-// to active once the reset time arrives. Other statuses, and 429s without a
-// trustworthy reset time, remain permanently disabled until an admin
-// test-recovers the account.
+// to active once the reset time arrives.
+//
+// 方案 A 收敛（2026-11-26）：仅 402（余额/计费不足）保留永久禁用，且带 24h 自动
+// 复活探测；其余状态码（401/403/405、无可信 reset 的 429、5xx）一律降级为临时
+// 冷却（5xx 10min、其余 30min），到期自动恢复调度，不再产生需要人工恢复的
+// status=error。池模式账号完全跳过账号级惩罚。
+//
+// 2026-11-27 补充：402 的处罚与上面的开关**解耦**（开关只管 401/403/404/429/5xx
+// 的处罚），因此即便开关关闭，402 仍会停用账号——没有余额时换号只是把同一个 402
+// 抛给下一个账号，用户看到的只会是一连串上游错误。中转站账号同样适用（此前只做
+// 3 分钟冷却，冷却到期又被调度，形成无限报错循环）。
 
 // isUpstreamCapabilityDenied 判断上游错误是否属于「账号/分组功能能力限制」类 403。
 // 这类错误的语义是"这个账号/分组没开通 X 功能"（如图像生成、某些高级 API），
@@ -644,6 +662,10 @@ func recordFailoverOpsError(account *Account, statusCode int, upstreamMsg string
 	rec.EnqueueError(entry)
 }
 
+// failoverEndpointNotFoundCooldown 是 failover 收到上游 404 时账号临时冷却的时长。
+// 404 不再永久禁用（见 maybeDisableAccountOnFailover 内注释），到期自动恢复调度。
+const failoverEndpointNotFoundCooldown = 30 * time.Minute
+
 func maybeDisableAccountOnFailover(
 	ctx context.Context,
 	settingService *SettingService,
@@ -666,6 +688,14 @@ func maybeDisableAccountOnFailover(
 	// 或账号只是被临时冷却（relay 分支），这里都落一条，保证后台「错误日志」能看到
 	// 账号被上游错误影响的情况（需求 A：连每次上游错误都记）。单次上游错误只落一条。
 	recordFailoverOpsError(account, statusCode, upstreamMsg, upstreamBody)
+	// 池模式账号：账号本身是聚合池（内部凭据轮换），账号级状态与真实凭据状态脱钩。
+	// 与 HandleUpstreamError / handleGeminiUpstreamError 的池模式豁免口径一致——
+	// 完全跳过账号级惩罚，只靠 failover 换号。此前开关开启时这里仍会永久禁用
+	// 池模式账号，是一个一致性缺口（方案 A 修复）。
+	if account.IsPoolMode() {
+		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: skip pool-mode account %d (HTTP %d)", account.ID, statusCode)
+		return
+	}
 	// 上游返回 403 但错误表明「账号/分组没开通该功能」——这是能力限制，
 	// 不是账号被封或 Key 吊销。正确行为是 failover 换账号（其他能力正常的账号），
 	// 不禁用当前账号（它的文本生成等能力可能仍可用）。
@@ -685,7 +715,46 @@ func maybeDisableAccountOnFailover(
 			account.ID, statusCode, truncateString(strings.TrimSpace(upstreamMsg), 150))
 		return
 	}
+	// 402（余额/计费不足）是唯一「没费用就关号」的处罚，且不受
+	// "Disable Failed Account on Failover" 开关约束：
+	//   - 换号治不了本：没有余额时池里每个账号都会陆续 402，用户只会收到一连串
+	//     上游错误；中转站账号旧逻辑只做 3 分钟临时冷却，冷却结束又被调度、又 402，
+	//     形成「一直服务不了、一直报错」的循环；
+	//   - 语义明确且可自愈：充值后必然恢复，因此永久停用（status=error）但带 24h
+	//     自动复活探测，由 AccountAutoRecoveryService 自动放回调度池。
+	// 本分支必须位于开关检查之前，保证开关状态不改变 402 的处罚口径。
+	if statusCode == http.StatusPaymentRequired {
+		// 国产供应商 / Cline / Command Code / OpenCode Zen 自带周期余额探测：
+		// 402 由 HandleUpstreamError 的专属钱包分支做可自愈的临时停调，这里不插手
+		// （永久 status=error 后探测任务救不回来，它只清自己写入的临时停调）。
+		if isBalanceManagedAccount(account) {
+			return
+		}
+		disablePaymentRequiredAccount(ctx, accountRepo, account, upstreamMsg)
+		return
+	}
+
 	if !settingService.IsDisableFailedAccountOnFailoverEnabled(ctx) {
+		return
+	}
+
+	// 404 一律降级为临时冷却而非永久禁用（2026-11-26 事故修复）：
+	// 端点级/URL 级 404（"Invalid URL"、"Not Found" 等不含 model 文案）多源于网关侧
+	// URL 构造缺陷或上游路由配置，不代表账号 Key 失效；此前一次命中即永久
+	// status=error 且无阈值，一个 embeddings 请求经 failover 就能把同组健康账号
+	// 逐个扫禁停服。模型级 404 已在上方 isUpstreamModelNotFoundError 放行，
+	// 不会进入此分支。临时冷却到期后由自动恢复任务放回调度池。
+	if statusCode == http.StatusNotFound {
+		until := time.Now().Add(failoverEndpointNotFoundCooldown)
+		reason := fmt.Sprintf("Temp-cooled on upstream failover: HTTP 404")
+		if trimmed := strings.TrimSpace(upstreamMsg); trimmed != "" {
+			reason = fmt.Sprintf("%s (%s)", reason, truncateString(trimmed, 200))
+		}
+		if err := accountRepo.SetTempUnschedulable(ctx, account.ID, until, reason); err != nil {
+			logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d 404 temp cooldown failed: %v", account.ID, err)
+			return
+		}
+		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d temp cooldown until %s after upstream HTTP 404", account.ID, until.Format(time.RFC3339))
 		return
 	}
 
@@ -700,6 +769,7 @@ func maybeDisableAccountOnFailover(
 	// 中转站账号：上游透传的账号级错误不代表本账号 Key 失效，永久禁用会误杀
 	// 仍能服务其他模型/其他时段的健康 Key。降级为临时冷却，到期自动恢复调度。
 	// 429 已带可信重置时间的保持原有自动恢复逻辑（recoverAt != nil），不在此覆盖。
+	// 402（余额不足）不在此列：它已在开关检查之前被永久禁用 + 24h 探测（见上）。
 	if recoverAt == nil && account.IsRelayUpstream() {
 		until := time.Now().Add(relayUpstreamCooldown)
 		if err := accountRepo.SetTempUnschedulable(ctx, account.ID, until, msg); err != nil {
@@ -720,22 +790,99 @@ func maybeDisableAccountOnFailover(
 		return
 	}
 	now := time.Now()
-	acct.Status = StatusError
+
+	// 429 带可信 reset：保持原有「禁用 + 到期自动恢复」逻辑（恢复时间来自上游）。
 	if recoverAt != nil {
 		msg = ensureFailoverAutoRecoverTag(msg, *recoverAt)
+		acct.Status = StatusError
 		acct.RateLimitedAt = &now
 		acct.RateLimitResetAt = recoverAt
-	}
-	acct.ErrorMessage = msg
-	if err := accountRepo.Update(ctx, acct); err != nil {
-		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: failed to disable account %d: %v", account.ID, err)
+		acct.ErrorMessage = msg
+		if err := accountRepo.Update(ctx, acct); err != nil {
+			logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: failed to disable account %d: %v", account.ID, err)
+			return
+		}
+		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d disabled after upstream HTTP %d, auto-recover at %s", account.ID, statusCode, recoverAt.Format(time.RFC3339))
 		return
 	}
-	if recoverAt != nil {
-		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d disabled after upstream HTTP %d, auto-recover at %s", account.ID, statusCode, recoverAt.Format(time.RFC3339))
-	} else {
-		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d disabled after upstream HTTP %d", account.ID, statusCode)
+
+	// 其余状态码（401/403/405、无可信 reset 的 429、5xx）一律临时冷却而非永久禁用
+	// （方案 A 收敛：只有没费用才关号）：5xx 属瞬时故障冷却 10min，其余 30min，
+	// 到期自动恢复调度，不再产生需要人工恢复的 status=error。
+	until := time.Now().Add(failoverTempCooldownForStatus(statusCode))
+	if err := accountRepo.SetTempUnschedulable(ctx, account.ID, until, msg); err != nil {
+		logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d temp cooldown failed: %v", account.ID, err)
+		return
 	}
+	logger.LegacyPrintf("service.gateway", "DisableFailedAccountOnFailover: account %d temp cooldown until %s after upstream HTTP %d", account.ID, until.Format(time.RFC3339), statusCode)
+}
+
+// isBalanceManagedAccount 判断账号的 402（余额/不足）是否由专属钱包/余额探测链路接管。
+//
+// 国产供应商（Kimi/DeepSeek/Zhipu）、Cline、Command Code、OpenCode Zen 都有周期
+// 余额/积分探测任务：402 时只做可自愈的临时停调，充值后由探测任务清除临时停调。
+// 这些账号不能被 failover 处罚永久置为 status=error——探测任务只清自己写入的临时
+// 停调，救不回 error 状态，账号会一直停在调度池外，只能人工恢复。
+func isBalanceManagedAccount(account *Account) bool {
+	if account == nil {
+		return false
+	}
+	return account.IsCNProvider() || account.IsCline() || account.IsCommandCode() || account.IsOpenCodeZen()
+}
+
+// disablePaymentRequiredAccount 把 402（余额/计费不足）账号永久停用
+// （status=error、移出调度池），并写入 24h 自动复活探测：
+//   - error_message 追加 [auto-recover at ...] 标记；
+//   - rate_limit_reset_at = now + 24h。
+//
+// AccountAutoRecoveryService 每分钟扫描一次，到期后把带标记的 error 账号放回调度池
+// 试一次，充值后无需人工恢复。这一处罚与 "Disable Failed Account on Failover"
+// 开关无关：没有余额时 failover 只是把同一个 402 转嫁给下一个账号，用户会持续收到
+// 上游错误；中转站（upstream_relay）账号同样适用，否则 3 分钟冷却到期后又被调度，
+// 形成无限报错循环。
+func disablePaymentRequiredAccount(ctx context.Context, accountRepo failoverDisableRepo, account *Account, upstreamMsg string) {
+	if accountRepo == nil || account == nil {
+		return
+	}
+	acct, err := accountRepo.GetByID(ctx, account.ID)
+	if err != nil {
+		logger.LegacyPrintf("service.gateway", "DisablePaymentRequired: failed to load account %d: %v", account.ID, err)
+		return
+	}
+	if acct.Status == StatusError {
+		return
+	}
+	now := time.Now()
+	probeAt := now.Add(failover402RecoverProbeInterval)
+	msg := "Auto-disabled on upstream failover: HTTP 402"
+	if trimmed := strings.TrimSpace(upstreamMsg); trimmed != "" {
+		msg = fmt.Sprintf("%s (%s)", msg, truncateString(trimmed, 200))
+	}
+	acct.Status = StatusError
+	acct.RateLimitedAt = &now
+	acct.RateLimitResetAt = &probeAt
+	acct.ErrorMessage = ensureFailoverAutoRecoverTag(msg, probeAt)
+	if err := accountRepo.Update(ctx, acct); err != nil {
+		logger.LegacyPrintf("service.gateway", "DisablePaymentRequired: failed to disable account %d: %v", account.ID, err)
+		return
+	}
+	logger.LegacyPrintf("service.gateway", "DisablePaymentRequired: account %d disabled after upstream HTTP 402, auto-recover probe at %s", account.ID, probeAt.Format(time.RFC3339))
+}
+
+// failoverServerErrorTempCooldown / failoverClientErrorTempCooldown 是 failover
+// 收敛后非 402 状态码的临时冷却时长：5xx 瞬时故障短冷却，4xx 凭据/权限类稍长。
+const (
+	failoverServerErrorTempCooldown = 10 * time.Minute
+	failoverClientErrorTempCooldown = 30 * time.Minute
+)
+
+// failoverTempCooldownForStatus 返回 failover 收敛后（402 之外的永久禁用候选）
+// 状态码的临时冷却时长。
+func failoverTempCooldownForStatus(statusCode int) time.Duration {
+	if statusCode >= 500 {
+		return failoverServerErrorTempCooldown
+	}
+	return failoverClientErrorTempCooldown
 }
 
 func (s *GatewayService) handleFailoverSideEffects(ctx context.Context, resp *http.Response, account *Account, requestedModel ...string) {
@@ -745,9 +892,9 @@ func (s *GatewayService) handleFailoverSideEffects(ctx context.Context, resp *ht
 	} else {
 		s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, body)
 	}
-	// 当开启 "Disable Failed Account on Failover" 且上游返回 failover 名单内错误（含 429）时，
-	// 将出错账号永久禁用（status=error），避免其他用户重复命中同一故障账号；同一请求内的
-	// 透明换号仍由 failover 机制保障，用户无感。
+	// 当开启 "Disable Failed Account on Failover" 且上游返回 failover 名单内错误时，
+	// 对出错账号做出处罚：仅 402 永久禁用（带 24h 自动复活探测），其余状态码临时
+	// 冷却到期自动恢复；同一请求内的透明换号仍由 failover 机制保障，用户无感。
 	maybeDisableAccountOnFailover(ctx, s.settingService, s.accountRepo, account, resp.StatusCode, resp.Header, s.shouldFailoverUpstreamError, extractUpstreamErrorMessage(body), body)
 }
 
@@ -831,6 +978,13 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		return nil, fmt.Errorf("upstream error: %d (retries exhausted, passthrough rule matched)", resp.StatusCode)
 	}
 
+	// 模型级不可用：换号也救不回来（目标池根本没这个模型），按上游语义回 404
+	// model_not_found，而不是 502。与上面的通用入口保持同一口径。
+	if isUpstreamModelNotFoundError(resp.StatusCode, respBody) {
+		c.JSON(http.StatusNotFound, ModelUnavailableBody())
+		return nil, fmt.Errorf("upstream error: %d (retries exhausted, model unavailable)", resp.StatusCode)
+	}
+
 	// 返回统一的重试耗尽错误响应
 	c.JSON(http.StatusBadGateway, gin.H{
 		"type": "error",
@@ -844,6 +998,17 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		return nil, fmt.Errorf("upstream error: %d (retries exhausted)", resp.StatusCode)
 	}
 	return nil, fmt.Errorf("upstream error: %d (retries exhausted) message=%s", resp.StatusCode, upstreamMsg)
+}
+
+// ModelUnavailableBody 是「模型在当前平台不可用」的统一客户端错误体。
+// 状态码 404 + type=model_not_found 是各家 SDK 都认的语义，客户端据此换模型而不是重试。
+func ModelUnavailableBody() map[string]any {
+	return map[string]any{
+		"error": map[string]any{
+			"type":    "model_not_found",
+			"message": "The requested model is not available on this platform",
+		},
+	}
 }
 
 // streamingResult 流式响应结果

@@ -283,9 +283,6 @@ const userMarkLabels = (row: UsageIPUser): string[] => {
   if (row.recharged) {
     labels.push(t('admin.usage.ipUsers.marks.recharged'))
   }
-  if (row.ticket_flagged) {
-    labels.push(t('admin.usage.ipUsers.marks.ticket'))
-  }
   return labels
 }
 

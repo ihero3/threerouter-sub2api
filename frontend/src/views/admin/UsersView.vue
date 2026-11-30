@@ -61,7 +61,7 @@
               />
             </div>
 
-            <!-- Mark Filter: 按管理端标注筛选（标注/账号存疑/账号异常/充过值/提过工单），始终显示 -->
+            <!-- Mark Filter: 按管理端标注筛选（标注/账号存疑/账号异常/充过值），始终显示 -->
             <div class="w-full sm:w-36">
               <Select
                 v-model="filters.mark"
@@ -69,8 +69,7 @@
                   { value: '', label: t('admin.users.marks.filterLabel') },
                   { value: 'suspect', label: t('admin.users.risk.level.suspect') },
                   { value: 'abnormal', label: t('admin.users.risk.level.abnormal') },
-                  { value: 'recharged', label: t('admin.users.marks.recharged') },
-                  { value: 'ticket', label: t('admin.users.marks.ticket') }
+                  { value: 'recharged', label: t('admin.users.marks.recharged') }
                 ]"
                 @change="applyFilter"
               />
@@ -1226,7 +1225,7 @@ const filters = reactive({
   role: '',
   status: '',
   group: '',  // group name for fuzzy match, '' = all
-  mark: '',   // 管理端标注筛选：'' = 标注（全部），'suspect' | 'abnormal' | 'recharged' | 'ticket'
+  mark: '',   // 管理端标注筛选：'' = 标注（全部），'suspect' | 'abnormal' | 'recharged'
   apiKeyGroup: null as number | null  // group id bound to the user's API keys, null = all
 })
 const activeAttributeFilters = reactive<Record<number, string>>({})
@@ -1276,7 +1275,7 @@ const loadSavedFilters = () => {
       if (parsed.role) filters.role = parsed.role
       if (parsed.status) filters.status = parsed.status
       if (parsed.group) filters.group = parsed.group
-      if (parsed.mark === 'suspect' || parsed.mark === 'abnormal' || parsed.mark === 'recharged' || parsed.mark === 'ticket') {
+      if (parsed.mark === 'suspect' || parsed.mark === 'abnormal' || parsed.mark === 'recharged') {
         filters.mark = parsed.mark
       } else if (parsed.risk === 'suspect' || parsed.risk === 'abnormal') {
         // 兼容旧版本的持久化字段 risk
@@ -1454,9 +1453,6 @@ const userMarkLabels = (row: AdminUser): string[] => {
   }
   if (row.recharged) {
     labels.push(t('admin.users.marks.recharged'))
-  }
-  if (row.ticket_flagged) {
-    labels.push(t('admin.users.marks.ticket'))
   }
   return labels
 }
@@ -1739,7 +1735,7 @@ const loadUsers = async () => {
         status: filters.status as any,
         search: searchQuery.value || undefined,
         group_name: filters.group || undefined,
-        mark: (filters.mark || undefined) as 'suspect' | 'abnormal' | 'recharged' | 'ticket' | undefined,
+        mark: (filters.mark || undefined) as 'suspect' | 'abnormal' | 'recharged' | undefined,
         api_key_group_id: filters.apiKeyGroup ?? undefined,
         attributes: Object.keys(attrFilters).length > 0 ? attrFilters : undefined,
         // 始终请求 subscriptions：列隐藏时仍需用于 UserPlatformQuotaModal 的 active-subscription 警示 banner

@@ -178,6 +178,12 @@ func roundAmount(amount float64) float64 {
 // --- Audit Logs ---
 
 func (s *PaymentService) writeAuditLog(ctx context.Context, oid int64, action, op string, detail map[string]any) {
+	// Audit logging is best-effort; keep lightweight/test service instances
+	// usable without an Ent client instead of converting a successful grant
+	// into a nil-pointer panic.
+	if s == nil || s.entClient == nil {
+		return
+	}
 	dj, _ := json.Marshal(detail)
 	_, err := s.entClient.PaymentAuditLog.Create().SetOrderID(strconv.FormatInt(oid, 10)).SetAction(action).SetDetail(string(dj)).SetOperator(op).Save(ctx)
 	if err != nil {

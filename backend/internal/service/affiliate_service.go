@@ -94,6 +94,9 @@ const (
 	AffiliateLedgerActionRegisterReward = "register_reward"
 	// AffiliateLedgerActionTransfer 返利额度转出到余额。**不是返利**，不进入返利明细。
 	AffiliateLedgerActionTransfer = "transfer"
+	// AffiliateLedgerActionClawback 退款/冲正时按比例扣回的充值返利。**不是返利**，不进入返利明细。
+	// amount 记为正数（扣回额），方向由 action 表达，与 accrue/transfer 的口径一致。
+	AffiliateLedgerActionClawback = "clawback"
 
 	// AffiliateRebateTypeInvite 邀请返利：被邀请人注册成功即发放（账本 action=AffiliateLedgerActionRegisterReward）。
 	AffiliateRebateTypeInvite = "invite"
@@ -145,8 +148,16 @@ type AffiliateDetail struct {
 	// EffectiveRebateRatePercent 是当前用户作为邀请人时实际生效的返利比例：
 	// 优先用户自己的专属比例（aff_rebate_rate_percent），否则回退到全局比例。
 	// 用于在用户的 /affiliate 页面直观展示「分享后能拿到多少」。
-	EffectiveRebateRatePercent float64            `json:"effective_rebate_rate_percent"`
-	Invitees                   []AffiliateInvitee `json:"invitees"`
+	EffectiveRebateRatePercent float64 `json:"effective_rebate_rate_percent"`
+	// RequireInviterRecharged / RebateCapByInviterRecharge 是面向邀请人展示的
+	// 全局规则开关：前端据此在邀请页提示「双方都充值才返」「返利不超过邀请人
+	// 自己累计实充」，让规则透明。关闭时前端不显示对应条目。
+	RequireInviterRecharged    bool `json:"require_inviter_recharged"`
+	RebateCapByInviterRecharge bool `json:"rebate_cap_by_inviter_recharge"`
+	// RegisterReward 是当前生效的邀请注册奖励金额（美元），与后台
+	// affiliate_register_reward 设置同源，供邀请页文案展示；0 表示不发放。
+	RegisterReward float64            `json:"register_reward"`
+	Invitees       []AffiliateInvitee `json:"invitees"`
 }
 
 type AffiliateRepository interface {
@@ -154,9 +165,17 @@ type AffiliateRepository interface {
 	GetAffiliateByCode(ctx context.Context, code string) (*AffiliateSummary, error)
 	BindInviter(ctx context.Context, userID, inviterID int64) (bool, error)
 	AccrueQuota(ctx context.Context, inviterID, inviteeUserID int64, amount float64, freezeHours int, sourceOrderID *int64) (bool, error)
+	// ClawbackQuotaByOrder 按订单扣回已计提的充值返利：找到 source_order_id 对应的 accrue 账本，
+	// 按比例扣回邀请人额度（先扣可用、再扣冻结），写一条 clawback 账本。返回实际扣回金额。
+	ClawbackQuotaByOrder(ctx context.Context, orderID int64, ratio float64) (float64, error)
 	// AccrueRegistrationReward 发放邀请注册奖励：被邀请人注册即计入邀请人可用配额（冻结 0 小时）。
 	AccrueRegistrationReward(ctx context.Context, inviterID, inviteeUserID int64, amount float64) (bool, error)
 	GetAccruedRebateFromInvitee(ctx context.Context, inviterID, inviteeUserID int64) (float64, error)
+	// GetCompletedRechargeTotal 返回用户已完成订单（COMPLETED）的实充合计：
+	// 余额单剔除赠送额度、订阅单计入，与单笔返利基数同口径。
+	GetCompletedRechargeTotal(ctx context.Context, userID int64) (float64, error)
+	// GetAccruedRebateTotal 返回邀请人累计已计提的充值返利（账本 action=accrue）。
+	GetAccruedRebateTotal(ctx context.Context, inviterID int64) (float64, error)
 	ThawFrozenQuota(ctx context.Context, userID int64) (float64, error)
 	TransferQuotaToBalance(ctx context.Context, userID int64) (float64, float64, error)
 	WithdrawQuota(ctx context.Context, userID int64, amount float64, operationID string) (*AffiliateWithdrawResult, error)
@@ -299,9 +318,8 @@ type AffiliateRelationUser struct {
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	// DeletedAt 非空表示该账号已被软删除。
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
-	// LookedCount / TicketFlag 管理员人工跟进标记（见迁移 246）。
-	LookedCount int  `json:"looked_count"`
-	TicketFlag  bool `json:"ticket_flagged"`
+	// LookedCount 管理员人工跟进标记（见迁移 246）。
+	LookedCount int `json:"looked_count"`
 	// TotalRecharged 累计充值金额；> 0 表示充过钱（付费用户）。
 	TotalRecharged float64 `json:"total_recharged"`
 	// Recharged 派生标记：充过值（含历史充值记录，口径同 users.total_recharged + redeem_codes）。
@@ -324,9 +342,8 @@ type AffiliateRelationNode struct {
 	// 注意返利只向上走一级：二级及更深的后代产生的返利归各自的直接上级，
 	// 不会进查询用户的口袋；所以只有 Depth=1 的金额才真正属于查询用户。
 	RebateAmount float64 `json:"rebate_amount"`
-	// LookedCount / TicketFlag 管理员人工跟进标记（见迁移 246），仅下游后代查询返回。
-	LookedCount int  `json:"looked_count"`
-	TicketFlag  bool `json:"ticket_flagged"`
+	// LookedCount 管理员人工跟进标记（见迁移 246），仅下游后代查询返回。
+	LookedCount int `json:"looked_count"`
 	// Recharged 派生标记：充过值（含历史充值记录），便于前端直接展示。
 	Recharged bool `json:"recharged"`
 }
@@ -555,14 +572,18 @@ type AffiliateService struct {
 	settingService       *SettingService
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCacheService  *BillingCacheService
+	// emailService 用于给邀请风险规则命中的邀请人发送提示邮件。
+	// 为 nil 时静默跳过（fail-open），绝不因邮件不可用阻断任何主流程。
+	emailService *EmailService
 }
 
-func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService) *AffiliateService {
+func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService, emailService *EmailService) *AffiliateService {
 	return &AffiliateService{
 		repo:                 repo,
 		settingService:       settingService,
 		authCacheInvalidator: authCacheInvalidator,
 		billingCacheService:  billingCacheService,
+		emailService:         emailService,
 	}
 }
 
@@ -626,6 +647,15 @@ func (s *AffiliateService) GetAffiliateDetail(ctx context.Context, userID int64)
 	if err != nil {
 		return nil, err
 	}
+	// 面向邀请人的规则开关展示值；settingService 缺失时按关闭处理。
+	var requireInviterRecharged, rebateCapByInviterRecharge bool
+	// 注册奖励金额同样取自后台设置，避免邀请页文案与实际发放金额不一致。
+	var registerReward float64
+	if s.settingService != nil {
+		requireInviterRecharged = s.settingService.IsAffiliateRequireInviterRecharged(ctx)
+		rebateCapByInviterRecharge = s.settingService.IsAffiliateRebateCapByInviterRecharge(ctx)
+		registerReward = s.settingService.GetAffiliateRegisterReward(ctx)
+	}
 	return &AffiliateDetail{
 		UserID:                     summary.UserID,
 		AffCode:                    summary.AffCode,
@@ -635,6 +665,9 @@ func (s *AffiliateService) GetAffiliateDetail(ctx context.Context, userID int64)
 		AffFrozenQuota:             summary.AffFrozenQuota,
 		AffHistoryQuota:            summary.AffHistoryQuota,
 		EffectiveRebateRatePercent: s.resolveRebateRatePercent(ctx, summary),
+		RequireInviterRecharged:    requireInviterRecharged,
+		RebateCapByInviterRecharge: rebateCapByInviterRecharge,
+		RegisterReward:             registerReward,
 		Invitees:                   invitees,
 	}, nil
 }
@@ -706,10 +739,10 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 		}
 	}
 
-	// 邀请注册风险标记：只写标记、不拦截注册。
-	// 同时评估被邀请人与邀请人，让「短时间拉大量小号」的邀请人当场被标记出来。
-	// 失败只记录日志，不影响注册主流程。
-	s.EvaluateInviteRisk(ctx, userID, inviterSummary.UserID)
+	// 邀请注册风险评估已延后到「被邀请人首次调用 API」时执行（用户拍板 2026-11-23）：
+	// 注册阶段不再即时打标/扣款/发邮件——被邀请人很可能是正常用户，邀请关系成立本身
+	// 不构成处罚依据。首用时由 ipConsistency 钩子调用 EvaluateInviterFirstUseRisk，
+	// 只评估邀请人、不牵连被邀请人（见 middleware/ip_consistency.go）。
 	return nil
 }
 
@@ -817,11 +850,37 @@ func (s *AffiliateService) AccrueInviteRebateForOrder(ctx context.Context, invit
 		}
 	}
 
+	// 邀请人自身充值门槛：
+	//   1) requireInviterRecharge：邀请人没充过值就完全不返（双方都充值才返）；
+	//   2) capByInviterRecharge：邀请人累计充值返利不超过其本人累计实充金额。
+	// 两个开关都关闭时不查库，保持与历史完全一致的路径。
+	var requireInviterRecharge, capByInviterRecharge bool
+	if s.settingService != nil {
+		requireInviterRecharge = s.settingService.IsAffiliateRequireInviterRecharged(ctx)
+		capByInviterRecharge = s.settingService.IsAffiliateRebateCapByInviterRecharge(ctx)
+	}
+	if requireInviterRecharge || capByInviterRecharge {
+		inviterRechargeTotal, err := s.repo.GetCompletedRechargeTotal(ctx, *inviteeSummary.InviterID)
+		if err != nil {
+			return 0, err
+		}
+		var inviterAccruedRebate float64
+		if capByInviterRecharge {
+			inviterAccruedRebate, err = s.repo.GetAccruedRebateTotal(ctx, *inviteeSummary.InviterID)
+			if err != nil {
+				return 0, err
+			}
+		}
+		rebate = applyInviterRechargeGate(rebate, inviterRechargeTotal, inviterAccruedRebate, requireInviterRecharge, capByInviterRecharge)
+		if rebate <= 0 {
+			return 0, nil
+		}
+	}
+
 	var freezeHours int
 	if s.settingService != nil {
 		freezeHours = s.settingService.GetAffiliateRebateFreezeHours(ctx)
 	}
-
 	applied, err := s.repo.AccrueQuota(ctx, *inviteeSummary.InviterID, inviteeUserID, rebate, freezeHours, sourceOrderID)
 	if err != nil {
 		return 0, err
@@ -830,6 +889,50 @@ func (s *AffiliateService) AccrueInviteRebateForOrder(ctx context.Context, invit
 		return 0, nil
 	}
 	return rebate, nil
+}
+
+// ClawbackInviteRebateForOrder 在订单退款/冲正成功时按比例扣回该订单产生的充值返利。
+// ratio = 退款金额 / 订单原始金额，调用方保证落在 (0,1]。
+// 这是纠错动作，不受 affiliate_enabled 开关影响：开关只控制新返利，不控制历史返利回收。
+// 扣回失败由调用方记审计日志，不阻断退款主流程。
+func (s *AffiliateService) ClawbackInviteRebateForOrder(ctx context.Context, orderID int64, ratio float64) (float64, error) {
+	if s == nil || s.repo == nil {
+		return 0, nil
+	}
+	if orderID <= 0 || math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {
+		return 0, nil
+	}
+	clawed, err := s.repo.ClawbackQuotaByOrder(ctx, orderID, ratio)
+	if err != nil {
+		return 0, err
+	}
+	return clawed, nil
+}
+
+// applyInviterRechargeGate 把「邀请人自己也充值」的两个开关作用到一笔待计提返利上：
+//   - requireRecharge：邀请人累计实充为 0 时不产生返利（双方都充值才返）；
+//   - capByRecharge：邀请人历史累计充值返利 alreadyAccrued 加上本笔不得超过其累计实充，
+//     超出部分截断；额度用尽时返 0。
+//
+// 对应开关关闭时该约束不生效；两个都关闭时原样返回 rebate。
+func applyInviterRechargeGate(rebate, inviterRechargeTotal, alreadyAccrued float64, requireRecharge, capByRecharge bool) float64 {
+	if rebate <= 0 || math.IsNaN(rebate) || math.IsInf(rebate, 0) {
+		return 0
+	}
+	if requireRecharge && inviterRechargeTotal <= 0 {
+		return 0
+	}
+	if !capByRecharge {
+		return rebate
+	}
+	remaining := roundTo(inviterRechargeTotal-alreadyAccrued, 8)
+	if remaining <= 0 {
+		return 0
+	}
+	if rebate > remaining {
+		return remaining
+	}
+	return rebate
 }
 
 // resolveRebateRatePercent returns the inviter's exclusive rate when set,

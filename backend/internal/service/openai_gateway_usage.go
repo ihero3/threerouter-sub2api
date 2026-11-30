@@ -420,6 +420,14 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		videoDurationSeconds := NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
 		usageLog.VideoDurationSeconds = &videoDurationSeconds
 	}
+	// 每小时 token 流量控制（双开关）：已充值用户在赠送额度内的部分免计费，
+	// 超出部分照常扣费。开关未开启或赠送额度已用完时 settling 为 nil，计费完全保持原样。
+	// 同一份快照会传入结算，保证「累计赠送量」只统计真正抵扣的 token。
+	var hourlySettling *HourlyTokenSettling
+	if s.billingCacheService != nil && !simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey) {
+		hourlySettling = s.billingCacheService.BeginHourlyTokenSettling(ctx, user.ID)
+	}
+	cost = applyHourlyTokenBonus(hourlySettling, usageLogTokenCount(usageLog), cost)
 	if cost != nil {
 		usageLog.InputCost = cost.InputCost
 		usageLog.ImageInputCost = cost.ImageInputCost
@@ -485,6 +493,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.SubscriptionID = &subscription.ID
 	}
 
+	s.applyComplianceRetention(ctx, usageLog)
+
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）
 	if apiKey.GroupID != nil {
 		applyAccountStatsCost(ctx, usageLog, s.channelService, s.billingService,
@@ -498,6 +508,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !simpleModeKeyRateLimitOnly {
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
 		logger.LegacyPrintf("service.openai_gateway", "[SIMPLE MODE] Usage recorded (not billed): user=%d, tokens=%d", usageLog.UserID, usageLog.TotalTokens())
+		if s.billingCacheService != nil {
+			s.billingCacheService.SettleHourlyTokenUsage(ctx, usageLog.UserID, usageLogTokenCount(usageLog), hourlySettling)
+		}
 		s.deferredService.ScheduleLastUsedUpdate(account.ID)
 		return nil
 	}
@@ -526,11 +539,29 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if billingErr != nil {
 		usageLog.ActualCost = 0
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
+		// 计费失败但 token 已实际消耗：仍需计入小时桶（用于未充值用户上限判定），
+		// 传 nil 快照表示本次不参与赠送抵扣、不扣减赠送累计池。
+		if s.billingCacheService != nil && usageLog != nil {
+			s.billingCacheService.SettleHourlyTokenUsage(ctx, usageLog.UserID, usageLogTokenCount(usageLog), nil)
+		}
 		return billingErr
 	}
 	writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
+	// 每小时 token 用量结算：写回用户维度的小时桶（未充值用户上限判定与赠送额度消耗共用）。
+	if s.billingCacheService != nil && usageLog != nil {
+		s.billingCacheService.SettleHourlyTokenUsage(ctx, usageLog.UserID, usageLogTokenCount(usageLog), hourlySettling)
+	}
 
 	return nil
+}
+
+// usageLogTokenCount 返回 usage_log 记录的原始 token 总数（输入 + 输出 + 缓存读写 + 图片输出），
+// 与 GatewayService.settleHourlyTokenUsage 的口径保持一致。
+func usageLogTokenCount(usageLog *UsageLog) int {
+	if usageLog == nil {
+		return 0
+	}
+	return usageLog.InputTokens + usageLog.OutputTokens + usageLog.CacheCreationTokens + usageLog.CacheReadTokens + usageLog.ImageOutputTokens
 }
 
 // hasIdentifiedOpenAIResponsePricing 判断上游自报的响应模型是否可以作为计费基准，
@@ -1202,4 +1233,33 @@ func cloneImageSizeBreakdown(input map[string]int) map[string]int {
 		output[key] = value
 	}
 	return output
+}
+
+// applyComplianceRetention stamps optional detail-retention metadata on both
+// OpenAI-compatible usage writers. A missing or failing profile lookup must not
+// drop or delay billing, so compliance remains best-effort.
+func (s *OpenAIGatewayService) applyComplianceRetention(ctx context.Context, log *UsageLog) {
+	if s == nil || log == nil {
+		return
+	}
+	applyComplianceRetention(ctx, s.complianceProfileSvc, log.UserID, log)
+}
+
+func applyComplianceRetention(
+	ctx context.Context,
+	profiles *UserComplianceProfileService,
+	userID int64,
+	log *UsageLog,
+) {
+	if profiles == nil || log == nil || userID <= 0 {
+		return
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	aggregateOnly, _, expiresAt, err := profiles.GetEffectiveZDRSettings(lookupCtx, userID)
+	if err != nil {
+		return
+	}
+	log.AggregateOnly = aggregateOnly
+	log.RetentionExpiresAt = expiresAt
 }

@@ -91,9 +91,12 @@ func parseClineError(body []byte) (clineErrorKind, string) {
 			return kind, ""
 		}
 	}
-	// 官方客户端也识别 details.code 中的组织花费上限。
-	if code := err.Get("details.code"); code.Type == gjson.String && classifyClineErrorCode(code.String()) == clineSpendLimit {
-		return clineSpendLimit, ""
+	// The wallet is also identified by the structured details.code when the
+	// top-level code is the HTTP status number.
+	if code := err.Get("details.code"); code.Type == gjson.String {
+		if kind := classifyClineErrorCode(code.String()); kind != clineErrorNone {
+			return kind, ""
+		}
 	}
 	for _, path := range []string{"message", "details.message"} {
 		message := err.Get(path)

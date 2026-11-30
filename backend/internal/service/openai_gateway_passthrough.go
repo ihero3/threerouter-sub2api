@@ -749,6 +749,16 @@ func shouldFailoverOpenAIPassthroughResponse(account *Account, statusCode int, r
 	if isOpenAIRequestBodyTooLargeError(statusCode, "", responseBody) {
 		return true
 	}
+	// 透传模式的参数错误同样是确定性的客户端问题：换号不会成功，禁止放大。
+	if isOpenAICompatibleClientParameterError(statusCode, responseBody) {
+		return false
+	}
+	// 透传模式下模型名由客户端决定、账号映射被绕过：同一模型在不同账号上的
+	// 可用性可能不同，400 模型不存在属账号能力不匹配，可换号重试。
+	if statusCode == http.StatusBadRequest && account != nil && account.IsOpenAICompatible() &&
+		isOpenAICompatibleModelNotFoundBody(responseBody) {
+		return true
+	}
 	if account != nil && account.IsPoolMode() && account.IsPoolModeRetryableStatus(statusCode) {
 		return true
 	}
@@ -954,6 +964,11 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 		Detail:               upstreamDetail,
 		UpstreamResponseBody: upstreamDetail,
 	})
+	// 参数错误归因客户端：Ops 记为 request/client_request，不再算上游故障。
+	clientParameterError := resp.StatusCode == http.StatusBadRequest && isOpenAICompatibleClientParameterError(resp.StatusCode, body)
+	if clientParameterError {
+		MarkOpsRequestScopedError(c, openAIUpstreamClientErrorFallbackType)
+	}
 	// context-window 超限是确定性请求失败（shouldFailoverOpenAIPassthroughResponse
 	// 已保证不切号），其文案对客户端可操作（如触发自动压缩）；在净化信封内保留
 	// 脱敏后的上游消息，而不是抹成通用文案。
@@ -2242,7 +2257,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			if errText := strings.TrimSpace(err.Error()); errText != "" {
 				msg += ": " + errText
 			}
-			s.penalizeOpenAIStreamTruncation(c, account, mappedModel)
+			s.penalizeOpenAIStreamTruncation(c, account, mappedModel, err)
 			return resultWithUsage(),
 				s.newOpenAIStreamFailoverError(c, account, true, upstreamRequestID, nil, msg)
 		}
@@ -2252,7 +2267,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 		// 语义输出已经下发后才断流：用户看到被截断的回答，重试几乎必然发生。
 		// 只隔离代理对直连账号毫无作用，必须同时给账号记一次"可见截断"降权
 		// （进程内立即冷却 + 常规窗口计数），否则重试会被粘性会话绑回同一个坏源。
-		s.penalizeClientVisibleOpenAIStreamTruncation(c, account, mappedModel)
+		s.penalizeClientVisibleOpenAIStreamTruncation(c, account, mappedModel, err)
 		s.recordOpenAIProxyStreamDisconnect(account, err, upstreamRequestID)
 		logger.LegacyPrintf("service.openai_gateway",
 			"[OpenAI passthrough] 流读取异常中断: account=%d request_id=%s err=%v",
@@ -2272,11 +2287,11 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			zap.String("upstream_request_id", upstreamRequestID),
 		).Info("OpenAI passthrough 上游流在未收到 [DONE] 时结束，疑似断流")
 		if !openAIStreamClientOutputStarted(c, clientOutputStarted) {
-			s.penalizeOpenAIStreamTruncation(c, account, mappedModel)
+			s.penalizeOpenAIStreamTruncation(c, account, mappedModel, ErrOpenAIUpstreamStreamTruncated)
 			return resultWithUsage(),
 				s.newOpenAIStreamFailoverError(c, account, true, upstreamRequestID, nil, "OpenAI stream ended before a terminal event")
 		}
-		s.penalizeClientVisibleOpenAIStreamTruncation(c, account, mappedModel)
+		s.penalizeClientVisibleOpenAIStreamTruncation(c, account, mappedModel, ErrOpenAIUpstreamStreamTruncated)
 		s.recordOpenAIProxyStreamDisconnect(account, errors.New("stream ended before terminal event"), upstreamRequestID)
 		return resultWithUsage(), errors.New("stream usage incomplete: missing terminal event")
 	}

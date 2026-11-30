@@ -333,7 +333,7 @@ func TestAnthropicCompatStreaming_EOFWithoutTerminalEventFails(t *testing.T) {
 				require.NotContains(t, body, `"finish_reason":"`)
 				require.Equal(t, 1, strings.Count(body, compatStreamFailureMarkers[name]))
 				if name != "responses" {
-					require.Contains(t, body, tc.wantType)
+					require.Contains(t, body, "upstream_error")
 					return
 				}
 				events := compatResponsesSSEEvents(t, body)
@@ -342,7 +342,7 @@ func TestAnthropicCompatStreaming_EOFWithoutTerminalEventFails(t *testing.T) {
 				require.Equal(t, "response.failed", failed.Get("type").String())
 				require.Equal(t, "msg_disc", failed.Get("response.id").String())
 				require.Equal(t, "failed", failed.Get("response.status").String())
-				require.Equal(t, tc.wantType, failed.Get("response.error.code").String())
+				require.Equal(t, "upstream_error", failed.Get("response.error.code").String())
 				require.Equal(t, events[len(events)-2].Get("sequence_number").Int()+1, failed.Get("sequence_number").Int())
 			})
 		}

@@ -220,8 +220,7 @@ func parseRiskLevelFilter(raw string) string {
 // parseUserMarkFilter 校验管理端「标注」筛选项，非法值一律按"全部"处理。
 func parseUserMarkFilter(raw string) string {
 	switch strings.TrimSpace(raw) {
-	case service.UserMarkSuspect, service.UserMarkAbnormal,
-		service.UserMarkRecharged, service.UserMarkTicket:
+	case service.UserMarkSuspect, service.UserMarkAbnormal, service.UserMarkRecharged:
 		return strings.TrimSpace(raw)
 	default:
 		return ""
@@ -464,28 +463,6 @@ func (h *UserHandler) UpdateBalance(c *gin.Context) {
 		}
 		return data
 	})
-}
-
-// SetTicketFlag handles the admin "提过工单" toggle.
-// PUT /api/v1/admin/users/:id/ticket-flag
-func (h *UserHandler) SetTicketFlag(c *gin.Context) {
-	userID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || userID <= 0 {
-		response.BadRequest(c, "Invalid user ID")
-		return
-	}
-	var req struct {
-		Flagged bool `json:"flagged"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-	if err := h.adminService.SetUserTicketFlag(c.Request.Context(), userID, req.Flagged); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, gin.H{"user_id": userID, "ticket_flagged": req.Flagged})
 }
 
 // userRiskReviewer 是 admin 服务为「管理员复核放行」提供的可选能力。

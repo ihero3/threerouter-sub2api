@@ -53,7 +53,12 @@ var (
 	)
 	ErrRegistrationIPLimit = infraerrors.BadRequest(
 		"REGISTRATION_IP_LIMIT",
-		"too many accounts have been registered from this IP address today; try again tomorrow",
+		"too many accounts have been registered from this IP address recently; try again later",
+	)
+	// ErrRegistrationIPMonthlyLimit 同一 IP 3 天滚动窗口内注册账号数超过上限。
+	ErrRegistrationIPMonthlyLimit = infraerrors.BadRequest(
+		"REGISTRATION_IP_MONTHLY_LIMIT",
+		"too many accounts have been registered from this IP address in the last 3 days",
 	)
 	// ErrRegistrationIPHourlyLimit 同一 IP 1 小时内注册账号数超过上限。
 	ErrRegistrationIPHourlyLimit = infraerrors.TooManyRequests(
@@ -89,16 +94,28 @@ func BuildEmailDomainRegistrationLimitError(limit int, window string) error {
 	return infraerrors.BadRequest("EMAIL_DOMAIN_REGISTRATION_LIMIT", message)
 }
 
-// BuildRegistrationIPLimitError 构造同一 IP 当天注册数超限的客户端错误。
+// BuildRegistrationIPLimitError 构造同一 IP 在 6 小时滚动窗口内注册数超限的客户端错误。
 // reason 恒为 REGISTRATION_IP_LIMIT，与 ErrRegistrationIPLimit 一致，errors.Is 判定不受影响。
-// 文案必须纯英文（客户端可见），并提示次日可再试。
+// 文案必须纯英文（客户端可见）。
 func BuildRegistrationIPLimitError(limit int) error {
 	if limit < RegistrationIPQuotaLimitMin {
 		limit = RegistrationIPQuotaLimitDefault
 	}
 	return infraerrors.BadRequest(
 		"REGISTRATION_IP_LIMIT",
-		fmt.Sprintf("this IP address has reached today's registration limit of %d account(s); try again tomorrow", limit),
+		fmt.Sprintf("this IP address has reached its registration limit of %d account(s) recently; try again later", limit),
+	)
+}
+
+// BuildRegistrationIPMonthlyLimitError 构造同一 IP 在 3 天滚动窗口内注册数超限的客户端错误。
+// reason 恒为 REGISTRATION_IP_MONTHLY_LIMIT；文案必须纯英文（客户端可见）。
+func BuildRegistrationIPMonthlyLimitError(limit int) error {
+	if limit < RegistrationIPQuotaMonthlyLimitMin {
+		limit = RegistrationIPQuotaMonthlyLimitDefault
+	}
+	return infraerrors.BadRequest(
+		"REGISTRATION_IP_MONTHLY_LIMIT",
+		fmt.Sprintf("this IP address has reached its registration limit of %d account(s) within the last 3 days", limit),
 	)
 }
 
@@ -441,15 +458,39 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// 指纹由 handler 注入 ctx，不改变本函数签名及其调用点。
 	s.RecordRegistrationDeviceFingerprint(ctx, user.ID, registerIP)
 	// 同注册 IP 24h 关联账号数超阈值 → suspect 打标 + 自动扣费 + 通知邮件（用户拍板 2026-11-20）。
+	// 回溯补打标（用户拍板 2026-11-21）：阈值命中时把窗口内同注册 IP 的全部账号一并
+	// suspect + 扣到 floor + 邮件，消除「先注册的老号永不打标」的盲区。打标只升不降且
+	// 处罚幂等（24h 冷却），重复扫描/注册不会重复扣钱。
 	// 与设备指纹硬拒（registration_device_fingerprint_limit）互补：IP 维度用更宽的
 	// 24h 窗口做团伙识别，扣减走 IP 一致性同款通道（异步、幂等、复核可返还）。
 	if s.affiliateService != nil && registerIP != "" {
 		if ipRepo, ok := s.userRepo.(RegistrationIPQuotaRepository); ok {
 			if cnt, ipErr := ipRepo.CountUsersByRegisterIP(ctx, registerIP, time.Now().Add(-24*time.Hour)); ipErr == nil && cnt >= AffiliateRiskRegistrationIPCorrelationThreshold {
-				s.affiliateService.MarkUserRisk(ctx, user.ID, AffiliateRiskLevelSuspect, []string{AffiliateRiskReasonRegistrationIPCorrelation})
-				// 自动处罚：扣到 floor + 邮件（异步幂等；ipConsistency 未注入时跳过，不阻断注册）。
-				if s.ipConsistency != nil {
-					s.ipConsistency.ScheduleRegistrationIPCorrelationPenalty(ctx, user.ID)
+				if lister, ok := s.userRepo.(RegistrationIPLister); ok {
+					ids, listErr := lister.ListUserIDsByRegisterIP(ctx, registerIP, time.Now().Add(-24*time.Hour))
+					if listErr != nil {
+						logger.LegacyPrintf("service.auth", "[Auth] Failed to list users by register IP %s: %v", registerIP, listErr)
+						ids = []int64{user.ID}
+					}
+					if len(ids) == 0 {
+						ids = []int64{user.ID}
+					}
+					for _, correlatedID := range ids {
+						if correlatedID <= 0 {
+							continue
+						}
+						s.affiliateService.MarkUserRisk(ctx, correlatedID, AffiliateRiskLevelSuspect, []string{AffiliateRiskReasonRegistrationIPCorrelation})
+						// 自动处罚：扣到 floor + 邮件（异步幂等；ipConsistency 未注入时跳过，不阻断注册）。
+						if s.ipConsistency != nil {
+							s.ipConsistency.ScheduleRegistrationIPCorrelationPenalty(ctx, correlatedID)
+						}
+					}
+				} else {
+					// 仓储不支持列表查询时退化为旧行为：只处理当前新号。
+					s.affiliateService.MarkUserRisk(ctx, user.ID, AffiliateRiskLevelSuspect, []string{AffiliateRiskReasonRegistrationIPCorrelation})
+					if s.ipConsistency != nil {
+						s.ipConsistency.ScheduleRegistrationIPCorrelationPenalty(ctx, user.ID)
+					}
 				}
 			}
 		}
@@ -795,13 +836,10 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 		return "", nil, ErrInvalidCredentials
 	}
 
-	// 检查用户状态
-	if !user.IsActive() {
-		return "", nil, ErrUserNotActive
-	}
-
-	// IP 一致性风控：与滚动窗口内的已知 IP 不一致 → 自动禁用并拒绝本次登录。
-	if s.ipConsistency != nil {
+	// 禁用账号仍允许登录：登录后只能查看控制台、提交工单与充值，
+	// 模型 API 调用由 API Key 鉴权链路统一拦截（见 api_key_auth）。
+	// 仅正常账号参与 IP 一致性风控，避免禁用用户登录时被再次拦截。
+	if s.ipConsistency != nil && user.IsActive() {
 		if violation := s.ipConsistency.CheckUser(ctx, user.ID, user.Role, clientIPFromContext(ctx)); violation != nil {
 			return "", nil, ErrIPConsistencyBlocked
 		}
@@ -962,9 +1000,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 		}
 	}
 
-	if !user.IsActive() {
-		return nil, nil, ErrUserNotActive
-	}
+	// 禁用账号仍允许通过第三方登录进入控制台；模型 API 调用由 API Key 鉴权拦截。
 
 	if user.Username == "" && username != "" {
 		user.Username = username
@@ -1484,8 +1520,8 @@ func registerIPFromContext(ctx context.Context) string {
 	return ""
 }
 
-// registrationIPQuota 返回当前生效的「同一 IP 每日注册数」配额。
-// limit <= 0 表示未启用；统计窗口固定为服务器时区的自然日（次日 0 点自动重置）。
+// registrationIPQuota 返回当前生效的「同一 IP 6 小时滚动窗口注册数」配额。
+// limit <= 0 表示未启用；统计窗口为 RegistrationIPQuotaWindow（6 小时滚动）。
 func (s *AuthService) registrationIPQuota(ctx context.Context, registerIP string) (int, time.Time) {
 	if s == nil || s.settingService == nil || strings.TrimSpace(registerIP) == "" {
 		return 0, time.Time{}
@@ -1493,7 +1529,19 @@ func (s *AuthService) registrationIPQuota(ctx context.Context, registerIP string
 	if !s.settingService.IsRegistrationIPQuotaEnabled(ctx) {
 		return 0, time.Time{}
 	}
-	return s.settingService.GetRegistrationIPQuotaLimit(ctx), timezone.Today()
+	return s.settingService.GetRegistrationIPQuotaLimit(ctx), time.Now().Add(-RegistrationIPQuotaWindow)
+}
+
+// registrationIPMonthlyQuota 返回当前生效的「同一 IP 3 天滚动窗口注册数」配额。
+// 与 6 小时档共用同一开关；limit <= 0 表示未启用。
+func (s *AuthService) registrationIPMonthlyQuota(ctx context.Context, registerIP string) (int, time.Time) {
+	if s == nil || s.settingService == nil || strings.TrimSpace(registerIP) == "" {
+		return 0, time.Time{}
+	}
+	if !s.settingService.IsRegistrationIPQuotaEnabled(ctx) {
+		return 0, time.Time{}
+	}
+	return s.settingService.GetRegistrationIPQuotaMonthlyLimit(ctx), time.Now().Add(-RegistrationIPQuotaMonthlyWindow)
 }
 
 // GetRegistrationIPHourlyLimit 返回同一 IP 每小时允许注册的账号数上限。
@@ -1523,11 +1571,12 @@ func (s *AuthService) CountRecentRegistrationsByIP(ctx context.Context, register
 	return repo.CountUsersByRegisterIP(ctx, registerIP, time.Now().Add(-time.Hour))
 }
 
-// validateRegistrationIPQuota 在注册预检阶段拦截同一 IP 当天超额的注册请求。
+// validateRegistrationIPQuota 在注册预检阶段拦截同一 IP 在 6 小时与 3 天滚动窗口内超额的注册请求。
 // 真正的并发兜底由创建用户事务内的复查完成（见 createUserWithRegistrationEmailGuard）。
 func (s *AuthService) validateRegistrationIPQuota(ctx context.Context, registerIP string) error {
 	limit, since := s.registrationIPQuota(ctx, registerIP)
-	if limit <= 0 {
+	monthlyLimit, monthlySince := s.registrationIPMonthlyQuota(ctx, registerIP)
+	if limit <= 0 && monthlyLimit <= 0 {
 		return nil
 	}
 	repo, ok := s.userRepo.(RegistrationIPQuotaRepository)
@@ -1539,14 +1588,27 @@ func (s *AuthService) validateRegistrationIPQuota(ctx context.Context, registerI
 		return nil
 	}
 	registerIP = strings.TrimSpace(registerIP)
-	count, err := repo.CountUsersByRegisterIP(ctx, registerIP, since)
-	if err != nil {
-		logger.LegacyPrintf("service.auth", "[Auth] Failed to count registrations by IP %s: %v", registerIP, err)
-		return ErrServiceUnavailable
+	if limit > 0 {
+		count, err := repo.CountUsersByRegisterIP(ctx, registerIP, since)
+		if err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to count registrations by IP %s: %v", registerIP, err)
+			return ErrServiceUnavailable
+		}
+		if count >= limit {
+			logRegistrationIPQuotaRejected(registerIP, count, limit, "precheck", since)
+			return BuildRegistrationIPLimitError(limit)
+		}
 	}
-	if count >= limit {
-		logRegistrationIPQuotaRejected(registerIP, count, limit, "precheck", since)
-		return BuildRegistrationIPLimitError(limit)
+	if monthlyLimit > 0 {
+		count, err := repo.CountUsersByRegisterIP(ctx, registerIP, monthlySince)
+		if err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to count monthly registrations by IP %s: %v", registerIP, err)
+			return ErrServiceUnavailable
+		}
+		if count >= monthlyLimit {
+			logRegistrationIPQuotaRejected(registerIP, count, monthlyLimit, "precheck-monthly", monthlySince)
+			return BuildRegistrationIPMonthlyLimitError(monthlyLimit)
+		}
 	}
 	return nil
 }
@@ -1560,6 +1622,11 @@ func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, 
 		guard.RegisterIP = strings.TrimSpace(user.RegisterIP)
 		guard.RegisterIPLimit = ipLimit
 		guard.RegisterIPSince = ipSince
+	}
+	if monthlyLimit, monthlySince := s.registrationIPMonthlyQuota(ctx, user.RegisterIP); monthlyLimit > 0 {
+		guard.RegisterIP = strings.TrimSpace(user.RegisterIP)
+		guard.RegisterIPMonthlyLimit = monthlyLimit
+		guard.RegisterIPMonthlySince = monthlySince
 	}
 	whitelist := []string{}
 	if s.settingService != nil {
@@ -1582,12 +1649,15 @@ func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, 
 		guard.EmailDomainSince = since
 	}
 
-	if guard.RegisterIPLimit > 0 {
-		// IP 配额必须与建号在同一事务内复查：并发注册可能同时通过预检。
+	if guard.RegisterIPLimit > 0 || guard.RegisterIPMonthlyLimit > 0 {
+		// IP 配额（6 小时档 + 3 天档）必须与建号在同一事务内复查：并发注册可能同时通过预检。
 		if quotaRepo, ok := s.userRepo.(RegistrationIPQuotaRepository); ok {
 			err := quotaRepo.CreateWithRegistrationGuards(ctx, user, guard)
 			if errors.Is(err, ErrRegistrationIPLimit) {
 				logRegistrationIPQuotaRejected(guard.RegisterIP, -1, guard.RegisterIPLimit, "create", guard.RegisterIPSince)
+			}
+			if errors.Is(err, ErrRegistrationIPMonthlyLimit) {
+				logRegistrationIPQuotaRejected(guard.RegisterIP, -1, guard.RegisterIPMonthlyLimit, "create-monthly", guard.RegisterIPMonthlySince)
 			}
 			if errors.Is(err, ErrEmailDomainRegistrationLimit) {
 				logRegistrationEmailDomainQuotaRejected(guard.EmailDomain, -1, guard.EmailDomainLimit, domainWindow, "create", "", guard.EmailDomainSince)
@@ -1841,10 +1911,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, oldTokenString string) (
 		return "", ErrServiceUnavailable
 	}
 
-	// 检查用户状态
-	if !user.IsActive() {
-		return "", ErrUserNotActive
-	}
+	// 禁用账号允许刷新令牌，否则登录后 60 秒刷新就会把用户踢出控制台。
 
 	// Security: Check TokenVersion to prevent refreshing revoked tokens
 	// This ensures tokens issued before a password change cannot be refreshed
@@ -1882,8 +1949,7 @@ func (s *AuthService) IsPasswordResetEnabled(ctx context.Context) bool {
 // shouldProceed is false when we should silently return success (to prevent enumeration)
 func (s *AuthService) preparePasswordReset(ctx context.Context, email, frontendBaseURL string) (string, string, bool) {
 	// Check if user exists (but don't reveal this to the caller)
-	user, err := s.userRepo.GetByEmail(ctx, email)
-	if err != nil {
+	if _, err := s.userRepo.GetByEmail(ctx, email); err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			// Security: Log but don't reveal that user doesn't exist
 			logger.LegacyPrintf("service.auth", "[Auth] Password reset requested for non-existent email: %s", email)
@@ -1893,11 +1959,7 @@ func (s *AuthService) preparePasswordReset(ctx context.Context, email, frontendB
 		return "", "", false
 	}
 
-	// Check if user is active
-	if !user.IsActive() {
-		logger.LegacyPrintf("service.auth", "[Auth] Password reset requested for inactive user: %s", email)
-		return "", "", false
-	}
+	// 禁用账号也允许重置密码：用户可以登录控制台但不能调用模型 API，忘记密码时仍需自助恢复。
 
 	// Get site name
 	siteName := "Sub2API"
@@ -1988,10 +2050,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, email, token, newPasswo
 		return ErrServiceUnavailable
 	}
 
-	// Check if user is active
-	if !user.IsActive() {
-		return ErrUserNotActive
-	}
+	// 禁用账号也允许完成密码重置（仅限制模型 API 调用，不影响控制台登录）。
 
 	// Hash new password
 	hashedPassword, err := s.HashPassword(newPassword)
@@ -2177,12 +2236,8 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		return nil, ErrServiceUnavailable
 	}
 
-	// 检查用户状态
-	if !user.IsActive() {
-		// 用户被禁用，撤销整个Token家族
-		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
-		return nil, ErrUserNotActive
-	}
+	// 禁用账号不再撤销会话：用户仍可登录控制台查看页面、提工单与充值，
+	// 模型 API 调用由 API Key 鉴权链路拦截。
 
 	// 检查TokenVersion（密码更改后所有Token失效）
 	if data.TokenVersion != resolvedTokenVersion(user) {

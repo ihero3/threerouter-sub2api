@@ -68,7 +68,6 @@ const (
 	UserMarkSuspect   = "suspect"
 	UserMarkAbnormal  = "abnormal"
 	UserMarkRecharged = "recharged"
-	UserMarkTicket    = "ticket"
 )
 
 // UserListFilters contains all filter options for listing users
@@ -138,6 +137,19 @@ func (f UserUpdateFields) IsEmpty() bool {
 	return f == UserUpdateFields{}
 }
 
+// BriefUser 是用户自动补全场景的最小投影，仅含下拉展示所需字段。
+type BriefUser struct {
+	ID      int64  `json:"id"`
+	Email   string `json:"email"`
+	Deleted bool   `json:"deleted"`
+}
+
+// UserBriefSearcher 由 userRepository 实现，供管理端 Usage 页自动补全走轻量查询。
+// 独立成小接口，避免给 UserRepository 大接口增加方法、波及无关测试桩。
+type UserBriefSearcher interface {
+	SearchUsersBrief(ctx context.Context, keyword string, limit int) ([]BriefUser, error)
+}
+
 type UserRepository interface {
 	Create(ctx context.Context, user *User) error
 	// CreateWithEmailAliasGuard 创建用户，并在邮箱唯一性锁内复查"收件箱身份"是否已被占用
@@ -178,6 +190,10 @@ type UserRepository interface {
 	// SetBalance 原子地把余额置为 value（value 必须 >= 0），返回变更前后的值。
 	SetBalance(ctx context.Context, id int64, value float64) (BalanceChange, error)
 	UpdateConcurrency(ctx context.Context, id int64, amount int) error
+	// GrantRechargePerkOnce 在「每用户终身一次」语义下发放充值限流额度
+	// （并发数 +concurrencyBonus、rpm_limit +rpmBonus），返回是否本次实际发放。
+	// 用户已有发放记录时返回 (false, nil)。
+	GrantRechargePerkOnce(ctx context.Context, userID, sourceOrderID int64, concurrencyBonus, rpmBonus int) (bool, error)
 	BatchSetConcurrency(ctx context.Context, userIDs []int64, value int) (int, error)
 	BatchAddConcurrency(ctx context.Context, userIDs []int64, delta int) (int, error)
 	BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error)
@@ -197,13 +213,6 @@ type UserRepository interface {
 	UpdateTotpSecret(ctx context.Context, userID int64, encryptedSecret *string) error
 	EnableTotp(ctx context.Context, userID int64) error
 	DisableTotp(ctx context.Context, userID int64) error
-}
-
-// UserFollowUpMarkRepository 是生产用户仓储为管理员人工跟进标记（提过工单）
-// 提供的可选能力。独立于 UserRepository，避免无关测试桩被迫实现。
-type UserFollowUpMarkRepository interface {
-	// SetTicketFlag 设置「提过工单」标记。
-	SetTicketFlag(ctx context.Context, id int64, flagged bool) error
 }
 
 // UserRiskMarkRepository 是生产用户仓储为 IP 一致性风控提供的可选能力。
@@ -246,14 +255,17 @@ type RegistrationEmailDomainRepository interface {
 }
 
 // RegistrationCreateGuard 描述创建注册用户时必须在同一事务内原子复查的配额。
-// EmailDomain 为空表示不做域名配额校验；RegisterIPLimit <= 0 表示不做 IP 配额校验。
+// EmailDomain 为空表示不做域名配额校验；RegisterIPLimit / RegisterIPMonthlyLimit <= 0
+// 分别表示不做每日档 / 30 天档 IP 配额校验。
 type RegistrationCreateGuard struct {
-	EmailDomain      string
-	EmailDomainLimit int
-	EmailDomainSince *time.Time
-	RegisterIP       string
-	RegisterIPLimit  int
-	RegisterIPSince  time.Time
+	EmailDomain            string
+	EmailDomainLimit       int
+	EmailDomainSince       *time.Time
+	RegisterIP             string
+	RegisterIPLimit        int
+	RegisterIPSince        time.Time
+	RegisterIPMonthlyLimit int
+	RegisterIPMonthlySince time.Time
 }
 
 // RegistrationIPQuotaRepository 是生产用户仓储为「同一 IP 每日注册上限」提供的可选能力。
@@ -261,6 +273,12 @@ type RegistrationCreateGuard struct {
 type RegistrationIPQuotaRepository interface {
 	CountUsersByRegisterIP(ctx context.Context, ip string, since time.Time) (int, error)
 	CreateWithRegistrationGuards(ctx context.Context, user *User, guard RegistrationCreateGuard) error
+}
+
+// RegistrationIPLister 返回同一注册 IP 在窗口内关联的用户 ID 列表（由 *userRepository 实现）。
+// 供注册 IP 关联规则的回溯补打标使用；独立窄接口避免测试桩被迫实现。
+type RegistrationIPLister interface {
+	ListUserIDsByRegisterIP(ctx context.Context, ip string, since time.Time) ([]int64, error)
 }
 
 // RedeemUserAdjustmentRepository provides the atomic, floor-at-zero updates
@@ -1278,8 +1296,8 @@ func (s *UserService) UpdateStatus(ctx context.Context, userID int64, status str
 	return nil
 }
 
-// MarkIPInconsistent 给用户打「窗口内出现多个客户端 IP」的可疑标记（IP 一致性风控）。
-// 仓储不支持时静默跳过：风控标记是旁路能力，不能影响主流程。
+// MarkIPInconsistent 已废弃（2026-11-21）：IP 一致性风控统一改写真实 suspect 标记
+// （AffiliateService.MarkUserRisk），不再使用 ip_suspect 轻标记。
 func (s *UserService) MarkIPInconsistent(ctx context.Context, userID int64, reason string) {
 	marker, ok := s.userRepo.(UserRiskMarkRepository)
 	if !ok {

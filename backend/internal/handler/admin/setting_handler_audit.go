@@ -388,6 +388,15 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.AdminRechargeRebateEnabled != after.AdminRechargeRebateEnabled {
 		changed = append(changed, "affiliate_admin_recharge_enabled")
 	}
+	if before.AffiliateRequireInviterRecharged != after.AffiliateRequireInviterRecharged {
+		changed = append(changed, "affiliate_require_inviter_recharged")
+	}
+	if before.AffiliateRebateCapByInviterRecharge != after.AffiliateRebateCapByInviterRecharge {
+		changed = append(changed, "affiliate_rebate_cap_by_inviter_recharge")
+	}
+	if before.SubscriptionBalanceFallbackEnabled != after.SubscriptionBalanceFallbackEnabled {
+		changed = append(changed, "subscription_balance_fallback_enabled")
+	}
 	if before.AffiliateIPGuardMode != after.AffiliateIPGuardMode {
 		changed = append(changed, "affiliate_ip_guard_mode")
 	}
@@ -604,6 +613,12 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if !equalNotifyEmailEntries(before.AccountQuotaNotifyEmails, after.AccountQuotaNotifyEmails) {
 		changed = append(changed, "account_quota_notify_emails")
+	}
+	if before.AccountStatusNotifyEnabled != after.AccountStatusNotifyEnabled {
+		changed = append(changed, "account_status_notify_enabled")
+	}
+	if !equalNotifyEmailEntries(before.AccountStatusNotifyEmails, after.AccountStatusNotifyEmails) {
+		changed = append(changed, "account_status_notify_emails")
 	}
 	if before.ChannelMonitorEnabled != after.ChannelMonitorEnabled {
 		changed = append(changed, "channel_monitor_enabled")

@@ -178,6 +178,14 @@ func (s *stubUserRepo) ListWithFilters(ctx context.Context, params pagination.Pa
 	panic("unexpected ListWithFilters call")
 }
 
+func (s *stubUserRepo) GetSharedUsageIPs(ctx context.Context) (map[string]bool, error) {
+	panic("unexpected GetSharedUsageIPs call")
+}
+
+func (s *stubUserRepo) GetLatestUsedIPByUserIDs(ctx context.Context, userIDs []int64) (map[int64]string, error) {
+	panic("unexpected GetLatestUsedIPByUserIDs call")
+}
+
 func (s *stubUserRepo) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs []int64) (map[int64]*time.Time, error) {
 	panic("unexpected GetLatestUsedAtByUserIDs call")
 }
@@ -208,6 +216,10 @@ func (s *stubUserRepo) SetBalance(ctx context.Context, id int64, value float64) 
 
 func (s *stubUserRepo) UpdateConcurrency(ctx context.Context, id int64, amount int) error {
 	panic("unexpected UpdateConcurrency call")
+}
+
+func (s *stubUserRepo) GrantRechargePerkOnce(context.Context, int64, int64, int, int) (bool, error) {
+	return false, nil
 }
 
 func (s *stubUserRepo) BatchSetConcurrency(context.Context, []int64, int) (int, error) { return 0, nil }

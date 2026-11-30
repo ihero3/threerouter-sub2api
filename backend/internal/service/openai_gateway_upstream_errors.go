@@ -340,6 +340,12 @@ func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Acc
 	if isOpenAIRequestBodyTooLargeError(statusCode, upstreamMsg, upstreamBody) {
 		return true
 	}
+	// 请求参数非法是确定性客户端错误：同一份请求体换号也必然失败，不得触发
+	// failover（否则一次 400 被放大成 N 次上游调用），也不得让调用方误判为
+	// 账号能力不足。可换号的专属 400 已在上面先行返回。
+	if isOpenAICompatibleClientParameterError(statusCode, upstreamBody) {
+		return false
+	}
 	// A missing model is account/provider availability, not a malformed client
 	// request. Keep this unconditional exception inside the OpenAI-compatible
 	// gateway and require an eligible account so Anthropic/Gemini paths retain
@@ -363,20 +369,130 @@ func isOpenAICompatibleModelNotFound400(respBody []byte) bool {
 	return isOpenAICompatibleModelNotFoundBody(respBody)
 }
 
+// openAICompatibleModelNotFoundCodes 是上游用结构化 error.code 明确表达
+// 「当前账号/上游没有这个模型」的取值。命中即视为账号能力问题。
+var openAICompatibleModelNotFoundCodes = map[string]struct{}{
+	"model_not_found":     {},
+	"model_not_available": {},
+	"model_not_supported": {},
+	"unsupported_model":   {},
+	"invalid_model":       {},
+}
+
+func isOpenAICompatibleModelNotFoundCode(code string) bool {
+	_, ok := openAICompatibleModelNotFoundCodes[strings.ToLower(strings.TrimSpace(code))]
+	return ok
+}
+
+// isOpaqueOpenAICompatibleErrorCode 判断 code 是否不携带分类语义，从而不应
+// 压住正文判定。为空，或只是把 HTTP 状态码回填进 code 字段（线上真实报文
+// {"error":{"code":"400","message":"Unsupported model deepseek-v4-pro"}}）都属此类。
+// 反之 semantic 非模型错误码（invalid_request_error / upstream_error 等）仍然
+// 优先于正文，避免把上游回显的请求内容误判成模型不存在。
+func isOpaqueOpenAICompatibleErrorCode(code string) bool {
+	code = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(code)), "http_")
+	if code == "" {
+		return true
+	}
+	for _, r := range code {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// openAICompatibleModelNotFoundPhrases 覆盖各类 OpenAI 兼容上游（含中转站）
+// 对「模型不存在/不支持」的常见措辞。只匹配模型级短语，避免把普通参数错误
+// （如 "model output format is not supported"）误判为模型不存在。
+var openAICompatibleModelNotFoundPhrases = []string{
+	"unknown provider for model",
+	"unknown model",
+	"model not found",
+	"model does not exist",
+	"model was not found",
+	"model is not supported",
+	"model is unsupported",
+	"model is unavailable",
+	"model is not available",
+	"unsupported model",
+	"no such model",
+	"does not support the requested model",
+	"not supported by any configured account",
+	"not supported by any account",
+}
+
+func containsOpenAICompatibleModelNotFoundPhrase(msg string) bool {
+	if msg == "" {
+		return false
+	}
+	for _, phrase := range openAICompatibleModelNotFoundPhrases {
+		if strings.Contains(msg, phrase) {
+			return true
+		}
+	}
+	// 模型名夹在主语和结论之间时（"The model 'foo-9' does not exist"），
+	// 固定短语无法连续匹配。仅在消息以模型为主语时放宽，避免把
+	// "This model output format is not supported" 之类的能力错误误判。
+	if strings.HasPrefix(msg, "the model ") ||
+		strings.HasPrefix(msg, "model ") ||
+		strings.HasPrefix(msg, "the requested model ") ||
+		strings.HasPrefix(msg, "requested model ") {
+		if strings.Contains(msg, " does not exist") ||
+			strings.Contains(msg, " was not found") ||
+			strings.Contains(msg, " is unavailable") ||
+			strings.Contains(msg, " is not available") {
+			return true
+		}
+		// "The model output format is not supported" 讲的是输出能力，不是模型
+		// 不存在；只有消息里带引号/反引号的模型标识时才接受支持性否定。
+		if strings.ContainsAny(msg, "'\"`") {
+			return strings.Contains(msg, " is not supported") ||
+				strings.Contains(msg, " is unsupported") ||
+				strings.Contains(msg, " does not support")
+		}
+	}
+	return false
+}
+
 func isOpenAICompatibleModelNotFoundBody(respBody []byte) bool {
+	if len(respBody) == 0 {
+		return false
+	}
+	// DeepSeek 官方在请求模型不在其支持清单时返回 400，但把结构化 code 填成
+	// 通用的 invalid_request_error，只有正文说明是模型不支持：
+	//   {"error":{"code":"invalid_request_error","message":
+	//    "The supported API model names are deepseek-flash, deepseek-v4-pro,
+	//     but you passed claude-opus-5."}}
+	// 若继续让通用 code 压掉正文，会把「账号不服务该模型」误判成客户端参数错误，
+	// 既不换号也不给用户 model_not_found（线上 #161357，2026-11-27 01:11）。
+	if isOpenAISupportedModelListMismatch(respBody) {
+		return true
+	}
 	code := strings.TrimSpace(extractUpstreamErrorCode(respBody))
-	if code != "" {
-		return strings.EqualFold(code, "model_not_found")
+	if !isOpaqueOpenAICompatibleErrorCode(code) {
+		return isOpenAICompatibleModelNotFoundCode(code)
 	}
 
 	msg := strings.ToLower(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
 	if msg == "" && !gjson.ValidBytes(respBody) {
 		msg = strings.ToLower(strings.TrimSpace(string(respBody)))
 	}
-	return strings.Contains(msg, "unknown provider for model") ||
-		strings.Contains(msg, "unknown model") ||
-		strings.Contains(msg, "model not found") ||
-		strings.Contains(msg, "model is not supported")
+	return containsOpenAICompatibleModelNotFoundPhrase(msg)
+}
+
+// isOpenAISupportedModelListMismatch 识别「请求模型不在上游支持清单」的专用报文。
+// DeepSeek 官方把这类错误包进 invalid_request_error，但正文同时给出支持模型清单
+// 和实际传入的模型名，语义明确是模型级能力不匹配（属账号能力，可换号）。
+// 只匹配两个短语同时出现，避免把普通参数错误误判为模型不可用。
+func isOpenAISupportedModelListMismatch(respBody []byte) bool {
+	msg := strings.ToLower(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
+	if msg == "" {
+		return false
+	}
+	hasSupportedList := strings.Contains(msg, "supported api model names") ||
+		strings.Contains(msg, "supported model names")
+	return hasSupportedList && strings.Contains(msg, "but you passed")
 }
 
 // IsOpenAICompatibleModelNotFound400 reports whether an OpenAI-compatible 400
@@ -384,6 +500,16 @@ func isOpenAICompatibleModelNotFoundBody(respBody []byte) bool {
 func IsOpenAICompatibleModelNotFound400(respBody []byte) bool {
 	return isOpenAICompatibleModelNotFound400(respBody)
 }
+
+// OpenAIModelNotSupportedReason 标识「选中账号的上游不支持该模型」类确定性
+// 400。属账号能力不匹配：可换号重试，全部候选都不支持时向客户端返回明确的
+// model_not_found，而不是未分类的 400。
+const OpenAIModelNotSupportedReason = GatewayFailureReason("openai_model_not_supported")
+
+// OpenAIModelNotSupportedClientMessage 是所有候选账号都不支持请求模型时
+// 回给客户端的兜底文案（不点名内部映射后的上游模型）。网关 handler 优先
+// 使用客户端请求的公开模型名拼出更具体的文案。
+const OpenAIModelNotSupportedClientMessage = "The requested model is not supported by any available upstream account"
 
 // OpenAIRequestBodyTooLargeClientMessage is the fixed downstream message used
 // after all account-specific request body limit failovers are exhausted.
@@ -570,6 +696,20 @@ func newOpenAIUpstreamFailoverError(
 		failoverErr.NextAccountAction = NextAccountRetry
 		failoverErr.ClientStatusCode = http.StatusBadRequest
 		failoverErr.ClientMessage = openAIUnsupportedFeatureClientMessage
+	}
+	// 400「Unsupported model X / model not found」是确定性账号能力不匹配：本账号
+	// 换多少次都失败，但换一个映射/接入了该模型的上游账号仍可能成功，因此可换号。
+	// 与普通参数 400 区分开，避免把所有候选账号都撞一遍后只给客户端一句
+	// "Upstream rejected the request"（无法定位是被映射后的哪个模型挡住）。
+	// 只在尚未命中更特定分类时生效，避免覆盖 max_completion_tokens 等专属原因。
+	if failoverErr.Reason == "" && statusCode == http.StatusBadRequest && isOpenAICompatibleModelNotFoundBody(responseBody) {
+		failoverErr.RetryableOnSameAccount = false
+		failoverErr.RequestScopedTransient = false
+		failoverErr.Scope = GatewayFailureScopeAccount
+		failoverErr.Reason = OpenAIModelNotSupportedReason
+		failoverErr.NextAccountAction = NextAccountRetry
+		failoverErr.ClientStatusCode = http.StatusNotFound
+		failoverErr.ClientMessage = OpenAIModelNotSupportedClientMessage
 	}
 	if isOpenAIHTTPUpstreamAccessStateError(statusCode, upstreamMsg, responseBody) {
 		failoverErr.RetryableOnSameAccount = false
@@ -934,6 +1074,22 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 	// 回真实状态码 + invalid_request_error + 真实 message；/v1/images 还额外透传
 	// code/param。原生 Responses 是唯一漏掉的一条。
 	if isOpenAIDeterministicClientError(resp.StatusCode) {
+		// 没有账号选择器可消费 failover 哨兵（直接/单账号调用）时，模型不存在
+		// 也不能退化成 "Upstream rejected the request"：给客户端明确的 404。
+		if resp.StatusCode == http.StatusBadRequest && account != nil && account.IsOpenAICompatible() &&
+			isOpenAICompatibleModelNotFoundBody(body) {
+			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalModelConfiguration)
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": gin.H{
+					"type":    "model_not_found",
+					"message": OpenAIModelNotSupportedClientMessage,
+				},
+			})
+			if upstreamMsg == "" {
+				return nil, fmt.Errorf("upstream error: %d model not supported", resp.StatusCode)
+			}
+			return nil, fmt.Errorf("upstream error: %d model not supported: %s", resp.StatusCode, upstreamMsg)
+		}
 		writeOpenAIUpstreamClientError(c, resp.StatusCode, body)
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
@@ -1112,6 +1268,21 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
 	})
+	// 单账号/无账号池模式或上游平台自身判定不换号时，无法通过换号自愈；
+	// 「上游不支持该模型」仍需以明确的 model_not_found 回给客户端，而不是
+	// 未分类的 400 通用文案。放在 shouldDisable 早退之前，避免被裸
+	// UpstreamFailoverError 吞掉原因后由 handler 映射成通用上游错误。
+	if resp.StatusCode == http.StatusBadRequest && account != nil && account.IsOpenAICompatible() &&
+		isOpenAICompatibleModelNotFoundBody(body) {
+		MarkResponseCommitted(c)
+		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		writeError(c, http.StatusNotFound, "model_not_found", OpenAIModelNotSupportedClientMessage)
+		if upstreamMsg == "" {
+			return nil, fmt.Errorf("upstream error: 400 model not supported")
+		}
+		return nil, fmt.Errorf("upstream error: 400 model not supported: %s", upstreamMsg)
+	}
+
 	if shouldDisable {
 		return nil, &UpstreamFailoverError{
 			StatusCode:             resp.StatusCode,
@@ -1138,18 +1309,22 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	// 拍板（2026-09-24，本次落实）：上游原文一律不下发客户端。确定性 400 / context-window
 	// 不再回显上游 message，统一用平台文案；errType 仍保留 invalid_request_error 等结构化
 	// 分类。与原生 handleErrorResponse 路径同口径（两条路径 400 message 都是统一话术）。
+	// 参数错误归因客户端：Ops 记为 request/client_request，不再算上游故障。
+	if resp.StatusCode == http.StatusBadRequest && isOpenAICompatibleClientParameterError(resp.StatusCode, body) {
+		MarkOpsRequestScopedError(c, openAIUpstreamClientErrorFallbackType)
+	}
 	clientMsg := openAIUpstreamClientMessage(resp.StatusCode)
 	writeError(c, resp.StatusCode, errType, clientMsg)
 	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 }
 
 // openAIUpstreamClientMessage 与 handleErrorResponse 原生路径的兜底文案一致：
-// 按状态码给出平台话术，绝不回显上游原文。确定性 400 也在此处给出统一文案
-// （openAIUpstreamClientErrorFallbackMessage），不再由调用方透传 upstreamMsg。
+// 按状态码给出平台话术，绝不回显上游原文。确定性 400 统一给「参数非法」提示
+// （OpenAIClientParameterErrorClientMessage），不再由调用方透传 upstreamMsg。
 func openAIUpstreamClientMessage(statusCode int) string {
 	switch statusCode {
 	case http.StatusBadRequest:
-		return openAIUpstreamClientErrorFallbackMessage
+		return OpenAIClientParameterErrorClientMessage
 	case http.StatusUnauthorized:
 		return "Upstream authentication failed, please contact administrator"
 	case http.StatusPaymentRequired:

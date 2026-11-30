@@ -558,6 +558,12 @@ func ProvideRateLimitService(
 		svc.SetStreamTruncationCounterCache(truncationCache)
 	}
 	svc.SetOpenAI403CounterCache(openAI403CounterCache)
+	// 同一个 openAI403CounterCache 实例同时实现 AuthErrorEscalationCache（独立
+	// key 前缀），类型断言复用，避免 ProvideRateLimitService 签名变动牵连
+	// wire_gen.go。未注入时 401/403 退化为固定基础冷却，不影响可用性。
+	if escalationCache, ok := openAI403CounterCache.(AuthErrorEscalationCache); ok {
+		svc.SetAuthErrorEscalationCache(escalationCache)
+	}
 	svc.SetSettingService(settingService)
 	svc.SetTokenCacheInvalidator(tokenCacheInvalidator)
 	svc.SetOllamaCloudUsageProbeScheduler(ollamaCloudUsage)
@@ -875,8 +881,9 @@ func ProvideBillingCacheService(
 	rateRepo UserGroupRateRepository,
 	cfg *config.Config,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
+	settingService *SettingService,
 ) *BillingCacheService {
-	return NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
+	return NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo, settingService)
 }
 
 // ProvideAPIKeyService wires APIKeyService and connects rate-limit cache invalidation.
@@ -905,9 +912,9 @@ var ProviderSet = wire.NewSet(
 	ProvideAuthService,
 	NewPasskeyService,
 	NewUserService,
-	// IP 一致性风控：依赖 Redis 窗口缓存 + SettingService + 用户状态更新能力。
+	// IP 一致性风控：依赖 Redis 窗口缓存 + SettingService（2026-11-21 起不再注入用户状态更新能力，
+	// 统一处置为 suspect 标记 + 扣费，不再自动禁用账号）。
 	NewIPConsistencyService,
-	wire.Bind(new(UserStatusUpdater), new(*UserService)),
 	wire.Bind(new(IPConsistencySettingsProvider), new(*SettingService)),
 	// 全局自动风控豁免检查器（工单标记 / 复核放行），供 IP 一致性热路径与共享 IP 扫描共用。
 	// 依赖的 RiskExemptionRepository 由 *repository.userRepository 实现，装配见 cmd/server/wire_gen.go
@@ -1044,6 +1051,7 @@ var ProviderSet = wire.NewSet(
 	ProvidePaymentService,
 	ProvidePaymentOrderExpiryService,
 	ProvideBalanceNotifyService,
+	ProvideAccountStatusNotifyService,
 	ProvideChannelMonitorService,
 	ProvideChannelMonitorRunner,
 	NewChannelMonitorQuotaFetcher,
@@ -1114,6 +1122,9 @@ func ProvideMediaAdapter() *MediaAdapterRegistry {
 		NewQwenAudioTTSAdapter(),
 		NewVolcanoTTSAdapter(),
 		NewAliyunTTSAdapter(),
+		// DeepSeek 官方 TTS（/v1/tools/tts）必须排在通用兜底之前：
+		// 兜底 adapter 会打 /v1/audio/speech 并下发 model/input，对 DeepSeek 必然失败。
+		NewDeepSeekTTSAdapter(),
 		NewAudioMediaAdapter(),
 	)
 }
@@ -1211,6 +1222,13 @@ func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo SettingRep
 // ProvideBalanceNotifyService creates BalanceNotifyService
 func ProvideBalanceNotifyService(emailService *EmailService, settingRepo SettingRepository, accountRepo AccountRepository, notificationEmailService *NotificationEmailService) *BalanceNotifyService {
 	svc := NewBalanceNotifyService(emailService, settingRepo, accountRepo)
+	svc.SetNotificationEmailService(notificationEmailService)
+	return svc
+}
+
+// ProvideAccountStatusNotifyService creates AccountStatusNotifyService.
+func ProvideAccountStatusNotifyService(settingRepo SettingRepository, accountRepo AccountRepository, notificationEmailService *NotificationEmailService) *AccountStatusNotifyService {
+	svc := NewAccountStatusNotifyService(settingRepo, accountRepo)
 	svc.SetNotificationEmailService(notificationEmailService)
 	return svc
 }

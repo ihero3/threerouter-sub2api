@@ -113,7 +113,10 @@ vi.mock('vue-i18n', async () => {
 vi.mock('vue-router', () => ({
   useRoute: () => ({
     query: routeQuery
-  })
+  }),
+  useRouter: () => ({
+    resolve: vi.fn(({ name, query }) => ({ href: `/admin/usage/ip?name=${name}&ip=${query.ip}` })),
+  }),
 }))
 
 const AppLayoutStub = { template: '<div><slot /></div>' }
@@ -431,11 +434,11 @@ describe('admin UsageView distribution metric toggles', () => {
     await flushPromises()
 
     expect(getSnapshotV2).toHaveBeenCalledTimes(1)
-    const now = new Date()
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+    const today = new Date()
+    // The admin usage view intentionally defaults to the current local day.
     expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
-      start_date: formatLocalDate(yesterday),
-      end_date: formatLocalDate(now),
+      start_date: formatLocalDate(today),
+      end_date: formatLocalDate(today),
       granularity: 'hour'
     }))
 
@@ -720,7 +723,7 @@ describe('admin UsageView ranking tab', () => {
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(false)
 
     const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
-    expect(tabs).toHaveLength(3)
+    expect(tabs).toHaveLength(4)
     await tabs[2].trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(true)

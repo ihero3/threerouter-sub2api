@@ -19,7 +19,8 @@ import (
 // 但截图实测的作弊团伙「单维度都不够、组合明显是一伙」：4 个新号里同注册 IP 只有 3 个、
 // 同使用 IP 也只有 3 个，两条规则都差一口气温和放过。本服务把「共享注册 IP」和
 // 「共享最后使用 IP」当作图的两类边，用并查集求连通分量：只要一个连通分量里有
-// ≥3 个新号（且注册时间集中），就判为团伙重罚（abnormal 禁用 + 扣钱 + 邮件）。
+// ≥3 个新号（且注册时间集中），就判为团伙重罚（suspect + 扣钱 + 邮件；
+// 2026-11-21 起不再打 abnormal 自动禁用，由人工复核队列与冻结闸门承担拦截）。
 //
 // 阈值（用户 2026-11-20 拍板取严格档）：
 //   - 连通分量最小成员数 AffiliateRiskLinkedClusterMinSize = 3；
@@ -27,7 +28,7 @@ import (
 //   - 成员年龄上限 AffiliateRiskLinkedClusterMaxAccountDays = 7 天。
 //
 // 误伤防护：
-//   - 复用 RiskExemptionChecker（工单 / 复核放行）在写标与扣钱前双重拦截；
+//   - 复用 RiskExemptionChecker（复核放行 / 充值付费）在写标与扣钱前双重拦截；
 //   - 打标走 BumpUserRiskMarksBatch 的「只升不降 + admin 排除 + SQL 层豁免守卫」；
 //   - 扣钱复用 ApplyIPBalancePenalty 的条件 UPDATE（降到 floor 后不再扣），notes 沿用
 //     IPAbnormalityMessage 保证复核放行时返还 SQL 能匹配；
@@ -84,6 +85,9 @@ type LinkedClusterRiskScanService struct {
 	penalty     LinkedClusterPenalty
 	exemptCheck RiskExemptionCheck
 	settings    LinkedClusterSettings
+	// affiliateNotifier 命中团伙扫描后发邀请风险提示邮件（可选）。
+	// 传入 *AffiliateService 即可；为 nil 时跳过邮件发送。
+	affiliateNotifier AffiliateRiskEmailSender
 
 	interval   time.Duration
 	stopCh     chan struct{}
@@ -93,6 +97,12 @@ type LinkedClusterRiskScanService struct {
 
 	lockCache LeaderLockCache
 	db        *sql.DB
+}
+
+// AffiliateRiskEmailSender 给指定 userID 集合发邀请风险提示邮件的能力。
+// *AffiliateService.SendInviteRiskEmails 实现了该窄接口。
+type AffiliateRiskEmailSender interface {
+	SendInviteRiskEmails(ctx context.Context, userIDs ...int64)
 }
 
 // NewLinkedClusterRiskScanService 创建扫描服务。依赖缺失时对应能力静默跳过。
@@ -124,6 +134,14 @@ func (s *LinkedClusterRiskScanService) SetLeaderLock(cache LeaderLockCache, db *
 	}
 	s.lockCache = cache
 	s.db = db
+}
+
+// SetAffiliateNotifier 注入邀请风险提示邮件发送能力（可选，nil 时跳过）。
+func (s *LinkedClusterRiskScanService) SetAffiliateNotifier(notifier AffiliateRiskEmailSender) {
+	if s == nil {
+		return
+	}
+	s.affiliateNotifier = notifier
 }
 
 // Start 启动周期扫描。首轮立即执行一次，随后按 interval 触发。
@@ -191,19 +209,25 @@ func (s *LinkedClusterRiskScanService) runOnce() {
 		if s.markWriter != nil {
 			s.markWriter.BumpUserRiskMarksBatch(ctx, []UserRiskMark{{
 				UserID:  userID,
-				Level:   AffiliateRiskLevelAbnormal,
+				Level:   AffiliateRiskLevelSuspect,
 				Reasons: []string{AffiliateRiskReasonLinkedClusterAbuse},
 			}})
 			marked++
 		}
 		if s.penalty != nil {
-			if err := s.penalty.ApplyIPBalancePenalty(ctx, userID, floor, notes, true); err != nil {
+			// notify=false：不发 ApplyIPBalancePenalty 里的英文 IP 异常邮件，
+			// 循环结束后统一走 affiliateNotifier 发邀请风险中文双语邮件。
+			if err := s.penalty.ApplyIPBalancePenalty(ctx, userID, floor, notes, false); err != nil {
 				slog.Warn("linked cluster risk scan: penalty failed",
 					"audit", true, "user_id", userID, "error", err)
 				continue
 			}
 			penalized++
 		}
+	}
+	// 循环结束后统一发邀请风险提示邮件（异步，AffiliateService 内部再异步一层）。
+	if s.affiliateNotifier != nil && len(ids) > 0 {
+		s.affiliateNotifier.SendInviteRiskEmails(ctx, ids...)
 	}
 	slog.Info("linked cluster risk scan completed",
 		"audit", true,

@@ -20,8 +20,6 @@ type AdminService interface {
 	UpdateUser(ctx context.Context, id int64, input *UpdateUserInput) (*User, error)
 	DeleteUser(ctx context.Context, id int64) error
 	UpdateUserBalance(ctx context.Context, userID int64, balance float64, operation string, notes string) (*User, error)
-	// SetUserTicketFlag 设置该账号的「提过工单」标记。
-	SetUserTicketFlag(ctx context.Context, userID int64, flagged bool) error
 	BatchUpdateConcurrency(ctx context.Context, userIDs []int64, value int, mode string) (int, error)
 	BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error)
 	// FindActiveUsersByBlacklistedEmails 按收件箱身份查找命中给定邮箱的未禁用普通用户。
@@ -727,6 +725,21 @@ type adminServiceImpl struct {
 	channelCacheInvalidator ChannelCacheInvalidator
 	// 管理端改工单标记 / 复核放行后主动失效豁免缓存，让豁免立即生效（可选依赖）
 	riskExemptionInvalidator RiskExemptionInvalidator
+	// 上游账号状态变更通知（可选依赖，未装配时不发送）
+	accountStatusNotifier AccountStatusChangeNotifier
+}
+
+// SetAccountStatusNotifier 以窄接口形式注入通知能力（可选依赖，装配期调用一次）。
+func (s *adminServiceImpl) SetAccountStatusNotifier(svc AccountStatusChangeNotifier) {
+	s.accountStatusNotifier = svc
+}
+
+// notifyAccountStatusChange 在账号状态发生变化后发送通知；前后状态一致时不发送。
+func (s *adminServiceImpl) notifyAccountStatusChange(ctx context.Context, accountID int64, fromStatus, toStatus, errorMessage string) {
+	if s.accountStatusNotifier == nil {
+		return
+	}
+	s.accountStatusNotifier.NotifyStatusChange(ctx, accountID, fromStatus, toStatus, errorMessage)
 }
 
 // RiskExemptionInvalidator 失效某用户的全局风控豁免缓存。

@@ -41,6 +41,7 @@ type SystemSettings struct {
 	RegistrationEmailDomainQuotaWindow  string                   `json:"registration_email_domain_quota_window"`
 	RegistrationIPQuotaEnabled          bool                     `json:"registration_ip_quota_enabled"`
 	RegistrationIPQuotaLimit            int                      `json:"registration_ip_quota_limit"`
+	RegistrationIPQuotaMonthlyLimit     int                      `json:"registration_ip_quota_monthly_limit"`
 	RegistrationIPHourlyLimit           int                      `json:"registration_ip_hourly_limit"`
 	RegistrationDeviceFingerprintLimit  int                      `json:"registration_device_fingerprint_limit"`
 	PromoCodeEnabled                    bool                     `json:"promo_code_enabled"`
@@ -193,6 +194,13 @@ type SystemSettings struct {
 	DefaultUserRPMLimit          int                          `json:"default_user_rpm_limit"`
 	DefaultSubscriptions         []DefaultSubscriptionSetting `json:"default_subscriptions"`
 
+	// 邀请人自身充值门槛：邀请人必须先充值 / 返利不超过邀请人累计实充。
+	AffiliateRequireInviterRecharged    bool `json:"affiliate_require_inviter_recharged"`
+	AffiliateRebateCapByInviterRecharge bool `json:"affiliate_rebate_cap_by_inviter_recharge"`
+
+	// 订阅余额回退：订阅任一档额度用完自动切换余额计费（默认关）。
+	SubscriptionBalanceFallbackEnabled bool `json:"subscription_balance_fallback_enabled"`
+
 	// Model fallback configuration
 	EnableModelFallback      bool   `json:"enable_model_fallback"`
 	FallbackModelAnthropic   string `json:"fallback_model_anthropic"`
@@ -328,6 +336,8 @@ type SystemSettings struct {
 	SubscriptionExpiryNotifyEnabled bool               `json:"subscription_expiry_notify_enabled"`
 	AccountQuotaNotifyEnabled       bool               `json:"account_quota_notify_enabled"`
 	AccountQuotaNotifyEmails        []NotifyEmailEntry `json:"account_quota_notify_emails"`
+	AccountStatusNotifyEnabled      bool               `json:"account_status_notify_enabled"`
+	AccountStatusNotifyEmails       []NotifyEmailEntry `json:"account_status_notify_emails"`
 
 	// Channel Monitor feature switch
 	ChannelMonitorEnabled                bool   `json:"channel_monitor_enabled"`
@@ -474,6 +484,11 @@ type PublicSettings struct {
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
 	AffiliateEnabled bool `json:"affiliate_enabled"`
+
+	// NewUserCredits 新用户注册赠送额度（美元）；InviteRegisterReward 邀请注册奖励（美元）。
+	// 0 表示不发放，前端据此隐藏对应营销文案。
+	NewUserCredits       float64 `json:"new_user_credits"`
+	InviteRegisterReward float64 `json:"invite_register_reward"`
 
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 

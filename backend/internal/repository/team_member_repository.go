@@ -175,7 +175,7 @@ func (r *teamMemberRepository) ListByTeam(ctx context.Context, teamID int64, p p
 	}
 
 	list, err := query.
-		Order(teammember.ByCreatedAt(entsql.OrderDesc())).
+		Order(teammember.ByCreatedAt(entsql.OrderDesc()), teammember.ByID(entsql.OrderDesc())).
 		Offset(p.Offset()).
 		Limit(p.Limit()).
 		All(ctx)
@@ -199,7 +199,7 @@ func (r *teamMemberRepository) ListByUser(ctx context.Context, userID int64, p p
 	}
 
 	list, err := query.
-		Order(teammember.ByCreatedAt(entsql.OrderDesc())).
+		Order(teammember.ByCreatedAt(entsql.OrderDesc()), teammember.ByID(entsql.OrderDesc())).
 		Offset(p.Offset()).
 		Limit(p.Limit()).
 		All(ctx)

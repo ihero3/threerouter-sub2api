@@ -6,13 +6,20 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Toast, ToastType, PublicSettings, SiteProfile } from '@/types'
-import { i18n } from '@/i18n'
 import {
   checkUpdates as checkUpdatesAPI,
   type VersionInfo,
   type ReleaseInfo
 } from '@/api/admin/system'
 import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
+
+type AppTranslator = (key: string) => string
+
+let appTranslator: AppTranslator = (key) => key
+
+export function setAppTranslator(translator: AppTranslator): void {
+  appTranslator = translator
+}
 
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================
@@ -223,7 +230,7 @@ export const useAppStore = defineStore('app', () => {
       const message =
         errorMessage ||
         (error as { message?: string }).message ||
-        i18n.global.t('common.unknownError')
+        appTranslator('common.unknownError')
       showError(message)
       return null
     } finally {
@@ -389,6 +396,9 @@ export const useAppStore = defineStore('app', () => {
         risk_control_enabled: false,
         service_quota_enabled: false,
         affiliate_enabled: false,
+        // 营销文案金额兜底为 0：公开设置拉取失败时不展示「送 $X」类文案。
+        new_user_credits: 0,
+        invite_register_reward: 0,
         allow_user_view_error_requests: false,
         mcp_enabled: false,
       })

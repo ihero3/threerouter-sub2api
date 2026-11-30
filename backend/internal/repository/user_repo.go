@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -16,11 +17,13 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/authidentitychannel"
 	dbgroup "github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/identityadoptiondecision"
+	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/schema/mixins"
 	dbuser "github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/userallowedgroup"
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
+	"github.com/Wei-Shaw/sub2api/internal/payment"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
@@ -31,6 +34,13 @@ import (
 type userRepository struct {
 	client *dbent.Client
 	sql    sqlExecutor
+
+	// sharedIPsCache 缓存近 10 天共享 IP 聚合结果（管理端用户列表每次都会查）。
+	// 该聚合跨全表 usage_logs，短 TTL 足以吸收列表翻页/刷新的重复查询，同时
+	// 保证风控打标在数十秒内跟上新数据。
+	sharedIPsMu       sync.Mutex
+	sharedIPsCache    map[string]bool
+	sharedIPsCachedAt time.Time
 }
 
 var _ service.RedeemUserAdjustmentRepository = (*userRepository)(nil)
@@ -47,13 +57,13 @@ func newUserRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor) *userRepos
 }
 
 func (r *userRepository) Create(ctx context.Context, userIn *service.User) error {
-	return r.create(ctx, userIn, false, "", 0, nil, "", 0, time.Time{})
+	return r.create(ctx, userIn, false, "", 0, nil, "", 0, time.Time{}, 0, time.Time{})
 }
 
 // CreateWithEmailAliasGuard 见 service.UserRepository：在邮箱唯一性锁内复查收件箱身份，
 // 供注册路径使用。
 func (r *userRepository) CreateWithEmailAliasGuard(ctx context.Context, userIn *service.User) error {
-	return r.create(ctx, userIn, true, "", 0, nil, "", 0, time.Time{})
+	return r.create(ctx, userIn, true, "", 0, nil, "", 0, time.Time{}, 0, time.Time{})
 }
 
 // CountUsersByEmailDomain 统计指定可注册主域名及其子域名下的未删除用户。
@@ -67,20 +77,37 @@ func (r *userRepository) CountUsersByRegisterIP(ctx context.Context, ip string, 
 	return countUsersByRegisterIPWithClient(ctx, clientFromContext(ctx, r.client), ip, since)
 }
 
+// ListUserIDsByRegisterIP 返回同一注册 IP 在 since 之后创建的未删除用户 ID 列表。
+// 供注册 IP 关联规则的回溯补打标使用（查询条件与 CountUsersByRegisterIP 完全一致，
+// 包括部分索引所需的 RegisterIPNEQ("") 谓词）。
+func (r *userRepository) ListUserIDsByRegisterIP(ctx context.Context, ip string, since time.Time) ([]int64, error) {
+	client := clientFromContext(ctx, r.client)
+	ip = strings.TrimSpace(ip)
+	if client == nil || ip == "" {
+		return nil, nil
+	}
+	query := client.User.Query().Where(dbuser.RegisterIPEQ(ip), dbuser.RegisterIPNEQ(""))
+	if !since.IsZero() {
+		query = query.Where(dbuser.CreatedAtGTE(since))
+	}
+	return query.IDs(ctx)
+}
+
 // CreateWithEmailAliasGuardAndDomainLimit 串行化非白名单域名的注册请求，
 // 并在用户写入的同一事务内复查域名额度。
 func (r *userRepository) CreateWithEmailAliasGuardAndDomainLimit(ctx context.Context, userIn *service.User, domain string, limit int, since *time.Time) error {
-	return r.create(ctx, userIn, true, normalizeEmailDomain(domain), limit, since, "", 0, time.Time{})
+	return r.create(ctx, userIn, true, normalizeEmailDomain(domain), limit, since, "", 0, time.Time{}, 0, time.Time{})
 }
 
-// CreateWithRegistrationGuards 在同一事务内复查域名配额与「同一 IP 每日注册数」配额。
+// CreateWithRegistrationGuards 在同一事务内复查域名配额与「同一 IP 注册数」配额（每日档 + 30 天档）。
 // IP 配额按 IP 加锁串行化，避免并发注册同时通过预检后各自建号。
 func (r *userRepository) CreateWithRegistrationGuards(ctx context.Context, userIn *service.User, guard service.RegistrationCreateGuard) error {
 	return r.create(ctx, userIn, true, guard.EmailDomain, guard.EmailDomainLimit, guard.EmailDomainSince,
-		guard.RegisterIP, guard.RegisterIPLimit, guard.RegisterIPSince)
+		guard.RegisterIP, guard.RegisterIPLimit, guard.RegisterIPSince,
+		guard.RegisterIPMonthlyLimit, guard.RegisterIPMonthlySince)
 }
 
-func (r *userRepository) create(ctx context.Context, userIn *service.User, guardEmailAlias bool, domainLimit string, domainLimitN int, domainLimitSince *time.Time, registerIP string, registerIPLimit int, registerIPSince time.Time) error {
+func (r *userRepository) create(ctx context.Context, userIn *service.User, guardEmailAlias bool, domainLimit string, domainLimitN int, domainLimitSince *time.Time, registerIP string, registerIPLimit int, registerIPSince time.Time, registerIPMonthlyLimit int, registerIPMonthlySince time.Time) error {
 	if userIn == nil {
 		return nil
 	}
@@ -122,7 +149,7 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 	if domainLimit != "" {
 		lockKeys = append(lockKeys, registrationEmailDomainLockKey(domainLimit))
 	}
-	if registerIPLimit > 0 && strings.TrimSpace(registerIP) != "" {
+	if (registerIPLimit > 0 || registerIPMonthlyLimit > 0) && strings.TrimSpace(registerIP) != "" {
 		lockKeys = append(lockKeys, registrationIPLockKey(registerIP))
 	}
 	releaseEmailLock, err := lockRepositoryScopedKeys(
@@ -163,6 +190,15 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		if count >= registerIPLimit {
 			// 与预检保持同一 reason，并发挤掉配额时用户看到的文案与预检一致。
 			return service.BuildRegistrationIPLimitError(registerIPLimit)
+		}
+	}
+	if registerIPMonthlyLimit > 0 && strings.TrimSpace(registerIP) != "" {
+		count, err := countUsersByRegisterIPWithClient(txCtx, txClient, registerIP, registerIPMonthlySince)
+		if err != nil {
+			return err
+		}
+		if count >= registerIPMonthlyLimit {
+			return service.BuildRegistrationIPMonthlyLimitError(registerIPMonthlyLimit)
 		}
 	}
 
@@ -577,6 +613,50 @@ func (r *userRepository) List(ctx context.Context, params pagination.PaginationP
 	return r.ListWithFilters(ctx, params, service.UserListFilters{})
 }
 
+// SearchUsersBrief 是管理端 Usage 页 User 自动补全专用的轻量搜索。
+// 与 ListUsers 不同，它只做一次 SELECT（id/email/deleted_at），不统计总数、
+// 不做任何 usage_logs / 订阅 / 分组倍率 / 充值富化，避免每次按键都触发
+// GetSharedUsageIPs 的近 10 天全表聚合。包含已软删除用户（与旧行为一致，
+// 前端会把 deleted 排到末尾）。
+func (r *userRepository) SearchUsersBrief(ctx context.Context, keyword string, limit int) ([]service.BriefUser, error) {
+	search := strings.TrimSpace(keyword)
+	if search == "" || limit <= 0 {
+		return []service.BriefUser{}, nil
+	}
+
+	userCtx := mixins.SkipSoftDelete(ctx)
+	q := r.client.User.Query()
+
+	or := []predicate.User{
+		dbuser.EmailContainsFold(search),
+		dbuser.UsernameContainsFold(search),
+		dbuser.HasAPIKeysWith(apikey.KeyContainsFold(search)),
+	}
+	if id, err := strconv.ParseInt(search, 10, 64); err == nil && id > 0 {
+		or = append(or, dbuser.IDEQ(id))
+	}
+	q = q.Where(dbuser.Or(or...))
+
+	rows, err := q.
+		Select(dbuser.FieldID, dbuser.FieldEmail, dbuser.FieldDeletedAt).
+		Order(dbent.Asc(dbuser.FieldEmail), dbent.Asc(dbuser.FieldID)).
+		Limit(limit).
+		All(userCtx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]service.BriefUser, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, service.BriefUser{
+			ID:      row.ID,
+			Email:   row.Email,
+			Deleted: row.DeletedAt != nil,
+		})
+	}
+	return out, nil
+}
+
 func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, filters service.UserListFilters) ([]service.User, *pagination.PaginationResult, error) {
 	// SkipSoftDelete 仅作用于 User 身份解析（下方 Count/All）；订阅、分组等关联实体沿用原始 ctx，避免穿透到这些同样带软删除的实体而带出已删除行。
 	userCtx := ctx
@@ -633,8 +713,6 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 			q = q.Where(dbuser.RiskLevelEQ(filters.Mark))
 		case service.UserMarkRecharged:
 			q = q.Where(userRechargedPredicate())
-		case service.UserMarkTicket:
-			q = q.Where(dbuser.TicketFlagEQ(true))
 		}
 	}
 
@@ -727,6 +805,48 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 	}
 
 	return outUsers, paginationResultFromTotal(int64(total), params), nil
+}
+
+// HasPaidRecharge 判断用户是否存在支付成功的订单（余额充值或订阅购买均可）。
+// 只认支付系统的真实付款：兑换码、管理员调账、邀请返利提现都不算「充值」；
+// 订阅用户同样是付费用户，因此 order_type 同时包含 balance 与 subscription，
+// 与 userRechargedPredicate（后台「已充值」筛选口径）保持一致。
+func (r *userRepository) HasPaidRecharge(ctx context.Context, userID int64) (bool, error) {
+	if userID <= 0 {
+		return false, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	if client == nil {
+		return false, nil
+	}
+	return client.PaymentOrder.Query().Where(
+		paymentorder.UserIDEQ(userID),
+		paymentorder.OrderTypeIn(payment.OrderTypeBalance, payment.OrderTypeSubscription),
+		paymentorder.PaidAtNotNil(),
+		paymentorder.StatusIn("PAID", "RECHARGING", "COMPLETED"),
+	).Exist(ctx)
+}
+
+// SumPaidRechargeAmount 返回用户累计成功支付的金额（美元，实付 pay_amount，不含充值赠送），
+// 用于封顶每小时赠送额度。口径与 HasPaidRecharge 一致：余额充值 + 订阅购买。
+func (r *userRepository) SumPaidRechargeAmount(ctx context.Context, userID int64) (float64, error) {
+	if userID <= 0 {
+		return 0, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	if client == nil {
+		return 0, nil
+	}
+	sum, err := client.PaymentOrder.Query().Where(
+		paymentorder.UserIDEQ(userID),
+		paymentorder.OrderTypeIn(payment.OrderTypeBalance, payment.OrderTypeSubscription),
+		paymentorder.PaidAtNotNil(),
+		paymentorder.StatusIn("PAID", "RECHARGING", "COMPLETED"),
+	).Aggregate(dbent.Sum(paymentorder.FieldPayAmount)).Float64(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return sum, nil
 }
 
 // loadRechargedUserIDs 返回给定用户中「有支付成功的支付订单」的集合。
@@ -932,20 +1052,39 @@ func (r *userRepository) GetLatestUsedIPByUserIDs(ctx context.Context, userIDs [
 // 展示标「可疑」的 IP 同时会被扫描自动 abnormal 禁用 + 扣费（用户拍板 2026-11-20）。
 const sharedUsageIPsSQL = `
 	SELECT ip_address
-	FROM usage_logs
-	WHERE ip_address IS NOT NULL
-	  AND ip_address <> ''
-	  AND created_at >= now() - interval '10 days'
+	FROM (
+		SELECT ip_address, user_id
+		FROM usage_logs
+		WHERE ip_address IS NOT NULL
+		  AND ip_address <> ''
+		  AND created_at >= now() - interval '10 days'
+		GROUP BY ip_address, user_id
+	) distinct_ip_users
 	GROUP BY ip_address
-	HAVING COUNT(DISTINCT user_id) >= 5
+	HAVING COUNT(*) >= 5
 `
 
 // GetSharedUsageIPs 返回「最近 10 天内被 ≥5 个不同用户使用过」的客户端 IP 集合。
 // 用于管理端 Suspect 打标：某用户的最后使用 IP 若落在此集合，说明该 IP 同时被多个账号共用。
 // 阈值 5 为运营尺度（原为 2）；放宽以兼容公司/NAT/代理下的正常多人共用。
-// 注：usage_logs.ip_address 未建索引，海量数据下该全表聚合可能偏慢；如有性能压力，
-// 可对 ip_address（非空）建部分索引，或缩短时间窗口。
+// 注：查询先按 (ip_address, user_id) 去重再计数，避免在 COUNT(DISTINCT) 内重复排序，
+// 可命中 idx_usage_logs_created_ip_user 的覆盖索引；短 TTL 缓存吸收管理端重复刷新。
 func (r *userRepository) GetSharedUsageIPs(ctx context.Context) (map[string]bool, error) {
+	// Short-TTL cache: this aggregation scans all usage_logs in the 10-day window
+	// and is triggered on every admin user list page. Serve repeated reads from
+	// memory; return a copy so callers cannot mutate the cached set.
+	const sharedIPsTTL = 30 * time.Second
+	r.sharedIPsMu.Lock()
+	if r.sharedIPsCache != nil && time.Since(r.sharedIPsCachedAt) < sharedIPsTTL {
+		cached := make(map[string]bool, len(r.sharedIPsCache))
+		for ip := range r.sharedIPsCache {
+			cached[ip] = true
+		}
+		r.sharedIPsMu.Unlock()
+		return cached, nil
+	}
+	r.sharedIPsMu.Unlock()
+
 	result := make(map[string]bool)
 	if r.sql == nil {
 		return nil, fmt.Errorf("sql executor is not configured")
@@ -967,7 +1106,17 @@ func (r *userRepository) GetSharedUsageIPs(ctx context.Context) (map[string]bool
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return result, nil
+
+	r.sharedIPsMu.Lock()
+	r.sharedIPsCache = result
+	r.sharedIPsCachedAt = time.Now()
+	r.sharedIPsMu.Unlock()
+	// Return a copy so later callers cannot corrupt the cached set.
+	cached := make(map[string]bool, len(result))
+	for ip := range result {
+		cached[ip] = true
+	}
+	return cached, nil
 }
 
 func userLastUsedAtOrder(sortOrder string) []func(*entsql.Selector) {
@@ -1319,26 +1468,89 @@ func (r *userRepository) ApplyRedeemConcurrencyAdjustment(ctx context.Context, i
 	return nil
 }
 
+// GrantRechargePerkOnce 在「每用户终身一次」的语义下，为该用户发放充值限流额度：
+// 并发数 +concurrencyBonus、rpm_limit +rpmBonus。
+//
+// 幂等：先向 user_recharge_perks 以 user_id 主键 INSERT ... ON CONFLICT DO NOTHING 占位，
+// 占位成功才在同一事务内执行加量，重复回调/并发履约不会重复叠加。
+// 返回 granted=false 表示该用户此前已发放过。
+func (r *userRepository) GrantRechargePerkOnce(ctx context.Context, userID, sourceOrderID int64, concurrencyBonus, rpmBonus int) (bool, error) {
+	client := clientFromContext(ctx, r.client)
+
+	tx, err := client.Tx(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.QueryContext(ctx, `
+		INSERT INTO user_recharge_perks (user_id, source_order_id, concurrency_bonus, rpm_bonus, created_at)
+		VALUES ($1, $2, $3, $4, NOW())
+		ON CONFLICT (user_id) DO NOTHING
+		RETURNING user_id
+	`, userID, sourceOrderID, concurrencyBonus, rpmBonus)
+	if err != nil {
+		return false, err
+	}
+	claimed := false
+	if rows.Next() {
+		claimed = true
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		_ = rows.Close()
+		return false, rowsErr
+	}
+	_ = rows.Close()
+	if !claimed {
+		return false, tx.Commit()
+	}
+
+	result, err := tx.ExecContext(ctx, `
+		UPDATE users
+		SET concurrency = GREATEST(concurrency + $1, 0),
+			rpm_limit = GREATEST(rpm_limit + $2, 0),
+			updated_at = NOW()
+		WHERE id = $3 AND deleted_at IS NULL
+	`, concurrencyBonus, rpmBonus, userID)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if affected == 0 {
+		return false, service.ErrUserNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // isRiskExemptByIDSQL 判断用户是否命中自动风控豁免。
 // 命中任一即豁免：
-//   - users.ticket_flag（迁移 246，管理员工单跟进时置位）
 //   - user_risk_review_exemptions（迁移 253，人工复核放行时写入）
-//   - tickets（迁移 154，用户真实提交过工单；user_id 有 idx_tickets_user_id 索引）
+//   - payment_orders（充过值/支付过 = 真实付费支持者；口径与 HasPaidRecharge 一致：
+//     paid_at 非空 + PAID/RECHARGING/COMPLETED + 余额充值/订阅购买，
+//     兑换码、管理员调账、邀请返利提现不算；user_id 有 idx_payment_orders_user_id 索引）
 //
-// 三条 EXISTS 用 OR 合并，一次往返；抽成常量便于在无真库的单测里断言 SQL 契约。
-// tickets 放在最后，前两条命中即短路，绝大多数用户不会走这条索引查找。
+// 两条 EXISTS 用 OR 合并，一次往返；抽成常量便于在无真库的单测里断言 SQL 契约。
+// 提过工单（ticket_flag / tickets）不再是豁免条件：工单是任何人都能提交的动作，
+// 不能作为逃避一切自动处罚的凭据；只有真实付费或管理员人工复核才豁免。
+// IP 白名单在 IPConsistencyService 内另用进程内设置缓存判断，不在此 SQL 内。
 const isRiskExemptByIDSQL = `
 SELECT EXISTS (
-    SELECT 1 FROM users
-    WHERE id = $1 AND deleted_at IS NULL AND ticket_flag = TRUE
-) OR EXISTS (
     SELECT 1 FROM user_risk_review_exemptions WHERE user_id = $1
 ) OR EXISTS (
-    SELECT 1 FROM tickets WHERE user_id = $1
+    SELECT 1 FROM payment_orders
+    WHERE user_id = $1 AND paid_at IS NOT NULL
+      AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
+      AND order_type IN ('balance', 'subscription')
 )
 `
 
-// IsRiskExemptByID 查询用户是否命中自动风控豁免（工单标记 / 复核放行）。
+// IsRiskExemptByID 查询用户是否命中自动风控豁免（复核放行 / 充值付费）。
 // 由 service 层的 RiskExemptionChecker 调用并缓存，避免鉴权热路径每次查库。
 func (r *userRepository) IsRiskExemptByID(ctx context.Context, id int64) (bool, error) {
 	if r.sql == nil {
@@ -1360,27 +1572,6 @@ func (r *userRepository) IsRiskExemptByID(ctx context.Context, id int64) (bool, 
 		return false, err
 	}
 	return exempt, nil
-}
-
-// SetTicketFlag 设置管理员「提过工单」标记。
-func (r *userRepository) SetTicketFlag(ctx context.Context, id int64, flagged bool) error {
-	const updateSQL = `
-		UPDATE users
-		SET ticket_flag = $2, updated_at = NOW()
-		WHERE id = $1 AND deleted_at IS NULL
-	`
-	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, updateSQL, id, flagged)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return service.ErrUserNotFound
-	}
-	return nil
 }
 
 // BumpIPInconsistencyMark 给用户打「窗口内 IP 不一致」可疑标记（IP 一致性风控）。
@@ -1445,9 +1636,11 @@ ON CONFLICT (user_id) DO UPDATE SET reviewed_at = NOW()
 
 // ClearUserRiskReview 清空用户的邀请注册风险标记、把 status 恢复 active，
 // 并登记全量扫描豁免（迁移 253）。
-// 这是「风险标记只升不降」的唯一显式例外，仅由管理员人工复核放行调用
-// （adminServiceImpl.AdminReviewUserRisk），任何自动打标/扫描/解封链路都不得调用。
-// 豁免只作用于全量扫描：实时邀请绑定仍按新证据重新评估。
+// 这是「风险标记只升不降」的显式例外，仅允许两条用户主动的放行链路调用：
+//  1. 管理员人工复核放行（adminServiceImpl.AdminReviewUserRisk）；
+//  2. 在线支付充值成功后的自动解封（RedeemService.reactivateUserAfterRecharge）。
+//
+// 自动打标/扫描链路不得调用。豁免只作用于全量扫描：实时邀请绑定仍按新证据重新评估。
 func (r *userRepository) ClearUserRiskReview(ctx context.Context, userID int64) error {
 	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, clearUserRiskReviewSQL, userID)
 	if err != nil {

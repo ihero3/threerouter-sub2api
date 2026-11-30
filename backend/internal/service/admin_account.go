@@ -927,6 +927,8 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
+	// 状态变更通知由仓储层 Update 在提交后统一登记（写后复查，覆盖状态/开关/冷却多維变化），
+	// 此处不再重复发送，避免一次编辑收到两封邮件。
 	return updated, nil
 }
 
@@ -1173,9 +1175,38 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 		repoUpdates.Schedulable = input.Schedulable
 	}
 
-	// Run bulk update for column/jsonb fields first.
+	// 批量变更状态时按账号登记通知；调度开关（Schedulable）的通知已由仓储层
+	// BulkUpdate 逐号登记，这里只补 Status 这一维，避免同一变更收到两封邮件。
+	type accountStateSnapshot struct {
+		status      string
+		schedulable bool
+	}
+	var previousStates map[int64]accountStateSnapshot
+	if input.Status != "" {
+		previousStates = make(map[int64]accountStateSnapshot, len(input.AccountIDs))
+		for _, accountID := range input.AccountIDs {
+			previousStates[accountID] = accountStateSnapshot{}
+		}
+		if loaded, loadErr := s.accountRepo.GetByIDs(ctx, input.AccountIDs); loadErr == nil {
+			for _, acc := range loaded {
+				if acc != nil {
+					previousStates[acc.ID] = accountStateSnapshot{status: acc.Status, schedulable: acc.Schedulable}
+				}
+			}
+		}
+	}
+
 	if _, err := s.accountRepo.BulkUpdate(ctx, input.AccountIDs, repoUpdates); err != nil {
 		return nil, err
+	}
+	for accountID, previous := range previousStates {
+		s.notifyAccountStatusChange(
+			ctx,
+			accountID,
+			accountAvailabilityStateOf(previous.status, previous.schedulable),
+			accountAvailabilityStateOf(input.Status, previous.schedulable),
+			"",
+		)
 	}
 
 	// 将 proxy 变更传播到每个目标账号的 spark 影子账号
@@ -1344,6 +1375,8 @@ func (s *adminServiceImpl) ClearAccountError(ctx context.Context, id int64) (*Ac
 }
 
 func (s *adminServiceImpl) SetAccountError(ctx context.Context, id int64, errorMsg string) error {
+	// 状态变更通知由仓储层 SetError 统一触发（上游自动禁用与管理端手动置错共用同一入口），
+	// 此处不再重复发送，避免同一变更收到两封邮件。
 	return s.accountRepo.SetError(ctx, id, errorMsg)
 }
 
@@ -1355,6 +1388,8 @@ func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, 
 	if err != nil {
 		return nil, err
 	}
+	// 调度开关变化的通知由仓储层 SetSchedulable 统一登记（它同时覆盖内部直调路径），
+	// 此处不再重复发送，避免同一变更收到两封邮件。
 	return updated, nil
 }
 

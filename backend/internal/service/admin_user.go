@@ -25,6 +25,28 @@ const (
 	riskReviewRequiredMessage = "This account requires a risk review before it can be reactivated"
 )
 
+// SearchUsersBrief 供管理端 Usage 页 User 自动补全使用：只返回最小投影，
+// 优先走仓储的轻量查询（单条 SELECT，无 count/无 usage_logs 富化），
+// 避免每次按键触发 GetSharedUsageIPs 的近 10 天全表聚合。
+func (s *adminServiceImpl) SearchUsersBrief(ctx context.Context, keyword string, limit int) ([]BriefUser, error) {
+	if s == nil || s.userRepo == nil {
+		return []BriefUser{}, nil
+	}
+	if searcher, ok := s.userRepo.(UserBriefSearcher); ok {
+		return searcher.SearchUsersBrief(ctx, keyword, limit)
+	}
+	// 回退：仓储未实现轻量接口时退化为 ListUsers 投影，保证行为兼容。
+	users, _, err := s.ListUsers(ctx, 1, limit, UserListFilters{Search: keyword, IncludeDeleted: true}, "email", "asc")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BriefUser, 0, len(users))
+	for _, u := range users {
+		out = append(out, BriefUser{ID: u.ID, Email: u.Email, Deleted: u.DeletedAt != nil})
+	}
+	return out, nil
+}
+
 // User management implementations
 func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, filters UserListFilters, sortBy, sortOrder string) ([]User, int64, error) {
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize, SortBy: sortBy, SortOrder: sortOrder}
@@ -726,22 +748,6 @@ func (s *adminServiceImpl) SetRiskExemptionInvalidator(invalidator RiskExemption
 		return
 	}
 	s.riskExemptionInvalidator = invalidator
-}
-
-// SetUserTicketFlag 设置该账号的「提过工单」标记。
-func (s *adminServiceImpl) SetUserTicketFlag(ctx context.Context, userID int64, flagged bool) error {
-	repo, ok := s.userRepo.(UserFollowUpMarkRepository)
-	if !ok {
-		return fmt.Errorf("user repository does not support follow-up marks")
-	}
-	if err := repo.SetTicketFlag(ctx, userID, flagged); err != nil {
-		return err
-	}
-	// 工单标记改变后立即失效豁免缓存：设成豁免要立刻免于处罚，撤销也要立刻恢复处罚。
-	if s.riskExemptionInvalidator != nil {
-		s.riskExemptionInvalidator.Invalidate(userID)
-	}
-	return nil
 }
 
 func (s *adminServiceImpl) UpdateUserBalance(ctx context.Context, userID int64, balance float64, operation string, notes string) (*User, error) {

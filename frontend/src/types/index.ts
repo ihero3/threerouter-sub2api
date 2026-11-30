@@ -161,8 +161,6 @@ export interface AdminUser extends User {
   // risk_reasons 为逗号分隔的原因 key，见 admin.users.risk.reasons.*。
   risk_level?: string
   risk_reasons?: string
-  // 管理员人工跟进标记（仅管理端返回）：ticket_flagged 为「提过工单」开关。
-  ticket_flagged?: boolean
   // 「充过值」标注：存在成功的正数充值记录即为 true（列表接口计算）。
   recharged?: boolean
   // 当前并发数（仅管理员列表接口返回）
@@ -244,6 +242,12 @@ export interface UserAffiliateDetail {
   aff_history_quota: number
   /** 当前用户作为邀请人时实际生效的返利比例（专属覆盖全局）。0-100。 */
   effective_rebate_rate_percent: number
+  /** 全局开关：邀请人自己没充过值时，被邀请人的充值不产生返利（双方都充值才返）。 */
+  require_inviter_recharged?: boolean
+  /** 全局开关：邀请人累计返利不超过其本人累计实充金额。 */
+  rebate_cap_by_inviter_recharge?: boolean
+  /** 当前生效的邀请注册奖励金额（美元），与后台设置同源；0 表示不发放。 */
+  register_reward?: number
   invitees: AffiliateInvitee[]
 }
 
@@ -295,6 +299,8 @@ export interface SitePromoConfig {
   title: string
   cta: string
   items: string[]
+  /** 宣传块开关；缺失时视为 true（默认展示），显式 false 时全站隐藏 */
+  enabled?: boolean
 }
 
 export interface SiteProfile {
@@ -394,6 +400,10 @@ export interface PublicSettings {
   plugin_management_enabled: boolean
   service_quota_enabled: boolean
   affiliate_enabled: boolean
+  /** 新用户注册赠送额度（美元，对应后台 default_balance）；0/缺失表示不发放，前端据此隐藏免费额度文案。 */
+  new_user_credits?: number
+  /** 邀请注册奖励（美元，对应后台 affiliate_register_reward）；0/缺失表示不发放。 */
+  invite_register_reward?: number
   allow_user_view_error_requests?: boolean
   /** True when the deployment configures MCP_PUBLIC_URL; MCP is disabled otherwise. */
   mcp_enabled?: boolean
@@ -2438,6 +2448,39 @@ export interface UserErrorRequest {
 export interface UserErrorRequestDetail extends UserErrorRequest {
   error_body: string
   upstream_status_code?: number
+}
+
+// 每小时赠送额度使用记录（充值用户每小时免费 token 额度）
+export interface HourlyBonusUsageRecord {
+  /** 整点 unix 秒，前端按本地时区渲染 */
+  hour_bucket: number
+  /** 该小时发放的赠送额度，未充值/开关关闭为 0 */
+  bonus_tokens: number
+  /** 该小时累计消耗的原始 token 数 */
+  used_tokens: number
+  /** 该小时剩余未用的赠送额度（整点作废后归零） */
+  remaining_tokens: number
+  /** 是否为当前正在进行的小时 */
+  is_current: boolean
+}
+
+export interface HourlyBonusUsageResponse {
+  hours: number
+  records: HourlyBonusUsageRecord[]
+  /** 赠送额度功能是否开启 */
+  enabled: boolean
+  /** 配置的每小时赠送额度 */
+  hourly_bonus_tokens: number
+  /** 是否按「累计充值额」封顶赠送总量 */
+  capped: boolean
+  /** 累计赠送总额上限（仅 capped 时有意义） */
+  bonus_cap_tokens: number
+  /** 历史累计已被赠送额度抵扣的 token 数 */
+  bonus_used_tokens: number
+  /** 累计还可赠送的 token 数（仅 capped 时有意义） */
+  bonus_remaining_tokens: number
+  /** 累计成功充值金额（美元） */
+  recharged_amount_usd: number
 }
 
 export interface UserErrorListParams {

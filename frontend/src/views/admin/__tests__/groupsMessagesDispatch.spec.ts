@@ -18,9 +18,9 @@ describe("groupsMessagesDispatch", () => {
   it("returns the expected default form state", () => {
     expect(createDefaultMessagesDispatchFormState()).toEqual({
       allow_messages_dispatch: false,
-      opus_mapped_model: "gpt-5.4",
-      sonnet_mapped_model: "gpt-5.3-codex",
-      haiku_mapped_model: "gpt-5.4-mini",
+      opus_mapped_model: "deepseek-v4",
+      sonnet_mapped_model: "deepseek-v4",
+      haiku_mapped_model: "deepseek-v4",
       exact_model_mappings: [],
     });
   });
@@ -54,9 +54,9 @@ describe("groupsMessagesDispatch", () => {
   it("hydrates form state from api config", () => {
     expect(
       messagesDispatchConfigToFormState({
-        opus_mapped_model: "gpt-5.4",
+        opus_mapped_model: "deepseek-v4",
         sonnet_mapped_model: "gpt-5.2",
-        haiku_mapped_model: "gpt-5.4-mini",
+        haiku_mapped_model: "deepseek-v4",
         exact_model_mappings: {
           "claude-opus-4-6": "gpt-5.4",
           "claude-haiku-4-5-20251001": "gpt-5.4-mini",
@@ -64,9 +64,9 @@ describe("groupsMessagesDispatch", () => {
       }),
     ).toEqual({
       allow_messages_dispatch: false,
-      opus_mapped_model: "gpt-5.4",
+      opus_mapped_model: "deepseek-v4",
       sonnet_mapped_model: "gpt-5.2",
-      haiku_mapped_model: "gpt-5.4-mini",
+      haiku_mapped_model: "deepseek-v4",
       exact_model_mappings: [
         {
           claude_model: "claude-haiku-4-5-20251001",
@@ -92,9 +92,9 @@ describe("groupsMessagesDispatch", () => {
 
     expect(state).toEqual({
       allow_messages_dispatch: false,
-      opus_mapped_model: "gpt-5.4",
-      sonnet_mapped_model: "gpt-5.3-codex",
-      haiku_mapped_model: "gpt-5.4-mini",
+      opus_mapped_model: "deepseek-v4",
+      sonnet_mapped_model: "deepseek-v4",
+      haiku_mapped_model: "deepseek-v4",
       exact_model_mappings: [],
     });
   });

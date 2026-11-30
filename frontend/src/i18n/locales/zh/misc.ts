@@ -6,11 +6,14 @@ export default {
     title: '充值越多，送得越多',
     cta: '立即充值',
     items: {
-      newUser: '新用户注册：送 $6',
-      refer: '邀请好友：送 $1',
+      // 金额来自后台设置（新用户赠送额度 / 邀请注册奖励），文案只留占位符，
+      // 后台改金额后页面自动跟随；充值赠送属活动文案，用后台「站点推广文案」维护。
+      newUser: '新用户注册：送 {amount}',
+      refer: '邀请好友：送 {amount}',
       topUp1: '充值 $1 → 送 $5（共 $6）',
       topUp10: '充值 $10 → 送 $50（共 $60）',
       deepseek: 'DeepSeek 开源模型：$1 ≈ 3000 万 tokens',
+      flowControl: '充值后使用不限制，且每小时赠还赠 3000000 Token（赠送不超累计充值额）',
       freedom: '每月约 $3 = 实现 Token 自由'
     }
   },

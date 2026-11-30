@@ -11,7 +11,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/locallimit"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -134,12 +133,12 @@ type AuthResponse struct {
 	User         *dto.User `json:"user"`
 }
 
-func ensureLoginUserActive(user *service.User) error {
+// ensureLoginUserExists 校验登录目标用户存在。
+// 禁用账号也允许登录：登录后只能访问控制台、提交工单与充值，
+// 模型 API 调用由 API Key 鉴权链路拦截，不再在登录阶段拒绝。
+func ensureLoginUserExists(user *service.User) error {
 	if user == nil {
 		return infraerrors.Unauthorized("INVALID_USER", "user not found")
-	}
-	if !user.IsActive() {
-		return service.ErrUserNotActive
 	}
 	return nil
 }
@@ -151,7 +150,7 @@ func (h *AuthHandler) respondWithTokenPair(c *gin.Context, user *service.User) {
 }
 
 func respondWithTokenPair(c *gin.Context, authService *service.AuthService, user *service.User) {
-	if err := ensureLoginUserActive(user); err != nil {
+	if err := ensureLoginUserExists(user); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -513,8 +512,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	// 客户端 IP 口径与其余链路统一：SecurityClientIP 来自会话绑定上下文，不信任客户端自报头
+	// （2026-11-21 修复：此前这里用 ip.GetClientIP(c)，与验证码绑定 / 风控口径不一致）。
 	proof := captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
-	if err := h.authService.VerifyCaptcha(c.Request.Context(), proof, ip.GetClientIP(c)); err != nil {
+	if err := h.authService.VerifyCaptcha(c.Request.Context(), proof, middleware2.SecurityClientIP(c)); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -612,7 +613,7 @@ func (h *AuthHandler) Login2FA(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if err := ensureLoginUserActive(user); err != nil {
+	if err := ensureLoginUserExists(user); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}

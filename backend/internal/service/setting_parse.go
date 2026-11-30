@@ -62,8 +62,9 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyRegistrationEmailDomainQuotaEnabled:       "false",
 		SettingKeyRegistrationEmailDomainQuotaLimit:         strconv.Itoa(RegistrationEmailDomainQuotaLimitDefault),
 		SettingKeyRegistrationEmailDomainQuotaWindow:        RegistrationEmailDomainQuotaWindowDefault,
-		SettingKeyRegistrationIPQuotaEnabled:                "false",
+		SettingKeyRegistrationIPQuotaEnabled:                "true",
 		SettingKeyRegistrationIPQuotaLimit:                  strconv.Itoa(RegistrationIPQuotaLimitDefault),
+		SettingKeyRegistrationIPQuotaMonthlyLimit:           strconv.Itoa(RegistrationIPQuotaMonthlyLimitDefault),
 		SettingKeyRegistrationIPHourlyLimit:                 strconv.Itoa(RegistrationIPHourlyLimitDefault),
 		SettingKeyRegistrationDeviceFingerprintLimit:        strconv.Itoa(RegistrationDeviceFingerprintLimitDefault),
 		SettingKeyRegistrationClickCaptchaEnabled:           "false",
@@ -78,8 +79,9 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyAPIKeyACLTrustForwardedIP:                 "true",
 		SettingKeyForwardedClientIPHeaders:                  string(forwardedClientIPHeadersJSON),
 		settingKeyForwardedClientIPModeV2:                   "true",
-		SettingKeySiteName:                                  "Sub2API",
-		SettingKeySiteLogo:                                  "",
+		SettingKeyAccountStatusNotifyEnabled:                "false",
+		SettingKeyAccountStatusNotifyEmails:                 "[]",
+		SettingKeySiteName:                                  "Sub2API",		SettingKeySiteLogo:                                  "",
 		SettingKeyActiveSite:                                "site_a",
 		SettingKeySiteProfiles:                              defaultSiteProfilesJSON,
 		SettingKeyPurchaseSubscriptionEnabled:               "false",
@@ -145,6 +147,9 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyAffiliateRegisterReward:                   strconv.FormatFloat(AffiliateRegisterRewardDefault, 'f', 2, 64),
 		SettingKeyAffiliateIPGuardMode:                      AffiliateIPGuardModeDefault,
 		SettingKeyAffiliateIPGuardMaxAccounts:               strconv.Itoa(AffiliateIPGuardMaxAccountsDefault),
+		SettingKeyAffiliateRequireInviterRecharged:          strconv.FormatBool(AffiliateRequireInviterRechargedDefault),
+		SettingKeyAffiliateRebateCapByInviterRecharge:       strconv.FormatBool(AffiliateRebateCapByInviterRechargeDefault),
+		SettingKeySubscriptionBalanceFallbackEnabled:        strconv.FormatBool(SubscriptionBalanceFallbackEnabledDefault),
 		SettingKeyDefaultUserRPMLimit:                       "0",
 		SettingKeyDefaultSubscriptions:                      "[]",
 		SettingKeyAuthSourceDefaultEmailBalance:             "0",
@@ -457,6 +462,11 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	} else {
 		result.RegistrationIPQuotaLimit = RegistrationIPQuotaLimitDefault
 	}
+	if ipMonthlyQuotaLimit, err := strconv.Atoi(strings.TrimSpace(settings[SettingKeyRegistrationIPQuotaMonthlyLimit])); err == nil {
+		result.RegistrationIPQuotaMonthlyLimit = clampRegistrationIPQuotaMonthlyLimit(ipMonthlyQuotaLimit)
+	} else {
+		result.RegistrationIPQuotaMonthlyLimit = RegistrationIPQuotaMonthlyLimitDefault
+	}
 	if ipHourlyLimit, err := strconv.Atoi(strings.TrimSpace(settings[SettingKeyRegistrationIPHourlyLimit])); err == nil {
 		result.RegistrationIPHourlyLimit = clampRegistrationIPHourlyLimit(ipHourlyLimit)
 	} else {
@@ -483,6 +493,9 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		result.AffiliateRebatePerInviteeCap = perInviteeCap
 	}
 	result.AdminRechargeRebateEnabled = settings[SettingKeyAffiliateAdminRechargeEnabled] == "true"
+	result.AffiliateRequireInviterRecharged = settings[SettingKeyAffiliateRequireInviterRecharged] == "true"
+	result.AffiliateRebateCapByInviterRecharge = settings[SettingKeyAffiliateRebateCapByInviterRecharge] == "true"
+	result.SubscriptionBalanceFallbackEnabled = settings[SettingKeySubscriptionBalanceFallbackEnabled] == "true"
 	result.AffiliateIPGuardMode = normalizeAffiliateIPGuardMode(settings[SettingKeyAffiliateIPGuardMode])
 	if maxAccounts, err := strconv.Atoi(strings.TrimSpace(settings[SettingKeyAffiliateIPGuardMaxAccounts])); err == nil && maxAccounts >= 1 {
 		if maxAccounts > AffiliateIPGuardMaxAccountsMax {
@@ -1045,6 +1058,15 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	}
 	if result.AccountQuotaNotifyEmails == nil {
 		result.AccountQuotaNotifyEmails = []NotifyEmailEntry{}
+	}
+
+	// 上游账号状态变更通知
+	result.AccountStatusNotifyEnabled = settings[SettingKeyAccountStatusNotifyEnabled] == "true"
+	if raw := strings.TrimSpace(settings[SettingKeyAccountStatusNotifyEmails]); raw != "" {
+		result.AccountStatusNotifyEmails = ParseNotifyEmails(raw)
+	}
+	if result.AccountStatusNotifyEmails == nil {
+		result.AccountStatusNotifyEmails = []NotifyEmailEntry{}
 	}
 
 	// 系统层默认 platform quota（修复 Bug B：parseSettings 不填充导致回显恒为 nil）

@@ -192,12 +192,15 @@ func (PaymentOrder) Indexes() []ent.Index {
 		index.Fields("out_trade_no").
 			Unique().
 			Annotations(entsql.IndexWhere("out_trade_no <> ''")),
-		index.Fields("user_id"),
-		index.Fields("status"),
-		index.Fields("expires_at"),
-		index.Fields("created_at"),
+		index.Fields("created_at", "id").
+			StorageKey("idx_payment_orders_created_id"),
+		index.Fields("user_id", "created_at", "id").
+			StorageKey("idx_payment_orders_user_created_id"),
+		index.Fields("status", "expires_at", "id").
+			StorageKey("idx_payment_orders_status_expires_id"),
+		index.Fields("payment_type", "paid_at", "id").
+			StorageKey("idx_payment_orders_type_paid_id"),
 		index.Fields("paid_at"),
-		index.Fields("payment_type", "paid_at"),
 		index.Fields("order_type"),
 	}
 }

@@ -77,7 +77,12 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	userGroupRateRepository := repository.NewUserGroupRateRepository(db)
 	userPlatformQuotaRepository := repository.NewUserPlatformQuotaRepository(client)
 	serviceUserPlatformQuotaRepository := repository.NewUserPlatformQuotaServiceAdapter(userPlatformQuotaRepository)
-	billingCacheService := service.ProvideBillingCacheService(billingCache, userRepository, userSubscriptionRepository, apiKeyRepository, userRPMCache, userGroupRateRepository, configConfig, serviceUserPlatformQuotaRepository)
+	billingCacheService := service.ProvideBillingCacheService(billingCache, userRepository, userSubscriptionRepository, apiKeyRepository, userRPMCache, userGroupRateRepository, configConfig, serviceUserPlatformQuotaRepository, settingService)
+	// 每小时 token 赠送额度需要判断「用户是否已充值」，复用 userRepository 的余额充值单查询。
+	// 用类型断言注入：UserRepository 接口本身不包含该方法，避免影响其它实现与单测替身。
+	if rechargeProvider, ok := userRepository.(service.RechargeStatusProvider); ok {
+		billingCacheService.SetRechargeStatusProvider(rechargeProvider)
+	}
 	apiKeyCache := repository.NewAPIKeyCache(redisClient)
 	consumerRepository := repository.ProvideConsumerRepository(client, db)
 	concurrencyCache := repository.ProvideConcurrencyCache(redisClient, configConfig)
@@ -89,26 +94,32 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	promoService := service.NewPromoService(promoCodeRepository, userRepository, billingCacheService, client, apiKeyAuthCacheInvalidator)
 	subscriptionService := service.NewSubscriptionService(groupRepository, userSubscriptionRepository, billingCacheService, client, configConfig)
 	affiliateRepository := repository.NewAffiliateRepository(client, db)
-	affiliateService := service.NewAffiliateService(affiliateRepository, settingService, apiKeyAuthCacheInvalidator, billingCacheService)
+	affiliateService := service.NewAffiliateService(affiliateRepository, settingService, apiKeyAuthCacheInvalidator, billingCacheService, emailService)
 	// geoIPService 提前到此处构造：既供 complianceService 使用，也注入 AuthService 用于注册 IP 国家解析。
 	geoIPService := service.NewGeoIPService(configConfig)
 	mcpoAuthRepository := repository.NewMCPOAuthRepository(client, db)
 	mcpoAuthService := service.NewMCPOAuthService(mcpoAuthRepository, userRepository)
-	// userService 提前构造：IP 一致性风控需要其 UpdateStatus 能力来自动禁用账号。
+	// userService 提前构造：供鉴权缓存失效等链路使用（IP 一致性风控 2026-11-21 起不再依赖它，
+	// 统一处置为 suspect 标记 + 扣费，不再自动禁用账号）。
 	userService := service.NewUserService(userRepository, settingRepository, apiKeyAuthCacheInvalidator, billingCache)
 	ipConsistencyCache := repository.NewIPConsistencyCache(redisClient)
-	ipConsistencyService := service.NewIPConsistencyService(ipConsistencyCache, settingService, userService)
-	// 注入全局豁免检查器：命中工单 / 复核放行的用户跳过 IP 一致性的标记 / 扣减 / 禁用。
+	ipConsistencyService := service.NewIPConsistencyService(ipConsistencyCache, settingService)
+	// 注入全局豁免检查器：命中工单 / 复核放行的用户跳过 IP 一致性的标记 / 扣减。
 	ipConsistencyService.SetRiskExemptionChecker(riskExemptionChecker)
 	// 新用户首调 IP 不一致需要真实 suspect 标记（进复核队列 + 禁建 Key），
 	// 复用 affiliateService 的只升不降打标与缓存失效能力。
 	ipConsistencyService.SetNewUserRiskMarker(affiliateService)
+	// 被邀请人首用评估邀请人：复用 affiliateService 的邀请信号采集与充值豁免判定。
+	// 评估延后到首用、只罚邀请人（2026-11-23 用户拍板）。
+	ipConsistencyService.SetInviterRiskEvaluator(affiliateService)
 	authService := service.ProvideAuthService(client, userRepository, redeemCodeRepository, refreshTokenCache, configConfig, settingService, emailService, turnstileService, tencentCaptchaService, aliyunCaptchaService, emailQueueService, promoService, subscriptionService, affiliateService, serviceUserPlatformQuotaRepository, geoIPService, mcpoAuthService, ipConsistencyService)
 	registrationCaptchaProofCache := repository.NewRegistrationCaptchaProofCache(redisClient)
 	registrationCaptchaProofService := service.NewRegistrationCaptchaProofService(registrationCaptchaProofCache)
 	authService.SetRegistrationCaptchaProofService(registrationCaptchaProofService)
 	redeemCache := repository.NewRedeemCache(redisClient)
 	redeemService := service.NewRedeemService(redeemCodeRepository, userRepository, subscriptionService, redeemCache, billingCacheService, client, apiKeyAuthCacheInvalidator, affiliateService)
+	// 在线支付充值自动解封：清空风险标记并写扫描豁免后，立即失效豁免缓存。
+	redeemService.SetRiskExemptionInvalidator(riskExemptionChecker)
 	secretEncryptor, err := repository.NewAESEncryptor(configConfig)
 	if err != nil {
 		return nil, err
@@ -175,6 +186,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	compositeRouteResolver := service.NewCompositeRouteResolver(compositeModelRouteRepository)
 	notificationEmailService := service.NewNotificationEmailService(settingRepository, emailService)
 	balanceNotifyService := service.ProvideBalanceNotifyService(emailService, settingRepository, accountRepository, notificationEmailService)
+	accountStatusNotifyService := service.ProvideAccountStatusNotifyService(settingRepository, accountRepository, notificationEmailService)
 	gatewayService := service.NewGatewayService(accountRepository, groupRepository, usageLogRepository, usageBillingRepository, userRepository, userSubscriptionRepository, userGroupRateRepository, gatewayCache, configConfig, schedulerSnapshotService, concurrencyService, billingService, rateLimitService, billingCacheService, identityService, httpUpstream, deferredService, claudeTokenProvider, sessionLimitCache, rpmCache, digestSessionStore, settingService, tlsFingerprintProfileService, channelService, modelPricingResolver, compositeRouteResolver, balanceNotifyService, serviceUserPlatformQuotaRepository)
 	openAIOAuthClient := repository.NewOpenAIOAuthClient()
 	privacyClientFactory := providePrivacyClientFactory()
@@ -202,6 +214,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	//（含账号被自动停用 / relay 中转站账号临时冷却）时能把错误写入后台「错误日志」。
 	gatewayService.SetOpsErrorRecorder(opsService)
 	usageHandler := handler.NewUsageHandler(usageService, apiKeyService, opsService, settingService)
+	// Usage 页「赠送额度」tab：读取每小时赠送额度与用量记录。
+	usageHandler.SetBillingCacheService(billingCacheService)
 	redeemHandler := handler.NewRedeemHandler(redeemService)
 	subscriptionHandler := handler.NewSubscriptionHandler(subscriptionService)
 	announcementRepository := repository.NewAnnouncementRepository(client)
@@ -242,6 +256,25 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	}); ok {
 		adminWithExemption.SetRiskExemptionInvalidator(riskExemptionChecker)
 	}
+	// 上游账号状态变更通知：adminService 与 accountRepository 各注入一次（同一个服务实例）。
+	// 用 setter 后注入，不往 AdminService 大接口加方法（否则所有测试桩都要实现）。
+	if adminWithStatusNotify, ok := adminService.(interface {
+		SetAccountStatusNotifier(service.AccountStatusChangeNotifier)
+	}); ok {
+		adminWithStatusNotify.SetAccountStatusNotifier(accountStatusNotifyService)
+	}
+	if repoWithStatusNotify, ok := accountRepository.(interface {
+		SetAccountStatusNotifier(service.AccountStatusChangeNotifier)
+	}); ok {
+		repoWithStatusNotify.SetAccountStatusNotifier(accountStatusNotifyService)
+	}
+	// 冷却/调度/结构性变化通知：与上面同一个服务实例，覆盖 429 限流、529 过载、
+	// 模型/参考图冷却、临时停调、阈值暂停、到期暂停、分组与优先级变化。
+	if repoWithTransitionNotify, ok := accountRepository.(interface {
+		SetAccountTransitionNotifier(service.AccountTransitionNotifier)
+	}); ok {
+		repoWithTransitionNotify.SetAccountTransitionNotifier(accountStatusNotifyService)
+	}
 	// 共享 IP 风险周期扫描：单 IP 关联 ≥5 用户 → 批量打 suspect + 扣减。
 	// lister 从 *usageLogRepository 断言取得，markWriter 用 affiliateService，penalty 复用 IP 处罚执行器。
 	sharedIPUserLister, _ := usageLogRepository.(service.SharedIPUserLister)
@@ -254,6 +287,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	linkedClusterUsedIPLister, _ := userRepository.(service.LinkedClusterUsedIPLister)
 	linkedClusterRiskScanService := service.NewLinkedClusterRiskScanService(linkedClusterNodeLister, linkedClusterUsedIPLister, affiliateService, ipConsistencyPenaltyService, riskExemptionChecker, settingService)
 	linkedClusterRiskScanService.SetLeaderLock(leaderLockCache, db)
+	linkedClusterRiskScanService.SetAffiliateNotifier(affiliateService)
 	linkedClusterRiskScanService.Start()
 	adminUserHandler := admin.NewUserHandler(adminService, concurrencyService, serviceUserPlatformQuotaRepository, billingCache, totpService, userService, settingService)
 	groupCapacityService := service.NewGroupCapacityService(accountRepository, groupRepository, concurrencyService, sessionLimitCache, rpmCache)
@@ -372,10 +406,6 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	moderationRuleHandler := admin.NewModerationRuleHandler(moderationRuleService)
 	ticketRepository := repository.NewTicketRepository(client)
 	ticketService := service.NewTicketService(ticketRepository)
-	// 用户提单成功后自动打「提过工单」标记并失效豁免缓存（用户侧与管理侧共用此实例）。
-	// userRepository 同时实现 UserFollowUpMarkRepository，用类型断言取，避免扩宽大接口。
-	followUpMarkRepo, _ := userRepository.(service.UserFollowUpMarkRepository)
-	ticketService.SetFollowUpMarkDeps(followUpMarkRepo, riskExemptionChecker)
 	ticketHandler := admin.NewTicketHandler(ticketService)
 	auditLogRepository := repository.NewAuditLogRepository(db)
 	auditLogService := service.ProvideAuditLogService(auditLogRepository, settingService)
@@ -388,7 +418,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	mediaTaskRepository := repository.NewMediaTaskRepository(client)
 	mediaTaskRepo := repository.ProvideMediaTaskRepo(mediaTaskRepository)
 	mediaAdapter := service.ProvideMediaAdapter()
-	mediaTaskService := service.NewMediaTaskService(mediaTaskRepo, accountService, gatewayService, rateLimitService, billingService, apiKeyService, openAIGatewayService, mediaAdapter, imageStorageSettingService)
+	miniMaxBindingStore := repository.NewMiniMaxBindingStore(redisClient)
+	mediaTaskService := service.NewMediaTaskService(mediaTaskRepo, accountService, gatewayService, rateLimitService, billingService, apiKeyService, openAIGatewayService, mediaAdapter, imageStorageSettingService, miniMaxBindingStore)
 	mediaGatewayHandler := handler.NewMediaGatewayHandler(mediaTaskService, billingCacheService)
 	mediaTaskAdminHandler := admin.NewMediaTaskAdminHandler(mediaTaskService)
 	upstreamBillingProbeService := service.ProvideUpstreamBillingProbeService(accountRepository, accountTestService, settingService, leaderLockCache, db)

@@ -836,7 +836,9 @@ func (s *GatewayService) SetOpsErrorRecorder(r opsErrorRecorder) {
 
 // SetUserComplianceProfileService 注入用户级合规档案服务（用于按用户 ZDR 设置写入 usage_logs）。
 func (s *GatewayService) SetUserComplianceProfileService(svc *UserComplianceProfileService) {
-	s.complianceProfileSvc = svc
+	if s != nil {
+		s.complianceProfileSvc = svc
+	}
 }
 
 // NewGatewayService creates a new GatewayService

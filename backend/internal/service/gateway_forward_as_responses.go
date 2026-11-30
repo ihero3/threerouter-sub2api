@@ -726,12 +726,26 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		processEvent(&event)
 	}
 
-	// 截断识别：已向客户端下发过内容、但上游流在 message_stop 之前就中断
-	// （EOF/读错误），属流被截断而非正常收尾。与 native-anthropic Responses
-	// 姊妹路径同口径：补一帧协议正确的 response.failed 并带部分 usage 返回
-	// error，绝不合成假的 response.completed。条件保守：未见内容或已收
-	// message_stop 均不误判（客户端断开会提前 return，不会走到此处）。
-	if sawContent && !sawMessageStop {
+	// 截断识别：已向下游发出内容、但上游流在收到终止事件前中断时，补一帧
+	// 协议正确的 response.failed，并携带已观测的 usage 返回错误；绝不合成假的
+	// response.completed。上游先发出 error 帧时由下方单次收尾负责，客户端断开
+	// 时继续排空上游但不补写帧。
+	if failure := stream.failure(); failure != nil {
+		var sseErr *sseStreamErrorEventError
+		if !errors.As(failure.err, &sseErr) && failure.errType == "stream_incomplete" && sawContent && !sawMessageStop {
+			// Preserve the compatibility endpoint's established truncation
+			// terminal code while retaining the bounded idle/read-error mappings.
+			failure.errType = "upstream_error"
+			failure.message = "upstream stream ended unexpectedly"
+		}
+		return finishAnthropicCompatStreamFailure(c, writerSizeBeforeStream, failure, resultWithUsage(), func() {
+			writeAnthropicCompatResponsesStreamFailure(c, state, clientToolRestorer, failure)
+		})
+	}
+	if stream.clientDisconnected {
+		return resultWithUsage(), nil
+	}
+	if sawContent && !sawMessageStop && !stream.sawTerminal {
 		failedEvt := map[string]any{
 			"type": "response.failed",
 			"response": map[string]any{

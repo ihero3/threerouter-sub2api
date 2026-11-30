@@ -544,6 +544,12 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	}
 
 	if failure := stream.failure(); failure != nil {
+		if failure.errType == "stream_incomplete" && sawContent {
+			// Preserve the compatibility endpoint's established truncation
+			// terminal code while retaining the bounded idle/read-error mappings.
+			failure.errType = "upstream_error"
+			failure.message = "upstream stream ended unexpectedly"
+		}
 		return finishAnthropicCompatStreamFailure(c, writerSizeBeforeStream, failure, resultWithUsage(), func() {
 			writeAnthropicCompatCCStreamFailure(c, failure)
 		})
@@ -557,7 +563,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	// 同口径：补一帧 OpenAI 风格 error chunk + [DONE] 并带部分 usage 返回 error，
 	// 绝不把半截流当成功。条件保守：未见内容或已收 message_stop 均不误判
 	// （客户端断开会提前 return，不会走到此处）。
-	if sawContent && !sawMessageStop {
+	if sawContent && !sawMessageStop && !stream.sawTerminal {
 		fmt.Fprint(c.Writer, "data: {\"error\":{\"type\":\"upstream_error\",\"message\":\"upstream stream ended unexpectedly\"}}\n\n") //nolint:errcheck
 		fmt.Fprint(c.Writer, "data: [DONE]\n\n")                                                                                       //nolint:errcheck
 		c.Writer.Flush()

@@ -1692,8 +1692,15 @@ func (s *defaultOpenAIAccountScheduler) finishLoadBalanceSelectionFallback(
 	compactBlocked := attempt.compactBlocked
 	// WaitPlan.MaxConcurrency 使用 Concurrency（非 EffectiveLoadFactor），因为 WaitPlan 控制的是 Redis 实际并发槽位等待。
 	passes := 1
-	if budget != nil && budget.limited {
-		passes = 4
+	if len(attempt.selectionOrder) > 1 {
+		// Fast-path admission checks every candidate once. Fallback must revisit
+		// at least once because the snapshot that sent us here can be stale and
+		// every candidate can look concurrently full while its lease is already
+		// gone. Keep the full probe-budget matrix when large top-K plans expand.
+		passes = 2
+		if budget != nil && budget.limited {
+			passes = 4
+		}
 	}
 	for pass := 0; pass < passes; pass++ {
 		wantAttempted := pass == 1 || pass == 3
@@ -1736,7 +1743,48 @@ func (s *defaultOpenAIAccountScheduler) finishLoadBalanceSelectionFallback(
 		}
 	}
 
+	// The acquire pass checks each candidate before considering whether it can
+	// still be queued. A candidate checked by the scheduler snapshot can
+	// disappear during the DB handoff. If any structurally eligible candidate
+	// remains, return its wait plan instead of reporting the pool as empty. For a
+	// snapshot or database candidate, use the final read and reapply the same
+	// validation checks before exposing it: stale accounts must not turn a real
+	// capacity response into another request to a disabled upstream.
+	var lastEligible *Account
+	for _, candidate := range attempt.selectionOrder {
+		if candidate.account == nil {
+			continue
+		}
+		fresh := s.service.resolveFreshSchedulableOpenAIAccountOutsideProfit(ctx, candidate.account, req.Platform, req.RequestedModel, false, req.RequiredCapability)
+		if fresh == nil {
+			continue
+		}
+		fresh = s.service.recheckSelectedOpenAIAccountFromDBBeforeProfit(ctx, fresh, req.GroupID, req.Platform, req.RequestedModel, false, req.RequiredCapability)
+		if fresh == nil || !s.isAccountTransportCompatible(fresh, req.RequiredTransport) || !s.isAccountRequestCompatible(ctx, fresh, req) {
+			continue
+		}
+		if req.RequireCompact && openAICompactSupportTier(fresh) == 0 {
+			continue
+		}
+		lastEligible = fresh
+	}
+	if lastEligible != nil {
+		return attachSelectionProfitGate(ctx, &AccountSelectionResult{
+			Account: lastEligible,
+			WaitPlan: &AccountWaitPlan{
+				AccountID:      lastEligible.ID,
+				MaxConcurrency: lastEligible.Concurrency,
+				Timeout:        cfg.FallbackWaitTimeout,
+				MaxWaiting:     cfg.FallbackMaxWaiting,
+			},
+		}), candidateCount, topK, loadSkew, nil
+	}
+
 	return nil, candidateCount, topK, loadSkew, noAvailableOpenAISelectionError(req.RequestedModel, compactBlocked, filterStats.summary("selection_order_exhausted"))
+}
+
+func (s *OpenAIGatewayService) resolveFreshSchedulableOpenAIAccountOutsideProfit(ctx context.Context, account *Account, platform string, requestedModel string, requireCompact bool, requiredCapability OpenAIEndpointCapability) *Account {
+	return s.resolveFreshSchedulableOpenAIAccountBeforeProfit(ctx, account, platform, requestedModel, requireCompact, requiredCapability)
 }
 
 func (s *defaultOpenAIAccountScheduler) isAccountTransportCompatible(account *Account, requiredTransport OpenAIUpstreamTransport) bool {

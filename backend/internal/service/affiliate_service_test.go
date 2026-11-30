@@ -169,7 +169,7 @@ func (r *ipGuardRepoStub) CreateAffiliateGuardEvent(_ context.Context, inviteeID
 }
 
 func newIPGuardService(values map[string]string, repo AffiliateRepository) *AffiliateService {
-	return NewAffiliateService(repo, NewSettingService(&settingRepoStub{values: values}, &config.Config{}), nil, nil)
+	return NewAffiliateService(repo, NewSettingService(&settingRepoStub{values: values}, &config.Config{}), nil, nil, nil)
 }
 
 // TestEnforceIPGuard 覆盖注册 IP 关联风控的各分支：
@@ -271,7 +271,7 @@ func TestEnforceIPGuard(t *testing.T) {
 		t.Parallel()
 		svc := NewAffiliateService(nil, NewSettingService(&settingRepoStub{values: map[string]string{
 			SettingKeyAffiliateIPGuardMode: AffiliateIPGuardModeBlock,
-		}}, &config.Config{}), nil, nil)
+		}}, &config.Config{}), nil, nil, nil)
 		require.NoError(t, svc.enforceIPGuard(context.Background(), inviteeID, inviterID, ip))
 	})
 }

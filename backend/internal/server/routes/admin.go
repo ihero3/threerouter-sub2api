@@ -443,7 +443,6 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		users.PUT("/:id", h.Admin.User.Update)
 		users.DELETE("/:id", h.Admin.User.Delete)
 		users.POST("/:id/balance", h.Admin.User.UpdateBalance)
-		users.PUT("/:id/ticket-flag", h.Admin.User.SetTicketFlag)
 		// 管理员复核放行待复核账号（给前端的固定契约，勿改名）。
 		users.POST("/:id/risk-review", h.Admin.User.ReviewRisk)
 		users.GET("/:id/api-keys", h.Admin.User.GetUserAPIKeys)
@@ -755,6 +754,9 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 网关 API 按客户端 IP 限流配置
 		adminSettings.GET("/gateway-ip-rate-limit", h.Admin.Setting.GetGatewayIPRateLimitSettings)
 		adminSettings.PUT("/gateway-ip-rate-limit", h.Admin.Setting.UpdateGatewayIPRateLimitSettings)
+		// 每小时 token 流量控制（未充值上限 / 已充值赠送额度，双开关）
+		adminSettings.GET("/hourly-token-limit", h.Admin.Setting.GetHourlyTokenLimitSettings)
+		adminSettings.PUT("/hourly-token-limit", h.Admin.Setting.UpdateHourlyTokenLimitSettings)
 		// 全站 IP 黑名单配置（注册/登录/网关统一生效）
 		adminSettings.GET("/security-ip-blacklist", h.Admin.Setting.GetSecurityIPBlacklist)
 		adminSettings.PUT("/security-ip-blacklist", h.Admin.Setting.UpdateSecurityIPBlacklist)

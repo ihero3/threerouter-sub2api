@@ -281,7 +281,7 @@ func TestHandleCCStreamingFromAnthropic_TruncatedBeforeTermination(t *testing.T)
 	require.NotNil(t, result)
 	body := rec.Body.String()
 	require.Contains(t, body, "upstream stream ended unexpectedly")
-	require.Contains(t, body, `[DONE]`)
+	require.NotContains(t, body, `[DONE]`)
 	// 截断流不应被当成正常完成：不应出现正常终态伪造。
 	require.NotContains(t, body, `"stop_reason":"end_turn"`)
 }

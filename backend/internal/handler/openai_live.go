@@ -81,15 +81,28 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Billing service unavailable")
 		return
 	}
-	if err := h.billingCacheService.CheckBillingEligibility(
+	effectiveSub, err := h.billingCacheService.ResolveEffectiveSubscription(
 		c.Request.Context(),
 		apiKey.User,
 		apiKey,
 		apiKey.Group,
 		subscription,
 		service.QuotaPlatform(c.Request.Context(), apiKey),
-	); err != nil {
-		status, code, message, retryAfter := billingErrorDetails(err)
+	)
+	if err != nil {
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.errorResponse(c, status, code, message)
+		return
+	}
+	subscription = effectiveSub
+
+	// 每小时 token 流量控制：未充值用户超出每小时上限直接 429。
+	if _, err := h.billingCacheService.HourlyTokenGate(c.Request.Context(), apiKey.User.ID); err != nil {
+		reqLog.Info("openai.live.hourly_token_limit_exceeded", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}

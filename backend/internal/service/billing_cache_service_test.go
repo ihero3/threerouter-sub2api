@@ -96,9 +96,42 @@ func (b *billingCacheWorkerStub) BatchGetUserPlatformQuotaCache(ctx context.Cont
 	return nil, nil
 }
 
+// 每小时 token 用量计数（stub 中无状态，返回 0）。
+func (b *billingCacheWorkerStub) GetUserHourlyTokenUsage(ctx context.Context, userID int64, hourBucket int64) (int64, error) {
+	return 0, nil
+}
+
+func (b *billingCacheWorkerStub) IncrUserHourlyTokenUsage(ctx context.Context, userID int64, hourBucket int64, tokens int64) error {
+	return nil
+}
+
+func (b *billingCacheWorkerStub) ListUserHourlyTokenUsage(ctx context.Context, userID int64, hourBuckets []int64) (map[int64]int64, error) {
+	return map[int64]int64{}, nil
+}
+
+func (b *billingCacheWorkerStub) RecordUserHourlyBonusSnapshot(ctx context.Context, userID int64, hourBucket int64, bonusTokens int64) (bool, error) {
+	return true, nil
+}
+
+func (b *billingCacheWorkerStub) ListUserHourlyBonusSnapshots(ctx context.Context, userID int64, hourBuckets []int64) (map[int64]int64, error) {
+	return map[int64]int64{}, nil
+}
+
+func (b *billingCacheWorkerStub) GetUserHourlyBonusSnapshot(ctx context.Context, userID int64, hourBucket int64) (int64, error) {
+	return 0, nil
+}
+
+func (b *billingCacheWorkerStub) GetUserHourlyBonusUsedTotal(ctx context.Context, userID int64) (int64, error) {
+	return 0, nil
+}
+
+func (b *billingCacheWorkerStub) IncrUserHourlyBonusUsedTotal(ctx context.Context, userID int64, tokens int64) error {
+	return nil
+}
+
 func TestBillingCacheServiceQueueHighLoad(t *testing.T) {
 	cache := &billingCacheWorkerStub{}
-	svc := NewBillingCacheService(cache, nil, nil, nil, nil, nil, &config.Config{}, nil)
+	svc := NewBillingCacheService(cache, nil, nil, nil, nil, nil, &config.Config{}, nil, nil)
 	t.Cleanup(svc.Stop)
 
 	start := time.Now()
@@ -120,7 +153,7 @@ func TestBillingCacheServiceQueueHighLoad(t *testing.T) {
 
 func TestBillingCacheServiceEnqueueAfterStopReturnsFalse(t *testing.T) {
 	cache := &billingCacheWorkerStub{}
-	svc := NewBillingCacheService(cache, nil, nil, nil, nil, nil, &config.Config{}, nil)
+	svc := NewBillingCacheService(cache, nil, nil, nil, nil, nil, &config.Config{}, nil, nil)
 	svc.Stop()
 
 	enqueued := svc.enqueueCacheWrite(cacheWriteTask{

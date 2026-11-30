@@ -59,8 +59,10 @@ func (UsageCleanupTask) Fields() []ent.Field {
 
 func (UsageCleanupTask) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("status", "created_at"),
-		index.Fields("created_at"),
+		index.Fields("created_at", "id").
+			StorageKey("idx_usage_cleanup_tasks_created_id"),
+		index.Fields("status", "created_at", "id").
+			StorageKey("idx_usage_cleanup_tasks_status_created_id"),
 		index.Fields("canceled_at"),
 	}
 }

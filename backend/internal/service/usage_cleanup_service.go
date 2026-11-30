@@ -121,6 +121,8 @@ func (s *UsageCleanupService) ListTasks(ctx context.Context, params pagination.P
 	if s == nil || s.repo == nil {
 		return nil, nil, fmt.Errorf("cleanup service not ready")
 	}
+	params.SortBy = "id"
+	params.SortOrder = "asc"
 	return s.repo.ListTasks(ctx, params)
 }
 

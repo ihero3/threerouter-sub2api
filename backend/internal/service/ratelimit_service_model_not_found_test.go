@@ -548,3 +548,55 @@ func TestRateLimitService_HandleUpstreamError_ModelNotFoundImageModelStillCoolsD
 	require.Len(t, repo.modelRateLimitCalls, 1, "守卫只作用于 codex plan-gated 分支")
 	require.Equal(t, upstreamModelNotFoundReason, repo.modelRateLimitCalls[0].reason)
 }
+
+// OpenAI 兼容上游常用 400 + "Unsupported model X" 表达模型不存在；应与 404
+// 同口径按 (账号, 模型) 冷却，避免同一账号被重复打爆。
+func TestRateLimitService_HandleUpstreamError_UnsupportedModel400UsesModelRateLimit(t *testing.T) {
+	repo := &modelNotFoundAccountRepoStub{}
+	svc := &RateLimitService{accountRepo: repo}
+	account := openAIModelNotFoundTempAccount()
+
+	handled := svc.HandleUpstreamError(
+		context.Background(),
+		account,
+		http.StatusBadRequest,
+		http.Header{},
+		[]byte(`{"error":{"code":"400","message":"Unsupported model deepseek-v4-pro"}}`),
+		"deepseek-v4-pro",
+	)
+
+	require.True(t, handled)
+	require.Zero(t, repo.tempCalls)
+	require.Len(t, repo.modelRateLimitCalls, 1)
+	call := repo.modelRateLimitCalls[0]
+	require.Equal(t, account.ID, call.accountID)
+	require.Equal(t, "deepseek-v4-pro", call.scope)
+	require.Equal(t, upstreamModelNotFound400Reason, call.reason)
+	require.WithinDuration(t, time.Now().Add(upstreamModelNotFoundCooldown), call.resetAt, 5*time.Second)
+}
+
+// DeepSeek 官方把「模型不在支持清单」包在 invalid_request_error 里（#161357）：
+// 结构化 code 是通用参数错误，但正文已明确是模型能力问题，仍须按模型级冷却、
+// 不能被参数错误守卫吞掉。
+func TestRateLimitService_HandleUpstreamError_DeepSeekSupportedModelListUsesModelRateLimit(t *testing.T) {
+	repo := &modelNotFoundAccountRepoStub{}
+	svc := &RateLimitService{accountRepo: repo}
+	account := openAIModelNotFoundTempAccount()
+
+	handled := svc.HandleUpstreamError(
+		context.Background(),
+		account,
+		http.StatusBadRequest,
+		http.Header{},
+		[]byte(`{"error":{"code":"invalid_request_error","message":"The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed claude-opus-5.","param":null,"type":"invalid_request_error"}}`),
+		"claude-opus-5",
+	)
+
+	require.True(t, handled)
+	require.Zero(t, repo.tempCalls)
+	require.Len(t, repo.modelRateLimitCalls, 1)
+	call := repo.modelRateLimitCalls[0]
+	require.Equal(t, account.ID, call.accountID)
+	require.Equal(t, "claude-opus-5", call.scope)
+	require.Equal(t, upstreamModelNotFound400Reason, call.reason)
+}

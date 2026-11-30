@@ -162,6 +162,109 @@ VALUES ($1, '`+service.AffiliateLedgerActionAccrue+`', $2, $3, $4, NOW(), NOW())
 	return applied, nil
 }
 
+// ClawbackQuotaByOrder 按充值订单扣回已计提的充值返利（用户退款/冲正场景）。
+//
+// 设计要点：
+//   - 用 source_order_id 精准定位该订单 accrue 出来的账本行，不按「邀请人+被邀请人」全量扣，
+//     避免把其它订单的返利也扣掉；
+//   - 先调用 thawFrozenQuotaTx 把已到期冻结额度解冻，保证扣回优先落在可用额度上；
+//   - 扣回额 = 该订单 accrue 合计 * ratio，再受邀请人当前 aff_quota 上限约束（不扣成负数，
+//     已转出/已消费的部分不再追偿）；
+//   - 写一条 action='clawback' 的账本，amount 记正数，方向由 action 表达。
+//
+// 幂等由调用方的 payment_audit_logs(order_id, action) 唯一索引负责，这里不重复实现。
+func (r *affiliateRepository) ClawbackQuotaByOrder(ctx context.Context, orderID int64, ratio float64) (float64, error) {
+	if orderID <= 0 || ratio <= 0 || ratio > 1 {
+		return 0, nil
+	}
+
+	var clawed float64
+	err := r.withTx(ctx, func(txCtx context.Context, txClient *dbent.Client) error {
+		// 聚合该订单 accrue 出来的返利，按邀请人分组（正常只有一个邀请人）。
+		rows, err := txClient.QueryContext(txCtx, `
+SELECT user_id, COALESCE(SUM(amount), 0)::double precision
+FROM user_affiliate_ledger
+WHERE source_order_id = $1 AND action = '`+service.AffiliateLedgerActionAccrue+`'
+GROUP BY user_id`, orderID)
+		if err != nil {
+			return fmt.Errorf("query accrued rebate by order: %w", err)
+		}
+		type accrual struct {
+			inviterID int64
+			amount    float64
+		}
+		var accruals []accrual
+		for rows.Next() {
+			var a accrual
+			if err := rows.Scan(&a.inviterID, &a.amount); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			accruals = append(accruals, a)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if len(accruals) == 0 {
+			return nil
+		}
+
+		for _, a := range accruals {
+			want := a.amount * ratio
+			if want <= 0 || a.inviterID <= 0 {
+				continue
+			}
+			// 解冻已到期冻结额度，使扣回优先落在可用额度。
+			if _, err := thawFrozenQuotaTx(txCtx, txClient, a.inviterID); err != nil {
+				return fmt.Errorf("thaw before clawback: %w", err)
+			}
+			// 事务内锁行读取当前可用额度，扣回额不超过它（不扣成负数；已转出/已消费部分不追偿）。
+			var available float64
+			quotaRows, err := txClient.QueryContext(txCtx,
+				`SELECT aff_quota::double precision FROM user_affiliates WHERE user_id = $1 FOR UPDATE`,
+				a.inviterID)
+			if err != nil {
+				return fmt.Errorf("lock inviter quota for clawback: %w", err)
+			}
+			if !quotaRows.Next() {
+				_ = quotaRows.Close()
+				return fmt.Errorf("lock inviter quota for clawback: inviter %d not found", a.inviterID)
+			}
+			if err := quotaRows.Scan(&available); err != nil {
+				_ = quotaRows.Close()
+				return fmt.Errorf("lock inviter quota for clawback: %w", err)
+			}
+			_ = quotaRows.Close()
+			clawedBack := want
+			if clawedBack > available {
+				clawedBack = available
+			}
+			if clawedBack <= 0 {
+				continue
+			}
+			if _, err := txClient.ExecContext(txCtx, `
+UPDATE user_affiliates
+SET aff_quota = aff_quota - $1, updated_at = NOW()
+WHERE user_id = $2`, clawedBack, a.inviterID); err != nil {
+				return fmt.Errorf("claw back quota: %w", err)
+			}
+			if _, err := txClient.ExecContext(txCtx, `
+INSERT INTO user_affiliate_ledger (user_id, action, amount, source_user_id, source_order_id, created_at, updated_at)
+SELECT $1, '`+service.AffiliateLedgerActionClawback+`', $2, NULL, $3, NOW(), NOW()
+WHERE EXISTS (SELECT 1 FROM user_affiliates WHERE user_id = $1)`,
+				a.inviterID, clawedBack, orderID); err != nil {
+				return fmt.Errorf("insert affiliate clawback ledger: %w", err)
+			}
+			clawed += clawedBack
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return clawed, nil
+}
+
 // AccrueRegistrationReward 发放邀请注册奖励：被邀请人成功注册后，立即计入邀请人的
 // 可用 affiliate 配额（aff_quota，冻结 0 小时），并记录一条 action='register_reward' 的账本。
 // amount <= 0 时直接跳过（视为未启用）。该操作在 BindInviterByCode 绑定成功后调用，
@@ -211,6 +314,58 @@ func (r *affiliateRepository) GetAccruedRebateFromInvitee(ctx context.Context, i
 		inviterID, inviteeUserID)
 	if err != nil {
 		return 0, fmt.Errorf("query accrued rebate from invitee: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var total float64
+	if rows.Next() {
+		if err := rows.Scan(&total); err != nil {
+			return 0, err
+		}
+	}
+	return total, rows.Close()
+}
+
+func (r *affiliateRepository) GetCompletedRechargeTotal(ctx context.Context, userID int64) (float64, error) {
+	if userID <= 0 {
+		return 0, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.QueryContext(ctx, `
+SELECT COALESCE(SUM(
+    CASE
+        WHEN order_type = 'balance' AND bonus_amount >= amount THEN 0
+        WHEN order_type = 'balance' AND bonus_amount > 0 THEN amount - bonus_amount
+        ELSE amount
+    END
+), 0)::double precision
+FROM payment_orders
+WHERE user_id = $1
+  AND status = 'COMPLETED'
+  AND paid_at IS NOT NULL
+  AND order_type IN ('balance', 'subscription')`, userID)
+	if err != nil {
+		return 0, fmt.Errorf("query completed recharge total: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var total float64
+	if rows.Next() {
+		if err := rows.Scan(&total); err != nil {
+			return 0, err
+		}
+	}
+	return total, rows.Close()
+}
+
+func (r *affiliateRepository) GetAccruedRebateTotal(ctx context.Context, inviterID int64) (float64, error) {
+	if inviterID <= 0 {
+		return 0, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.QueryContext(ctx,
+		`SELECT COALESCE(SUM(amount), 0)::double precision FROM user_affiliate_ledger WHERE user_id = $1 AND action = 'accrue'`,
+		inviterID)
+	if err != nil {
+		return 0, fmt.Errorf("query accrued rebate total: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var total float64
@@ -1026,7 +1181,6 @@ func (r *affiliateRepository) GetInviteRelations(ctx context.Context, userID int
 		inviterDelAt  sql.NullTime
 		inviterLastAt sql.NullTime
 		inviterLooked sql.NullInt64
-		inviterTicket sql.NullBool
 		boundAt       sql.NullTime
 	)
 	var userDelAt sql.NullTime
@@ -1040,7 +1194,6 @@ SELECT u.id,
        (SELECT MAX(ul.created_at) FROM usage_logs ul WHERE ul.user_id = u.id),
        u.deleted_at,
        u.looked_count,
-       u.ticket_flag,
        u.total_recharged::double precision,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = u.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged,
        ua.inviter_id,
@@ -1051,7 +1204,6 @@ SELECT u.id,
        (SELECT MAX(il.created_at) FROM usage_logs il WHERE il.user_id = iu.id),
        iu.deleted_at,
        iu.looked_count,
-       iu.ticket_flag,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = iu.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS inviter_recharged
 FROM users u
 LEFT JOIN user_affiliates ua ON ua.user_id = u.id
@@ -1065,9 +1217,9 @@ LIMIT 1`, userID)
 	if found {
 		err = rows.Scan(
 			&rel.User.UserID, &rel.User.Email, &rel.User.Username, &rel.User.CreatedAt, &userLastAt, &userDelAt,
-			&rel.User.LookedCount, &rel.User.TicketFlag, &rel.User.TotalRecharged, &userRecharged,
+			&rel.User.LookedCount, &rel.User.TotalRecharged, &userRecharged,
 			&inviterID, &boundAt, &inviterEmail, &inviterName, &inviterJoined, &inviterLastAt, &inviterDelAt,
-			&inviterLooked, &inviterTicket, &inviterRecharged,
+			&inviterLooked, &inviterRecharged,
 		)
 		if userRecharged.Valid {
 			rel.User.Recharged = userRecharged.Bool
@@ -1115,7 +1267,6 @@ LIMIT 1`, userID)
 			LastUsedAt:  lastPtr,
 			DeletedAt:   delPtr,
 			LookedCount: int(inviterLooked.Int64),
-			TicketFlag:  inviterTicket.Bool,
 			Recharged:   inviterRecharged.Bool,
 		}
 	}
@@ -1140,7 +1291,6 @@ SELECT u.id,
        u.deleted_at,
        up.depth,
        u.looked_count,
-       u.ticket_flag,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = u.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged
 FROM up
 JOIN users u ON u.id = up.user_id
@@ -1151,7 +1301,7 @@ ORDER BY up.depth DESC`, userID, maxDepth)
 	for ancestorRows.Next() {
 		var node service.AffiliateRelationNode
 		var delAt, lastAt sql.NullTime
-		if err := ancestorRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.LookedCount, &node.TicketFlag, &node.Recharged); err != nil {
+		if err := ancestorRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.LookedCount, &node.Recharged); err != nil {
 			_ = ancestorRows.Close()
 			return nil, err
 		}
@@ -1200,7 +1350,6 @@ SELECT u.id,
        d.depth,
        COALESCE(r.rebate_total, 0)::double precision,
        u.looked_count,
-       u.ticket_flag,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = u.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged
 FROM down d
 JOIN users u ON u.id = d.user_id
@@ -1219,7 +1368,7 @@ LIMIT $3`, userID, maxDepth, affiliateRelationDescendantRowCap)
 	for descendantRows.Next() {
 		var node service.AffiliateRelationNode
 		var delAt, lastAt sql.NullTime
-		if err := descendantRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.RebateAmount, &node.LookedCount, &node.TicketFlag, &node.Recharged); err != nil {
+		if err := descendantRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.RebateAmount, &node.LookedCount, &node.Recharged); err != nil {
 			_ = descendantRows.Close()
 			return nil, err
 		}
@@ -2103,10 +2252,12 @@ WHERE u.id = ANY($1)`,
 // 批量扫描绝不能把管理员停掉，否则会造成无法登录后台的事故。排除后 admin 也不会被
 // 打上 abnormal 标记，避免其 status 被「禁止复活」保护长期锁死。
 //
-// 全局豁免：提过工单（管理员标记 ticket_flag 或用户真实提交过 tickets）、
-// 已人工复核放行（user_risk_review_exemptions）的用户不再接受任何自动打标——
-// 这是运营尺度拍板结果，覆盖实时邀请绑定、注册 IP 关联、全量扫描等所有走本
-// SQL 的自动链路。注意这里只挡「写标记」，不撤销历史标记。
+// 全局豁免：充过值支付过（payment_orders 真实支付成功，口径与 HasPaidRecharge
+// 一致，兑换码/管理员调账/提现不算）、已人工复核放行（user_risk_review_exemptions）
+// 的用户不再接受任何自动打标——这是运营尺度拍板结果，覆盖实时邀请绑定、
+// 注册 IP 关联、全量扫描等所有走本 SQL 的自动链路。注意这里只挡「写标记」，
+// 不撤销历史标记。提过工单不再是豁免条件：工单是任何人都能提交的动作，
+// 不能作为逃避一切自动处罚的凭据。
 //
 // 抽成包级常量便于在不依赖真库的情况下对 SQL 安全契约做单元测试。
 const bumpUserRiskMarksSQL = `
@@ -2122,9 +2273,11 @@ FROM unnest($1::bigint[], $2::text[], $3::text[]) AS v(id, level, reasons)
 WHERE u.id = v.id
   AND v.level <> ''
   AND COALESCE(u.role, '') <> 'admin'
-  AND COALESCE(u.ticket_flag, FALSE) = FALSE
   AND NOT EXISTS (SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM payment_orders p
+                  WHERE p.user_id = u.id AND p.paid_at IS NOT NULL
+                    AND p.status IN ('PAID', 'RECHARGING', 'COMPLETED')
+                    AND p.order_type IN ('balance', 'subscription'))
   AND CASE v.level WHEN 'abnormal' THEN 2 WHEN 'suspect' THEN 1 ELSE 0 END
       >= CASE COALESCE(u.risk_level, '') WHEN 'abnormal' THEN 2 WHEN 'suspect' THEN 1 ELSE 0 END`
 
@@ -2161,9 +2314,10 @@ func (r *affiliateRepository) BumpUserRiskMarks(ctx context.Context, marks []ser
 
 // listUserIDsForRiskScanSQL 全量风险扫描按 ID 游标分批取用户。
 //
-// 已人工复核放行的账号（迁移 253 的 user_risk_review_exemptions）直接跳过：
-// 管理员已经看过同一批静态证据并放行，扫描不该把它标回 suspect/abnormal，
-// 让「复核通过」按钮反复出现。
+// 已人工复核放行的账号（迁移 253 的 user_risk_review_exemptions）与
+// 充过值/支付过的付费用户（payment_orders 真实支付成功，口径与 HasPaidRecharge 一致）
+// 直接跳过：前者管理员已经看过同一批静态证据并放行，扫描不该把它标回 suspect/abnormal，
+// 让「复核通过」按钮反复出现；后者是真实付费支持者，同样不该被全量扫描与处罚命中。
 //
 // 豁免只作用于全量扫描，不覆盖实时邀请绑定（EvaluateInviteRisk）：新的邀请
 // 关系属于新增证据，实时路径仍可重新打标，账号回到待复核后由管理员再次复核。
@@ -2174,10 +2328,16 @@ WHERE u.deleted_at IS NULL AND u.id > $1
   AND NOT EXISTS (
       SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = u.id
   )
+  AND NOT EXISTS (
+      SELECT 1 FROM payment_orders p
+      WHERE p.user_id = u.id AND p.paid_at IS NOT NULL
+        AND p.status IN ('PAID', 'RECHARGING', 'COMPLETED')
+        AND p.order_type IN ('balance', 'subscription')
+  )
 ORDER BY u.id
 LIMIT $2`
 
-// ListUserIDsForRiskScan 按 ID 游标分批取待扫描的用户 ID（仅未软删除、未被人工放行豁免）。
+// ListUserIDsForRiskScan 按 ID 游标分批取待扫描的用户 ID（跳过软删除、人工放行与付费用户）。
 func (r *affiliateRepository) ListUserIDsForRiskScan(ctx context.Context, afterID int64, limit int) ([]int64, error) {
 	if limit <= 0 {
 		return nil, nil

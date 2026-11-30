@@ -66,6 +66,40 @@ const usageLogsUpstreamRequestIDIndexMigration = "233_add_usage_log_upstream_req
 const usageLogsUpstreamRequestIDIndex = "idx_usage_logs_upstream_request_id"
 const usersRegisterIPIndexMigration = "251_add_users_register_ip_index_notx.sql"
 const usersRegisterIPIndex = "idx_users_register_ip_created_at"
+const usageLogsCreatedIPUserIndexMigration = "255_add_usage_logs_created_ip_user_index_notx.sql"
+const usageLogsCreatedIPUserIndex = "idx_usage_logs_created_ip_user"
+const usageLogsRetentionIndexMigration = "257_add_usage_logs_retention_index_notx.sql"
+const usageLogsRetentionIndex = "idx_usage_logs_retention_expires"
+const usageLogsDefaultSortIndexMigration = "258_optimize_usage_logs_default_sort_notx.sql"
+const usageLogsDefaultSortIndex = "idx_usage_logs_created_id"
+const usageLogsDropLegacyCreatedIndexMigration = "259_drop_usage_logs_created_at_index_notx.sql"
+const usageLogsLegacyCreatedIndex = "idx_usage_logs_created_at"
+const mediaTaskIndexesMigration = "260_optimize_media_task_indexes_notx.sql"
+const paymentOrderIndexesMigration = "261_optimize_payment_order_indexes_notx.sql"
+const usageCleanupTaskIndexesMigration = "262_optimize_usage_cleanup_task_indexes_notx.sql"
+const mediaTaskMediaKindIndexMigration = "263_restore_media_tasks_media_kind_index_notx.sql"
+const mediaTaskMediaKindIndex = "idx_media_tasks_media_kind_status_created_id"
+
+var mediaTaskIndexes = []string{
+	"idx_media_tasks_created_id",
+	"idx_media_tasks_status_created_id",
+	"idx_media_tasks_user_created_id",
+	"idx_video_tasks_created_id",
+	"idx_video_tasks_status_created_id",
+	"idx_video_tasks_user_created_id",
+}
+
+var paymentOrderIndexes = []string{
+	"idx_payment_orders_created_id",
+	"idx_payment_orders_user_created_id",
+	"idx_payment_orders_status_expires_id",
+	"idx_payment_orders_type_paid_id",
+}
+
+var usageCleanupTaskIndexes = []string{
+	"idx_usage_cleanup_tasks_created_id",
+	"idx_usage_cleanup_tasks_status_created_id",
+}
 
 type migrationChecksumCompatibilityRule struct {
 	fileChecksum       string
@@ -315,9 +349,34 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		// CONCURRENTLY 建索引失败会留下 INVALID 索引，IF NOT EXISTS 之后会跳过它，
 		// 索引永久不可用；重试前先清掉无效索引。
 		return dropInvalidIndexIfPresent(ctx, db, usersRegisterIPIndex)
+	case usageLogsCreatedIPUserIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsCreatedIPUserIndex)
+	case usageLogsRetentionIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsRetentionIndex)
+	case usageLogsDefaultSortIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsDefaultSortIndex)
+	case usageLogsDropLegacyCreatedIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, usageLogsLegacyCreatedIndex)
+	case mediaTaskIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, mediaTaskIndexes)
+	case paymentOrderIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, paymentOrderIndexes)
+	case usageCleanupTaskIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, usageCleanupTaskIndexes)
+	case mediaTaskMediaKindIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, mediaTaskMediaKindIndex)
 	default:
 		return nil
 	}
+}
+
+func dropInvalidIndexesIfPresent(ctx context.Context, db migrationConnection, indexNames []string) error {
+	for _, indexName := range indexNames {
+		if err := dropInvalidIndexIfPresent(ctx, db, indexName); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func preparePaymentOrdersOutTradeNoUniqueMigration(ctx context.Context, db migrationConnection) error {
@@ -504,17 +563,17 @@ func isMigrationChecksumCompatible(name, dbChecksum, fileChecksum string) bool {
 
 func validateMigrationExecutionMode(name, content string) (bool, error) {
 	normalizedName := strings.ToLower(strings.TrimSpace(name))
-	upperContent := strings.ToUpper(content)
 	nonTx := strings.HasSuffix(normalizedName, nonTransactionalMigrationSuffix)
 
 	if !nonTx {
-		if strings.Contains(upperContent, "CONCURRENTLY") {
+		if strings.Contains(strings.ToUpper(stripSQLLineComment(content)), "CONCURRENTLY") {
 			return false, errors.New("CONCURRENTLY statements must be placed in *_notx.sql migrations")
 		}
 		return false, nil
 	}
 
-	if strings.Contains(upperContent, "BEGIN") || strings.Contains(upperContent, "COMMIT") || strings.Contains(upperContent, "ROLLBACK") {
+	executableContent := strings.ToUpper(stripSQLLineComment(content))
+	if strings.Contains(executableContent, "BEGIN") || strings.Contains(executableContent, "COMMIT") || strings.Contains(executableContent, "ROLLBACK") {
 		return false, errors.New("*_notx.sql must not contain transaction control statements (BEGIN/COMMIT/ROLLBACK)")
 	}
 
@@ -526,15 +585,16 @@ func validateMigrationExecutionMode(name, content string) (bool, error) {
 		}
 
 		if strings.Contains(normalizedStmt, "CONCURRENTLY") {
-			isCreateIndex := strings.Contains(normalizedStmt, "CREATE") && strings.Contains(normalizedStmt, "INDEX")
-			isDropIndex := strings.Contains(normalizedStmt, "DROP") && strings.Contains(normalizedStmt, "INDEX")
+			isCreateIndex := strings.HasPrefix(normalizedStmt, "CREATE") && strings.Contains(normalizedStmt, "INDEX")
+			isDropIndex := strings.HasPrefix(normalizedStmt, "DROP") && strings.Contains(normalizedStmt, "INDEX")
 			if !isCreateIndex && !isDropIndex {
 				return false, errors.New("*_notx.sql currently only supports CREATE/DROP INDEX CONCURRENTLY statements")
 			}
-			if isCreateIndex && !strings.Contains(normalizedStmt, "IF NOT EXISTS") {
+			// Index names may contain "_id"; only the DDL clause may omit IF NOT EXISTS.
+			if isCreateIndex && !strings.Contains(normalizedStmt, " INDEX CONCURRENTLY IF NOT EXISTS ") {
 				return false, errors.New("CREATE INDEX CONCURRENTLY in *_notx.sql must include IF NOT EXISTS for idempotency")
 			}
-			if isDropIndex && !strings.Contains(normalizedStmt, "IF EXISTS") {
+			if isDropIndex && !strings.Contains(normalizedStmt, " INDEX CONCURRENTLY IF EXISTS ") {
 				return false, errors.New("DROP INDEX CONCURRENTLY in *_notx.sql must include IF EXISTS for idempotency")
 			}
 			continue
@@ -547,7 +607,73 @@ func validateMigrationExecutionMode(name, content string) (bool, error) {
 }
 
 func splitSQLStatements(content string) []string {
-	parts := strings.Split(content, ";")
+	// Semicolons inside SQL line comments must not split statements.
+	var (
+		parts          []string
+		start          int
+		inLineComment  bool
+		inBlockComment bool
+		inSingleQuote  bool
+		inDoubleQuote  bool
+	)
+	for i := 0; i < len(content); i++ {
+		if inBlockComment {
+			if i+1 < len(content) && content[i] == '*' && content[i+1] == '/' {
+				inBlockComment = false
+				i++
+			}
+			continue
+		}
+		if inLineComment {
+			if content[i] == '\n' {
+				inLineComment = false
+			}
+			continue
+		}
+		if inSingleQuote {
+			if content[i] == '\'' {
+				if i+1 < len(content) && content[i+1] == '\'' {
+					i++
+					continue
+				}
+				inSingleQuote = false
+			}
+			continue
+		}
+		if inDoubleQuote {
+			if content[i] == '"' {
+				if i+1 < len(content) && content[i+1] == '"' {
+					i++
+					continue
+				}
+				inDoubleQuote = false
+			}
+			continue
+		}
+		if i+1 < len(content) && content[i] == '/' && content[i+1] == '*' {
+			inBlockComment = true
+			i++
+			continue
+		}
+		if i+1 < len(content) && content[i] == '-' && content[i+1] == '-' {
+			inLineComment = true
+			i++
+			continue
+		}
+		if content[i] == '\'' {
+			inSingleQuote = true
+			continue
+		}
+		if content[i] == '"' {
+			inDoubleQuote = true
+			continue
+		}
+		if content[i] == ';' {
+			parts = append(parts, content[start:i])
+			start = i + 1
+		}
+	}
+	parts = append(parts, content[start:])
 	out := make([]string, 0, len(parts))
 	for _, part := range parts {
 		if strings.TrimSpace(part) == "" {

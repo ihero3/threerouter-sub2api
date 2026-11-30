@@ -74,7 +74,6 @@ export interface UsageIPUser {
   last_used_at?: string | null
   deleted: boolean
   recharged: boolean
-  ticket_flagged: boolean
   /** 当前余额 */
   balance: number
   /** 账号状态：active | disabled */
@@ -209,9 +208,10 @@ export async function listIPAccountRanking(
  * @param keyword - Email keyword to search
  * @returns List of matching users (max 30)
  */
-export async function searchUsers(keyword: string): Promise<SimpleUser[]> {
+export async function searchUsers(keyword: string, signal?: AbortSignal): Promise<SimpleUser[]> {
   const { data } = await apiClient.get<SimpleUser[]>('/admin/usage/search-users', {
-    params: { q: keyword }
+    params: { q: keyword },
+    signal
   })
   return data
 }

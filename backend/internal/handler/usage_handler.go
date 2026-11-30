@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,6 +51,34 @@ type UsageHandler struct {
 	apiKeyService  *service.APIKeyService
 	opsService     *service.OpsService
 	settingService *service.SettingService
+	// billingCacheService 提供每小时赠送额度的使用记录；未注入时该 tab 返回空列表。
+	billingCacheService *service.BillingCacheService
+	dashboardStatsCache *userDashboardStatsCache
+}
+
+// SetBillingCacheService 注入计费缓存服务（用于每小时赠送额度记录）。
+// 采用 setter 而非构造函数参数，避免波及既有构造函数调用点。
+func (h *UsageHandler) SetBillingCacheService(billingCacheService *service.BillingCacheService) {
+	h.billingCacheService = billingCacheService
+}
+
+// GetMyHourlyTokenUsage 返回当前用户最近 24 小时的赠送额度使用记录与累计封顶概览。
+// GET /api/v1/usage/hourly-bonus
+func (h *UsageHandler) GetMyHourlyTokenUsage(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	if h.billingCacheService == nil {
+		response.Success(c, service.HourlyBonusUsageSummary{
+			Hours:   24,
+			Records: []service.HourlyTokenUsageRecord{},
+		})
+		return
+	}
+	summary := h.billingCacheService.GetHourlyBonusUsageSummary(c.Request.Context(), subject.UserID, 24)
+	response.Success(c, summary)
 }
 
 // NewUsageHandler creates a new UsageHandler
@@ -60,10 +89,11 @@ func NewUsageHandler(
 	settingService *service.SettingService,
 ) *UsageHandler {
 	return &UsageHandler{
-		usageService:   usageService,
-		apiKeyService:  apiKeyService,
-		opsService:     opsService,
-		settingService: settingService,
+		usageService:        usageService,
+		apiKeyService:       apiKeyService,
+		opsService:          opsService,
+		settingService:      settingService,
+		dashboardStatsCache: newUserDashboardStatsCache(userDashboardStatsCacheTTL),
 	}
 }
 
@@ -455,10 +485,31 @@ func (h *UsageHandler) DashboardStats(c *gin.Context) {
 		return
 	}
 
-	stats, err := h.usageService.GetUserDashboardStats(c.Request.Context(), subject.UserID)
+	ctx := c.Request.Context()
+	bypassCache, _ := parseBoolQueryWithDefault(c, "nocache", false)
+	var (
+		stats *usagestats.UserDashboardStats
+		hit   bool
+		err   error
+	)
+	if bypassCache || h.dashboardStatsCache == nil {
+		stats, err = h.usageService.GetUserDashboardStats(ctx, subject.UserID)
+	} else {
+		sharedCtx := context.WithoutCancel(ctx)
+		stats, hit, err = h.dashboardStatsCache.getOrLoad(ctx, subject.UserID, func() (*usagestats.UserDashboardStats, error) {
+			return h.usageService.GetUserDashboardStats(sharedCtx, subject.UserID)
+		})
+	}
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
+	}
+	if hit {
+		c.Header("X-Dashboard-Stats-Cache", "hit")
+	} else if bypassCache {
+		c.Header("X-Dashboard-Stats-Cache", "bypass")
+	} else {
+		c.Header("X-Dashboard-Stats-Cache", "miss")
 	}
 
 	response.Success(c, stats)

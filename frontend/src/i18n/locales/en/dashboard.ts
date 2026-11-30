@@ -287,7 +287,7 @@ export default {
       geminiCliDesc: 'Import as Gemini CLI configuration',
     },
     // Quota and expiration
-    quotaLimit: 'Quota Limit',
+    quotaLimit: 'Quota Limit (optional)',
     quotaAmount: 'Quota Amount (USD)',
     quotaAmountPlaceholder: 'Enter quota limit in USD',
     quotaAmountHint: 'Set the maximum amount this key can spend. 0 = unlimited.',
@@ -481,7 +481,34 @@ export default {
       detailAccuracy: 'Accuracy',
       detailCoordinates: 'Coordinates',
     },
-    tabs: { usage: 'Usage', errors: 'Error Requests', ranking: 'User Ranking', ipRanking: 'IP Ranking' },
+    tabs: { usage: 'Usage', errors: 'Error Requests', bonus: 'Hourly Bonus', ranking: 'User Ranking', ipRanking: 'IP Ranking' },
+    hourlyBonus: {
+      currentHour: 'This Hour\'s Bonus',
+      currentHourHint: 'Funded users get a free token allowance every clock hour — bonus first, then your balance',
+      remaining: '{tokens} left',
+      usedLabel: 'Used',
+      bonusLabel: 'Bonus',
+      resetHint: 'Resets on the hour. Unused bonus expires and never carries over.',
+      noBonus: 'No hourly bonus available right now (not funded, or the program is disabled)',
+      time: 'Time',
+      bonus: 'Bonus',
+      used: 'Used',
+      remainingCol: 'Left',
+      status: 'Status',
+      statusActive: 'In progress',
+      statusExpired: 'Expired',
+      empty: 'No bonus records in the last 24 hours',
+      loadFailed: 'Failed to load bonus records',
+      totalUsed: '{tokens} tokens consumed in the last 24 hours',
+      cumulativeTitle: 'Cumulative Bonus',
+      cumulativeHint: 'Total bonus never exceeds your cumulative top-up conversion. Any hour that uses the bonus counts its full hourly grant; unused tokens expire at the hour. Top up again to unlock more',
+      cumulativeUsedLabel: 'Bonus granted',
+      cumulativeCapLabel: 'Cap',
+      cumulativeRemaining: '{tokens} remaining',
+      cumulativeExhausted: 'Bonus cap reached — top up to unlock more',
+      cumulativeUncapped: 'No cumulative cap; limited only by the hourly allowance',
+      rechargedAmount: '${amount} topped up'
+    },
     errors: {
       time: 'Time', model: 'Model', endpoint: 'Endpoint', status: 'Status',
       category: 'Category', platform: 'Platform', message: 'Message',
@@ -769,7 +796,9 @@ export default {
       line2: 'When invitees recharge, you receive {rate} of the recharge as rebate quota.',
       line3: 'Transfer rebate quota to balance at any time.',
       line4: 'Newly earned rebates may have a waiting period before they can be transferred.',
-      registerReward: 'You also earn a $6 registration reward for every new user who signs up through your invite link (credited to your rebate quota immediately).'
+      registerReward: 'You also earn a {amount} registration reward for every new user who signs up through your invite link (credited to your rebate quota immediately).',
+      requireInviterRecharged: 'You must have completed a recharge of your own before an invitee’s recharge generates any rebate — both sides must have recharged.',
+      rebateCapByInviterRecharge: 'Your lifetime rebate cannot exceed what you have actually paid in yourself; once the allowance is used up, new rebates stop accruing.'
     }
   },
 

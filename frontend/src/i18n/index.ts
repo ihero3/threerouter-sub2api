@@ -56,7 +56,7 @@ export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
 
 // 暴露一个手动强制重载函数给 DevTools 调用：window.__reloadLocales?.()
 if (typeof window !== 'undefined') {
-  ;(window as any).__reloadLocales = async () => {
+  void ((window as any).__reloadLocales = async () => {
     loadedLocales.clear()
     const enMod = await import(`./locales/en.ts?t=${Date.now()}`)
     const zhMod = await import(`./locales/zh.ts?t=${Date.now()}`)
@@ -65,7 +65,7 @@ if (typeof window !== 'undefined') {
     loadedLocales.add('en')
     loadedLocales.add('zh')
     console.info('[i18n] locales reloaded')
-  }
+  })
 }
 
 if (import.meta.hot) {
@@ -73,7 +73,7 @@ if (import.meta.hot) {
   import.meta.hot.accept(['./locales/en', './locales/zh'], () => {
     // 让浏览器彻底丢弃旧的 i18n 状态
     if (typeof window !== 'undefined' && (window as any).__reloadLocales) {
-      ;(window as any).__reloadLocales()
+      void ((window as any).__reloadLocales())
     }
   })
 }
@@ -94,21 +94,8 @@ export async function setLocale(locale: string): Promise<void> {
   localStorage.setItem(LOCALE_KEY, locale)
   document.documentElement.setAttribute('lang', locale)
 
-  // 同步更新浏览器页签标题，使其跟随语言切换
-  const { resolveRouteDocumentTitle } = await import('@/router/title')
-  const { default: router } = await import('@/router')
-  const { useAppStore } = await import('@/stores/app')
-  const { useAuthStore } = await import('@/stores/auth')
-  const { useAdminSettingsStore } = await import('@/stores/adminSettings')
-  const route = router.currentRoute.value
-  const appStore = useAppStore()
-  const authStore = useAuthStore()
-  const adminSettingsStore = useAdminSettingsStore()
-  const customMenuItems = [
-    ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
-    ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
-  ]
-  document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  // App.vue observes the locale and applies the route title from already-loaded stores.
+  // Avoid importing router/stores here: they import this module during startup.
 }
 
 export function getLocale(): LocaleCode {
