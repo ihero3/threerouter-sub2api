@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
@@ -335,44 +337,32 @@ func (s *AffiliateService) EvaluateInviterFirstUseRisk(ctx context.Context, invi
 	if len(reasons) == 0 {
 		return 0, nil
 	}
-	return inviterID, reasons
+	// 首用原因统一加 first_use: 前缀：这部分证据在邀请人身上长期存在（链深、累计
+	// 邀请数、邮箱特征），每 30 天门控过期都会重新命中；加前缀后不会与「邀请爆发」
+	// 等新证据混淆，邮件去重逻辑据此判断是否值得再提醒一次。
+	prefixed := make([]string, 0, len(reasons))
+	for _, r := range reasons {
+		prefixed = append(prefixed, AffiliateRiskReasonFirstUsePrefix+r)
+	}
+	return inviterID, prefixed
 }
 
-// EvaluateInviteRisk 对给定用户批量评估风险并写入标记（只升不降）。
-//
-// 失败只记录日志、不返回错误：风险标记是旁路能力，不能影响注册主流程。
-// 命中 24h 邀请爆发 / 邀请链深 / 链路传染 时，异步给被打标账号发送邀请风险提示邮件。
-func (s *AffiliateService) EvaluateInviteRisk(ctx context.Context, userIDs ...int64) {
-	if s == nil || s.repo == nil {
-		return
-	}
-	ids := make([]int64, 0, len(userIDs))
-	for _, id := range userIDs {
-		if id > 0 {
-			ids = append(ids, id)
+// bumpRiskMarks 写入标记，返回本次实际落库的标记；
+// 仓储实现不支持「区分新证据」时退化为原语义（全部视为落库）。
+func (s *AffiliateService) bumpRiskMarks(ctx context.Context, marks []UserRiskMark) ([]UserRiskMark, map[int64]struct{}) {
+	if classifier, ok := s.repo.(AffiliateRiskMarkBumpClassifier); ok {
+		applied, skipping, err := classifier.BumpUserRiskMarksNew(ctx, marks)
+		if err != nil {
+			logger.LegacyPrintf("service.affiliate", "[Affiliate] Bump risk marks failed: %v", err)
+			return nil, nil
 		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-	signals, err := s.repo.CollectAffiliateRiskSignals(ctx, ids)
-	if err != nil {
-		logger.LegacyPrintf("service.affiliate", "[Affiliate] Collect risk signals failed for %v: %v", ids, err)
-		return
-	}
-	marks := buildRiskMarks(signals)
-	if len(marks) == 0 {
-		return
+		return applied, skipping
 	}
 	if _, err := s.repo.BumpUserRiskMarks(ctx, marks); err != nil {
 		logger.LegacyPrintf("service.affiliate", "[Affiliate] Bump risk marks failed: %v", err)
-		return
+		return nil, nil
 	}
-	// 打标成功后立即失效认证/余额缓存，让 suspect/abnormal 的冻结状态
-	// 在下一个请求就生效，不必等 L2 缓存 TTL 自然过期。
-	s.invalidateRiskMarkedCaches(ctx, marks)
-	// 给命中邀请风险规则（24h 爆发 / 链深 / 链路传染）的账号发送提示邮件。
-	s.sendInviteRiskEmailsForMarks(ctx, marks, signals)
+	return marks, nil
 }
 
 // buildRiskMarks 把原始信号转成待写入的标记列表（过滤掉无风险的用户）。
@@ -423,7 +413,14 @@ func (s *AffiliateService) AdminScanAffiliateRisk(ctx context.Context) (*Affilia
 		if len(marks) == 0 {
 			continue
 		}
-		for _, m := range marks {
+		// 计数口径改成「本次实际落库」：旧实现按评估结果累加，会把已标记、
+		// 被豁免或等级未提升的用户重复算进 suspect/abnormal，管理员看到的
+		// 数字远大于真实新增量。
+		applied, skipping := s.bumpRiskMarks(ctx, marks)
+		if len(applied) == 0 {
+			continue
+		}
+		for _, m := range applied {
 			switch m.Level {
 			case AffiliateRiskLevelAbnormal:
 				result.Abnormal++
@@ -431,16 +428,12 @@ func (s *AffiliateService) AdminScanAffiliateRisk(ctx context.Context) (*Affilia
 				result.Suspect++
 			}
 		}
-		n, err := s.repo.BumpUserRiskMarks(ctx, marks)
-		if err != nil {
-			return nil, err
-		}
-		result.Marked += n
+		result.Marked += len(applied)
 		// 只处理本批 marks（每批各自失效一次），不在分批循环里对历史批次重复失效，
 		// 避免全量扫描退化成 O(N²) 的缓存 DB 工作。
-		s.invalidateRiskMarkedCaches(ctx, marks)
+		s.invalidateRiskMarkedCaches(ctx, applied)
 		// 同时给本批命中邀请风险规则的账号发送提示邮件（每批各自异步发，避免一次堆积过多）。
-		s.sendInviteRiskEmailsForMarks(ctx, marks, signals)
+		s.sendInviteRiskEmailsForMarks(ctx, applied, signals, skipping)
 	}
 }
 
@@ -474,20 +467,66 @@ var inviteRiskEmailReasons = map[string]struct{}{
 	AffiliateRiskReasonChainContagion: {},
 }
 
+// isNewInviteRiskHit 判断 reason 是否为「本次新出现的邀请风险命中」。
+// 带 first_use: 前缀的原因是邀请人首用评估写入的长期特征（如下划线链接格式），
+// 每次门控过期都会重复命中，不构成新证据，不发邮件。
+func isNewInviteRiskHit(reason string) bool {
+	if strings.HasPrefix(reason, AffiliateRiskReasonFirstUsePrefix) {
+		return false
+	}
+	_, ok := inviteRiskEmailReasons[reason]
+	return ok
+}
+
+// inviteRiskEmailEntry 一位收件人（userID + 邮箱）。
+type inviteRiskEmailEntry struct {
+	userID int64
+	email  string
+}
+
+// inviteRiskEmailDedupeKeyPrefix 邀请风险邮件的跨扫描去重键前缀（TTL = 24h）。
+const inviteRiskEmailDedupeKeyPrefix = "affiliate:risk-email:"
+
+// dedupeInviteRiskEmailRecipients 保证「同一账号 24h 内最多收到一封邀请风险邮件」。
+//
+// 必须用 Redis SETNX 而不是 users.risk_updated_at：打标与发信在同一批流程里先后发生，
+// risk_updated_at 刚被刷新成当前时间，基于「最近 24h 已提示」的 DB 过滤会把本轮新标记
+// 的账号全部排除，导致首次命中永远收不到邮件（链接团伙扫描曾因此完全不发信）。
+// 锁未注入时不做去重：调用方已按「本次新证据 / 处罚冷却」收窄了收件人，
+// 宁可多发的场景只出现在单测或未装配环境，绝不能再回落到会反向过滤的旧逻辑。
+func (s *AffiliateService) dedupeInviteRiskEmailRecipients(ctx context.Context, entries []inviteRiskEmailEntry) []inviteRiskEmailEntry {
+	if len(entries) == 0 || s.riskEmailLocker == nil {
+		return entries
+	}
+	out := make([]inviteRiskEmailEntry, 0, len(entries))
+	for _, e := range entries {
+		key := inviteRiskEmailDedupeKeyPrefix + strconv.FormatInt(e.userID, 10)
+		claimed, err := s.riskEmailLocker.TryClaimPenalty(ctx, key, AffiliateRiskEmailNotifyIntervalHours*time.Hour)
+		if err != nil {
+			// Redis 不可用时宁可少发一封，也不重复轰炸。
+			logger.LegacyPrintf("service.affiliate", "[Affiliate] invite risk email dedupe unavailable: %v", err)
+			continue
+		}
+		if claimed {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // sendInviteRiskEmailsForMarks 给本批次 marks 中命中邀请风险规则的账号发送提示邮件。
+//
+// 只对「本次写入的标记」调用，且 skipping 中已存在该用户（说明其标记被豁免 /
+// 等级未提升，实际未落库）时跳过，保证同一个账号在证据没有升级时不会反复收到邮件。
 //
 // signals 提供各 UserID 对应的邮箱；异步发送、fail-open：emailService 为 nil 或
 // 邮箱为空时静默跳过，发信失败只记日志、不返回错误。
-func (s *AffiliateService) sendInviteRiskEmailsForMarks(ctx context.Context, marks []UserRiskMark, signals []AffiliateRiskSignal) {
+func (s *AffiliateService) sendInviteRiskEmailsForMarks(ctx context.Context, marks []UserRiskMark, signals []AffiliateRiskSignal, skipping map[int64]struct{}) {
 	if s == nil || s.emailService == nil || len(marks) == 0 {
 		return
 	}
 	// 先筛出需要发邮件的用户（邮箱 + 是否命中邀请规则）。
-	type emailEntry struct {
-		userID int64
-		email  string
-	}
-	var toSend []emailEntry
+	var toSend []inviteRiskEmailEntry
 	sigByID := make(map[int64]string, len(signals))
 	for _, sig := range signals {
 		if sig.UserID > 0 && sig.Email != "" {
@@ -498,9 +537,12 @@ func (s *AffiliateService) sendInviteRiskEmailsForMarks(ctx context.Context, mar
 		if m.UserID <= 0 {
 			continue
 		}
+		if _, cloaked := skipping[m.UserID]; cloaked {
+			continue // 标记实际未落库（豁免 / 等级未提升），不发信
+		}
 		hit := false
 		for _, r := range m.Reasons {
-			if _, ok := inviteRiskEmailReasons[r]; ok {
+			if isNewInviteRiskHit(r) {
 				hit = true
 				break
 			}
@@ -512,15 +554,22 @@ func (s *AffiliateService) sendInviteRiskEmailsForMarks(ctx context.Context, mar
 		if !ok || email == "" {
 			continue
 		}
-		toSend = append(toSend, emailEntry{userID: m.UserID, email: email})
+		toSend = append(toSend, inviteRiskEmailEntry{userID: m.UserID, email: email})
 	}
+	// 跨扫描去重：邀请绑定 / 全量扫描 / 团伙扫描可能在几分钟内针对同一账号各发一封，
+	// 这里统一收敛为「同一账号 24h 最多一封」。
+	toSend = s.dedupeInviteRiskEmailRecipients(ctx, toSend)
 	if len(toSend) == 0 {
 		return
 	}
 	// 异步发信：已在旁路流程上，再套一层 goroutine 彻底不阻塞。
+	// 必须脱离请求取消信号（context.WithoutCancel）：调用方多为请求级 ctx，
+	// 请求结束会立刻 cancel，若直接复用会导致邮件全部发不出去；另加超时兜底防泄漏。
+	mailCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), AffiliateRiskEmailTimeout)
 	go func() {
+		defer cancel()
 		for _, e := range toSend {
-			if err := s.emailService.SendEmail(ctx, e.email, AffiliateInviteRiskEmailSubject, AffiliateInviteRiskEmailBody); err != nil {
+			if err := s.emailService.SendEmail(mailCtx, e.email, AffiliateInviteRiskEmailSubject, AffiliateInviteRiskEmailBody); err != nil {
 				logger.LegacyPrintf("service.affiliate", "[Affiliate] Failed to send invite risk email to user %d (%s): %v", e.userID, e.email, err)
 			} else {
 				logger.LegacyPrintf("service.affiliate", "[Affiliate] Sent invite risk email to user %d (%s)", e.userID, e.email)
@@ -532,8 +581,9 @@ func (s *AffiliateService) sendInviteRiskEmailsForMarks(ctx context.Context, mar
 // SendInviteRiskEmails 给指定 userID 集合发送邀请风险提示邮件。
 // 供链接团伙扫描（linked_cluster）等旁路调用方使用——它们只有 userID、没有 signals，
 // 所以内部会再走一次 CollectAffiliateRiskSignals 拿邮箱。
+// dedupeInDB=true 时按「同一账号 24h 内最多一封」去重（Redis SETNX 实现）。
 // fail-open：任一环节失败只记日志，绝不返回错误。
-func (s *AffiliateService) SendInviteRiskEmails(ctx context.Context, userIDs ...int64) {
+func (s *AffiliateService) SendInviteRiskEmails(ctx context.Context, dedupeInDB bool, userIDs ...int64) {
 	if s == nil || s.repo == nil || s.emailService == nil || len(userIDs) == 0 {
 		return
 	}
@@ -542,22 +592,29 @@ func (s *AffiliateService) SendInviteRiskEmails(ctx context.Context, userIDs ...
 		logger.LegacyPrintf("service.affiliate", "[Affiliate] SendInviteRiskEmails: collect signals failed: %v", err)
 		return
 	}
-	type emailEntry struct {
-		userID int64
-		email  string
-	}
-	var toSend []emailEntry
+	var toSend []inviteRiskEmailEntry
 	for _, sig := range signals {
 		if sig.UserID > 0 && sig.Email != "" {
-			toSend = append(toSend, emailEntry{userID: sig.UserID, email: sig.Email})
+			toSend = append(toSend, inviteRiskEmailEntry{userID: sig.UserID, email: sig.Email})
 		}
 	}
 	if len(toSend) == 0 {
 		return
 	}
+	// 批量去重：避免同一天内多个扫描（团伙 / 共享 IP / 定期回填）各发一封造成轰炸。
+	if dedupeInDB {
+		toSend = s.dedupeInviteRiskEmailRecipients(ctx, toSend)
+		if len(toSend) == 0 {
+			return
+		}
+	}
+	// 同样脱离请求/扫描 ctx 并加超时：linked_cluster 的 ctx 来自定时任务，
+	// 任务结束后 cancel 会让邮件发不出去。
+	mailCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), AffiliateRiskEmailTimeout)
 	go func() {
+		defer cancel()
 		for _, e := range toSend {
-			if err := s.emailService.SendEmail(ctx, e.email, AffiliateInviteRiskEmailSubject, AffiliateInviteRiskEmailBody); err != nil {
+			if err := s.emailService.SendEmail(mailCtx, e.email, AffiliateInviteRiskEmailSubject, AffiliateInviteRiskEmailBody); err != nil {
 				logger.LegacyPrintf("service.affiliate", "[Affiliate] Failed to send invite risk email to user %d (%s): %v", e.userID, e.email, err)
 			} else {
 				logger.LegacyPrintf("service.affiliate", "[Affiliate] Sent invite risk email to user %d (%s)", e.userID, e.email)

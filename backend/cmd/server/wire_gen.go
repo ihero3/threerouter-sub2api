@@ -103,6 +103,9 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// 统一处置为 suspect 标记 + 扣费，不再自动禁用账号）。
 	userService := service.NewUserService(userRepository, settingRepository, apiKeyAuthCacheInvalidator, billingCache)
 	ipConsistencyCache := repository.NewIPConsistencyCache(redisClient)
+	// 邀请风险邮件 24h 去重：复用同一个 Redis cache 的 SETNX。不能用仓储的
+	// risk_updated_at 近似去重——打标刚刷新该列，首次命中的账号反而会被过滤掉。
+	affiliateService.SetInviteRiskEmailLocker(service.ProvideIPConsistencyPenaltyLocker(ipConsistencyCache))
 	ipConsistencyService := service.NewIPConsistencyService(ipConsistencyCache, settingService)
 	// 注入全局豁免检查器：命中工单 / 复核放行的用户跳过 IP 一致性的标记 / 扣减。
 	ipConsistencyService.SetRiskExemptionChecker(riskExemptionChecker)

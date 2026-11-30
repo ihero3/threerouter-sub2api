@@ -79,6 +79,18 @@ const paymentOrderIndexesMigration = "261_optimize_payment_order_indexes_notx.sq
 const usageCleanupTaskIndexesMigration = "262_optimize_usage_cleanup_task_indexes_notx.sql"
 const mediaTaskMediaKindIndexMigration = "263_restore_media_tasks_media_kind_index_notx.sql"
 const mediaTaskMediaKindIndex = "idx_media_tasks_media_kind_status_created_id"
+const userAffiliateInviterCreatedIndexMigration = "264_add_user_affiliates_inviter_created_index_notx.sql"
+const userAffiliateInviterCreatedIndex = "idx_user_affiliates_inviter_created"
+const hotQueryIndexesMigration = "265_add_hot_query_indexes_notx.sql"
+
+var hotQueryIndexes = []string{
+	"idx_usage_logs_group_created_id",
+	"idx_usage_logs_model_created_id",
+	"idx_payment_orders_recharge_check",
+	"idx_audit_logs_actor_email_trgm",
+	"idx_audit_logs_action_trgm",
+	"idx_audit_logs_path_trgm",
+}
 
 var mediaTaskIndexes = []string{
 	"idx_media_tasks_created_id",
@@ -365,6 +377,10 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		return dropInvalidIndexesIfPresent(ctx, db, usageCleanupTaskIndexes)
 	case mediaTaskMediaKindIndexMigration:
 		return dropInvalidIndexIfPresent(ctx, db, mediaTaskMediaKindIndex)
+	case userAffiliateInviterCreatedIndexMigration:
+		return dropInvalidIndexIfPresent(ctx, db, userAffiliateInviterCreatedIndex)
+	case hotQueryIndexesMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, hotQueryIndexes)
 	default:
 		return nil
 	}

@@ -52,6 +52,59 @@ func TestBumpUserRiskMarksSQL_AdminNeverDisabled(t *testing.T) {
 	}
 }
 
+// TestBumpUserRiskMarksReturningSQL_SameGuardsAsBump 覆盖「带 RETURNING 的发信判定 SQL
+// 与主 SQL 保持同一套豁免 / 只升不降 / admin 保护约束」。
+//
+// 两条语句各自独立，任何一条漏掉豁免守卫都会造成「付费用户 / 已复核放行用户被自动停用」，
+// 因此这里对安全条件逐项做对齐断言。
+func TestBumpUserRiskMarksReturningSQL_SameGuardsAsBump(t *testing.T) {
+	sql := bumpUserRiskMarksReturningSQL
+
+	for _, want := range []string{
+		"WHEN v.level = 'abnormal' AND COALESCE(u.role, '') <> 'admin' THEN 'disabled'",
+		"ELSE u.status",
+		"status = CASE",
+		"NOT EXISTS (SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = u.id)",
+		"NOT EXISTS (SELECT 1 FROM payment_orders p",
+		"p.paid_at IS NOT NULL",
+		"p.status IN ('PAID', 'RECHARGING', 'COMPLETED')",
+		"p.order_type IN ('balance', 'subscription')",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("returning bump SQL missing guard %q", want)
+		}
+	}
+	if strings.Count(sql, "COALESCE(u.role, '') <> 'admin'") < 2 {
+		t.Fatal("returning bump SQL must exclude admin in both the status CASE and WHERE")
+	}
+	for _, banned := range []string{"ticket_flag", "FROM tickets"} {
+		if strings.Contains(sql, banned) {
+			t.Fatalf("returning bump SQL must not exempt ticket submitters, found %q", banned)
+		}
+	}
+	// 新证据判定必须在 WHERE 里同时看「等级严格提升」与「原因集合新增」，
+	// 只有满足其一的行才会被更新、才会进入 RETURNING。
+	for _, want := range []string{"OR EXISTS (", "string_to_array(v.reasons, ',')", "NOT IN ("} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("returning bump SQL missing new-evidence clause %q", want)
+		}
+	}
+	// WHERE 用严格 ">"（而非主 SQL 的 ">="）保证只升不降；这里断言 RETURNING 版
+	// 确实带上了严格大于比较，避免有人把它改回 ">=" 导致平级也发邮件。
+	if strings.Contains(sql, "END >=\n       CASE COALESCE(u.risk_level") {
+		t.Fatal("returning bump SQL must use strict '>' in WHERE, not '>='")
+	}
+	// RETURNING 的布尔列必须恒为 TRUE：PG 的 RETURNING 看到的是 SET 后的新值，
+	// 若在这里拿 u.risk_level 与 v.level 比较会恒 FALSE，导致邮件/缓存失效全失效。
+	// 新证据的判定责任完全在 WHERE，因此 RETURNING 只能是常量 TRUE。
+	if !strings.Contains(sql, "RETURNING u.id, u.risk_level, u.risk_reasons, TRUE") {
+		t.Fatal("returning bump SQL must mark every returned row as new evidence (RETURNING ..., TRUE)")
+	}
+	if strings.Contains(sql, "ELSE FALSE") {
+		t.Fatal("returning bump SQL must not re-derive is_new in RETURNING from post-SET values")
+	}
+}
+
 // TestIsRiskExemptByIDSQL_ChecksReviewAndPaidRecharge 覆盖「豁免查询只看复核放行与充值付费」。
 func TestIsRiskExemptByIDSQL_ChecksReviewAndPaidRecharge(t *testing.T) {
 	sql := isRiskExemptByIDSQL

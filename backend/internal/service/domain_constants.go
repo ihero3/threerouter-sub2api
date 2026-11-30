@@ -967,6 +967,16 @@ const (
 	// 注册关联：同一注册 IP 在 24 小时内关联账号数超阈值（软性存疑，冻结建 Key/网关）。
 	AffiliateRiskReasonRegistrationIPCorrelation = "registration_ip_correlation"
 
+	// AffiliateRiskReasonFirstUsePrefix 首用时邀请人风险原因前缀。
+	//
+	// 首用时命中的原因（invite_burst_24h / chain_depth / ...）与「被邀请人风险扫描」
+	// 的原因码同名，但评估对象是邀请人、语义上不属于邀请注册风险扫描。为区分二者，
+	// 邀请人首用打标一律加该前缀（如 first_use:chain_depth）：
+	//   - 邀请人后续被邀请爆发等规则重新命中 => 无前缀原因，判定为新证据并发邮件；
+	//   - 只有首用证据时（下划线链接格式等长期特征每次都命中）=> 不上色不发信，
+	//     避免「每 30 天首用门控过后又发一封同样的邮件」变成骚扰。
+	AffiliateRiskReasonFirstUsePrefix = "first_use:"
+
 	// 规则阈值。
 	// 规则 1：24h 邀请数分层（按账号年龄）。新号与老号同尺度。
 	AffiliateRiskNewAccountDays         = 7 // 账号年龄 ≤ 该天数视为新号。
@@ -1014,6 +1024,14 @@ const (
 
 	// 存量扫描每批处理的用户数，避免一次性写满事务。
 	AffiliateRiskScanBatchSize = 500
+
+	// AffiliateRiskEmailNotifyIntervalHours 邀请风险提示邮件的去重窗口（小时）。
+	// 周期扫描（团伙 / 共享 IP）在窗口内对同一账号只发一封，避免多路扫描叠加轰炸。
+	AffiliateRiskEmailNotifyIntervalHours = 24
+
+	// AffiliateRiskEmailTimeout 单批邀请风险提示邮件的整体发送超时。
+	// 异步任务脱离请求 ctx，必须有兜底超时，否则 SMTP 卡死会永久泄漏 goroutine。
+	AffiliateRiskEmailTimeout = 2 * time.Minute
 )
 
 // 已知一次性/临时邮箱域名（点号分隔的后缀匹配，可继续追加）。

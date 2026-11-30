@@ -2281,9 +2281,68 @@ WHERE u.id = v.id
   AND CASE v.level WHEN 'abnormal' THEN 2 WHEN 'suspect' THEN 1 ELSE 0 END
       >= CASE COALESCE(u.risk_level, '') WHEN 'abnormal' THEN 2 WHEN 'suspect' THEN 1 ELSE 0 END`
 
+// bumpUserRiskMarksReturningSQL 与 bumpUserRiskMarksSQL 等价，额外 RETURNING
+// 「本次写入是否为新证据」的布尔标记，用于决定是否给账号发提示邮件。
+//
+// WHERE 已保证只有「等级严格提升 OR 原因集合新增」的行才会被更新，因此能进入
+// RETURNING 的每一行都是新证据，布尔列恒为 TRUE。
+//
+// 注意：不能在 RETURNING 里拿 u.risk_level 与 v.level 比较来判断等级是否提升——
+// PostgreSQL 的 RETURNING 看到的是 SET 之后的新值，此时 u.risk_level 已等于
+// v.level，比较恒为 FALSE，会导致邮件不发、认证/余额缓存不失效、扫描计数恒 0。
+// 此外 WHERE 的「原因新增」分支也不在该比较里，即使用旧值也会漏判 reasons_new。
+// 只升不降由 WHERE 里的严格 ">"（对比主 SQL 的 ">="）保证，不依赖 RETURNING。
+// 顺序里 reason 数组用 btrim 拆分，兼容 risk_reasons 里已有的空格。
+const bumpUserRiskMarksReturningSQL = `
+UPDATE users u
+SET risk_level = v.level,
+    risk_reasons = v.reasons,
+    risk_updated_at = NOW(),
+    status = CASE
+        WHEN v.level = 'abnormal' AND COALESCE(u.role, '') <> 'admin' THEN 'disabled'
+        ELSE u.status
+    END
+FROM unnest($1::bigint[], $2::text[], $3::text[]) AS v(id, level, reasons)
+WHERE u.id = v.id
+  AND v.level <> ''
+  AND COALESCE(u.role, '') <> 'admin'
+  AND NOT EXISTS (SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM payment_orders p
+                  WHERE p.user_id = u.id AND p.paid_at IS NOT NULL
+                    AND p.status IN ('PAID', 'RECHARGING', 'COMPLETED')
+                    AND p.order_type IN ('balance', 'subscription'))
+  AND (CASE v.level WHEN 'abnormal' THEN 2 WHEN 'suspect' THEN 1 ELSE 0 END >
+       CASE COALESCE(u.risk_level, '') WHEN 'abnormal' THEN 2 WHEN 'suspect' THEN 1 ELSE 0 END
+       OR EXISTS (
+           SELECT 1
+           FROM unnest(string_to_array(v.reasons, ',')) AS new_r
+           WHERE btrim(new_r) <> ''
+             AND btrim(new_r) NOT IN (
+                 SELECT btrim(old_r)
+                 FROM unnest(string_to_array(COALESCE(u.risk_reasons, ''), ',')) AS old_r
+             )
+       ))
+RETURNING u.id, u.risk_level, u.risk_reasons, TRUE`
+
 func (r *affiliateRepository) BumpUserRiskMarks(ctx context.Context, marks []service.UserRiskMark) (int, error) {
+	applied, _, err := r.BumpUserRiskMarksNew(ctx, marks)
+	return len(applied), err
+}
+
+// BumpUserRiskMarksNew 写入风险标记并区分「本次真正落库」的标记。
+//
+// 与 BumpUserRiskMarks 共用同一条 UPDATE，只在 RETURNING 里补充区分依据：
+//   - applied  : 本次确实写入新证据（新建标记 / 等级提升 / 原因集合变化）的用户；
+//   - skipping : 命中豁免或等级未提升且原因未变化的用户（实际未落库）。
+//
+// 区分口径（CASE 里统一判断）：
+//
+//	level_raised  新等级 > 旧等级
+//	reasons_new   新原因集合不是旧原因集合的子集（新增了原因）
+//	两者任一成立即视为新证据 → 发邮件；否则说明证据没变化，重复提醒只会变成骚扰。
+func (r *affiliateRepository) BumpUserRiskMarksNew(ctx context.Context, marks []service.UserRiskMark) ([]service.UserRiskMark, map[int64]struct{}, error) {
 	if len(marks) == 0 {
-		return 0, nil
+		return nil, nil, nil
 	}
 	ids := make([]int64, 0, len(marks))
 	levels := make([]string, 0, len(marks))
@@ -2297,19 +2356,59 @@ func (r *affiliateRepository) BumpUserRiskMarks(ctx context.Context, marks []ser
 		reasons = append(reasons, strings.Join(m.Reasons, ","))
 	}
 	if len(ids) == 0 {
-		return 0, nil
+		return nil, nil, nil
 	}
 	client := clientFromContext(ctx, r.client)
-	res, err := client.ExecContext(ctx, bumpUserRiskMarksSQL,
+	rows, err := client.QueryContext(ctx, bumpUserRiskMarksReturningSQL,
 		pq.Array(ids), pq.Array(levels), pq.Array(reasons))
 	if err != nil {
-		return 0, fmt.Errorf("bump user risk marks: %w", err)
+		return nil, nil, fmt.Errorf("bump user risk marks: %w", err)
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return 0, nil // 更新成功但拿不到影响行数不算失败
+	defer func() { _ = rows.Close() }()
+
+	applied := make([]service.UserRiskMark, 0, len(ids))
+	appliedSet := make(map[int64]struct{}, len(ids))
+	for rows.Next() {
+		var id int64
+		var level, joined string
+		var isNew bool
+		if err := rows.Scan(&id, &level, &joined, &isNew); err != nil {
+			return nil, nil, err
+		}
+		if isNew {
+			appliedSet[id] = struct{}{}
+			applied = append(applied, service.UserRiskMark{
+				UserID:  id,
+				Level:   level,
+				Reasons: splitRiskReasons(joined),
+			})
+		}
 	}
-	return int(affected), nil
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	skipping := make(map[int64]struct{}, len(ids)-len(applied))
+	for _, id := range ids {
+		if _, ok := appliedSet[id]; !ok {
+			skipping[id] = struct{}{}
+		}
+	}
+	return applied, skipping, nil
+}
+
+// splitRiskReasons 把逗号拼接的原因串还原成切片，空串返回 nil。
+func splitRiskReasons(joined string) []string {
+	if strings.TrimSpace(joined) == "" {
+		return nil
+	}
+	parts := strings.Split(joined, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // listUserIDsForRiskScanSQL 全量风险扫描按 ID 游标分批取用户。
@@ -2319,8 +2418,9 @@ func (r *affiliateRepository) BumpUserRiskMarks(ctx context.Context, marks []ser
 // 直接跳过：前者管理员已经看过同一批静态证据并放行，扫描不该把它标回 suspect/abnormal，
 // 让「复核通过」按钮反复出现；后者是真实付费支持者，同样不该被全量扫描与处罚命中。
 //
-// 豁免只作用于全量扫描，不覆盖实时邀请绑定（EvaluateInviteRisk）：新的邀请
-// 关系属于新增证据，实时路径仍可重新打标，账号回到待复核后由管理员再次复核。
+// 豁免在全量扫描的候选集与 bumpUserRiskMarks* 的写入条件两处都生效：候选集过滤
+// 避免扫描做无用功，写入条件保证实时路径（注册 IP 关联 / 邀请人首用评估）也无法
+// 把已复核放行或已付费的账号重新标回 suspect/abnormal。
 // 抽成常量便于在无真库的单测里对 SQL 契约做断言（见 user_risk_review_sql_test.go）。
 const listUserIDsForRiskScanSQL = `
 SELECT u.id FROM users u

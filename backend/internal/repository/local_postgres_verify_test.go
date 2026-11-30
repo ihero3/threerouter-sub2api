@@ -198,6 +198,8 @@ func TestLocalPostgresInvalidConcurrentIndexRecovery(t *testing.T) {
 		{paymentOrderIndexesMigration, "idx_payment_orders_type_paid_id", "CREATE INDEX idx_payment_orders_type_paid_id ON payment_orders(payment_type,paid_at,id)"},
 		{usageCleanupTaskIndexesMigration, "idx_usage_cleanup_tasks_status_created_id", "CREATE INDEX idx_usage_cleanup_tasks_status_created_id ON usage_cleanup_tasks(status,created_at,id)"},
 		{mediaTaskMediaKindIndexMigration, mediaTaskMediaKindIndex, "CREATE INDEX idx_media_tasks_media_kind_status_created_id ON media_tasks(media_kind,status,created_at,id)"},
+		{userAffiliateInviterCreatedIndexMigration, userAffiliateInviterCreatedIndex, "CREATE INDEX idx_user_affiliates_inviter_created ON user_affiliates(inviter_id,created_at)"},
+		{hotQueryIndexesMigration, "idx_usage_logs_group_created_id", "CREATE INDEX idx_usage_logs_group_created_id ON usage_logs(group_id,created_at,id)"},
 	} {
 		_, err := db.ExecContext(ctx, fmt.Sprintf("DROP INDEX IF EXISTS %s", tc.index))
 		require.NoError(t, err)

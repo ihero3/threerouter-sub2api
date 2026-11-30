@@ -2,8 +2,35 @@ package service
 
 import (
 	"context"
+	"sync"
 	"testing"
 )
+
+// fakeInviteRiskEmailSender 同时实现 NewUserRiskMarker 与 AffiliateRiskEmailSender，
+// 用于断言首用路径发的是邀请风险邮件、而不是处罚服务自带的笼统 IP 异常邮件。
+type fakeInviteRiskEmailSender struct {
+	fakeNewUserRiskMarker
+	mu     sync.Mutex
+	sent   []int64
+	dedupe []bool
+}
+
+func (f *fakeInviteRiskEmailSender) SendInviteRiskEmails(_ context.Context, dedupe bool, userIDs ...int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, userIDs...)
+	f.dedupe = append(f.dedupe, dedupe)
+}
+
+func (f *fakeInviteRiskEmailSender) snapshot() ([]int64, []bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := make([]int64, len(f.sent))
+	copy(ids, f.sent)
+	dedupe := make([]bool, len(f.dedupe))
+	copy(dedupe, f.dedupe)
+	return ids, dedupe
+}
 
 type fakeInviterRiskEvaluator struct {
 	inviterID int64
@@ -59,6 +86,30 @@ func TestInviterFirstUse_PenalizesOnlyInviter(t *testing.T) {
 		t.Fatalf("penalty key = %q, want %q", lastKey, want)
 	}
 	// 被邀请人 42 绝不出现在处罚/打标对象里（上面已断言都是 99）。
+}
+
+// TestInviterFirstUse_SendsInviteRiskEmailNotIPEmail 首用处罚邀请人时：
+// 发邀请风险双语邮件（带去重），而不是笼统的英文 IP 异常邮件（notify=false）。
+func TestInviterFirstUse_SendsInviteRiskEmailNotIPEmail(t *testing.T) {
+	svc, _, penalty, _, evaluator := newInviterFirstUseFixture()
+	sender := &fakeInviteRiskEmailSender{}
+	svc.SetNewUserRiskMarker(sender)
+	evaluator.inviterID = 99
+	evaluator.reasons = []string{AffiliateRiskReasonInviteBurst24h}
+
+	svc.EvaluateInviterRiskOnFirstUse(context.Background(), 42)
+
+	pc := waitPenaltyCall(t, penalty)
+	if pc.notify {
+		t.Fatal("invite-risk penalty must not send the generic IP abnormality email")
+	}
+	ids, dedupe := sender.snapshot()
+	if len(ids) != 1 || ids[0] != 99 {
+		t.Fatalf("must email inviter 99, got %v", ids)
+	}
+	if len(dedupe) != 1 || !dedupe[0] {
+		t.Fatalf("email must be deduped (24h), got %v", dedupe)
+	}
 }
 
 // TestInviterFirstUse_NoHitDoesNothing 未命中时不打标、不扣款。

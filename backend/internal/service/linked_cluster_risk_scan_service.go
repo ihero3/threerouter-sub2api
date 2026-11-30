@@ -101,8 +101,9 @@ type LinkedClusterRiskScanService struct {
 
 // AffiliateRiskEmailSender 给指定 userID 集合发邀请风险提示邮件的能力。
 // *AffiliateService.SendInviteRiskEmails 实现了该窄接口。
+// dedupe=true 时按「同一账号 24h 内最多一封」去重（Redis SETNX，见 AffiliateService）。
 type AffiliateRiskEmailSender interface {
-	SendInviteRiskEmails(ctx context.Context, userIDs ...int64)
+	SendInviteRiskEmails(ctx context.Context, dedupe bool, userIDs ...int64)
 }
 
 // NewLinkedClusterRiskScanService 创建扫描服务。依赖缺失时对应能力静默跳过。
@@ -226,8 +227,9 @@ func (s *LinkedClusterRiskScanService) runOnce() {
 		}
 	}
 	// 循环结束后统一发邀请风险提示邮件（异步，AffiliateService 内部再异步一层）。
+	// dedupe=true：团伙扫描是周期任务，同一账号在 24h 窗口内只提醒一次。
 	if s.affiliateNotifier != nil && len(ids) > 0 {
-		s.affiliateNotifier.SendInviteRiskEmails(ctx, ids...)
+		s.affiliateNotifier.SendInviteRiskEmails(ctx, true, ids...)
 	}
 	slog.Info("linked cluster risk scan completed",
 		"audit", true,

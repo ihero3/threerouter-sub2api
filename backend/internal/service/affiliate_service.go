@@ -215,6 +215,19 @@ type AffiliateRepository interface {
 	ListUserIDsForRiskScan(ctx context.Context, afterID int64, limit int) ([]int64, error)
 }
 
+// AffiliateRiskMarkBumpClassifier 可选扩展：写入风险标记并区分「本次真正落库」的标记。
+//
+// 为什么需要区分：非洲一些长期特征（如邀请人首用评估里的下划线链接用户名）每次扫描
+// 都会命中，若按「命中即发邮件」处理，同一账号会被反复骚扰。由仓储层在一条 SQL 里
+// 判断「等级是否提升 / 原因集合是否变化」，只有真正写入新证据的账号才发信。
+//
+// 用类型断言做成可选接口而不是往 AffiliateRepository 加方法，避免所有测试桩被迫实现。
+type AffiliateRiskMarkBumpClassifier interface {
+	// BumpUserRiskMarksNew 写入标记，返回本次实际写入的子集；
+	// skipping 为被排除（豁免 / 等级未提升且原因未变化）的 userID。
+	BumpUserRiskMarksNew(ctx context.Context, marks []UserRiskMark) (applied []UserRiskMark, skipping map[int64]struct{}, err error)
+}
+
 // AffiliateAdminFilter 列表筛选条件
 type AffiliateAdminFilter struct {
 	Search   string
@@ -575,6 +588,22 @@ type AffiliateService struct {
 	// emailService 用于给邀请风险规则命中的邀请人发送提示邮件。
 	// 为 nil 时静默跳过（fail-open），绝不因邮件不可用阻断任何主流程。
 	emailService *EmailService
+	// riskEmailLocker 邀请风险邮件的跨扫描去重锁（Redis SETNX，24h）。
+	// 为 nil 时回落到仓储基于 risk_updated_at 的近似去重（仅单测/未装配场景）。
+	riskEmailLocker IPConsistencyPenaltyLocker
+}
+
+// SetInviteRiskEmailLocker 注入邀请风险邮件的去重锁（可选依赖）。
+//
+// 为什么不能只用仓储的 risk_updated_at：打标与发信在同一批流程里先后发生，
+// risk_updated_at 刚被刷新成当前时间，基于「最近 24h 已提示」的 DB 过滤会把本轮
+// 新标记的账号全部排除，导致首次命中永远收不到邮件（链接团伙扫描曾因此完全不发信）。
+// 用「同一账号 SETNX 成功才发」的 Redis 键来表达「最近一次发信时间」，语义才正确。
+func (s *AffiliateService) SetInviteRiskEmailLocker(locker IPConsistencyPenaltyLocker) {
+	if s == nil {
+		return
+	}
+	s.riskEmailLocker = locker
 }
 
 func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService, emailService *EmailService) *AffiliateService {
@@ -594,11 +623,11 @@ func (s *AffiliateService) MarkUserRisk(ctx context.Context, userID int64, level
 		return
 	}
 	marks := []UserRiskMark{{UserID: userID, Level: level, Reasons: reasons}}
-	if _, err := s.repo.BumpUserRiskMarks(ctx, marks); err != nil {
-		logger.LegacyPrintf("service.affiliate", "[Affiliate] MarkUserRisk failed user=%d: %v", userID, err)
+	applied, _ := s.bumpRiskMarks(ctx, marks)
+	if len(applied) == 0 {
 		return
 	}
-	s.invalidateRiskMarkedCaches(ctx, marks)
+	s.invalidateRiskMarkedCaches(ctx, applied)
 }
 
 // BumpUserRiskMarksBatch 批量写入风险标记（只升不降），供共享 IP 等周期性风控扫描调用。
@@ -607,11 +636,11 @@ func (s *AffiliateService) BumpUserRiskMarksBatch(ctx context.Context, marks []U
 	if s == nil || s.repo == nil || len(marks) == 0 {
 		return
 	}
-	if _, err := s.repo.BumpUserRiskMarks(ctx, marks); err != nil {
-		logger.LegacyPrintf("service.affiliate", "[Affiliate] BumpUserRiskMarksBatch failed count=%d: %v", len(marks), err)
+	applied, _ := s.bumpRiskMarks(ctx, marks)
+	if len(applied) == 0 {
 		return
 	}
-	s.invalidateRiskMarkedCaches(ctx, marks)
+	s.invalidateRiskMarkedCaches(ctx, applied)
 }
 
 // IsEnabled reports whether the affiliate (邀请返利) feature is turned on.

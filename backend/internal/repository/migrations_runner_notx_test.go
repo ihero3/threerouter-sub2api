@@ -415,6 +415,18 @@ func TestApplyMigrationsFS_NewConcurrentIndexMigrationsDropInvalidIndexesBeforeR
 			indexes:   []string{mediaTaskMediaKindIndex},
 			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_media_tasks_media_kind_status_created_id ON media_tasks (media_kind, status, created_at, id);",
 		},
+		{
+			name:      "user affiliate inviter created index",
+			migration: userAffiliateInviterCreatedIndexMigration,
+			indexes:   []string{userAffiliateInviterCreatedIndex},
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_user_affiliates_inviter_created ON user_affiliates (inviter_id, created_at);",
+		},
+		{
+			name:      "hot query indexes",
+			migration: hotQueryIndexesMigration,
+			indexes:   hotQueryIndexes,
+			sql:       "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_usage_logs_group_created_id ON usage_logs (group_id, created_at, id);",
+		},
 	}
 
 	for _, tt := range tests {

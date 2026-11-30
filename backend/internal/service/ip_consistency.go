@@ -721,13 +721,16 @@ func (s *IPConsistencyService) EvaluateInviterRiskOnFirstUse(ctx context.Context
 			s.newUserRiskMarker.MarkUserRisk(bgCtx, inviterID, AffiliateRiskLevelSuspect, reasons)
 		}
 		floor := DefaultIPBalancePenaltyFloor
-		notify := true
 		if s.settingsProvider != nil {
-			settings := s.settingsProvider.GetIPConsistencySettingsCached(bgCtx)
-			floor = settings.BalancePenaltyFloor
-			notify = settings.PenaltyNotifyEmail
+			floor = s.settingsProvider.GetIPConsistencySettingsCached(bgCtx).BalancePenaltyFloor
 		}
-		s.scheduleBalancePenaltyWithKey(bgCtx, inviterID, floor, notify,
+		// 邀请人处罚属于邀请行为风控：处罚服务自带的邮件是笼统的「IP 异常」文案，
+		// 用户要求改成具体的邀请风险提醒，因此这里关掉它，改发邀请风险双语邮件。
+		// dedupe=true：同一邀请人 24h 内最多一封（Redis SETNX 去重）。
+		if sender, ok := s.newUserRiskMarker.(AffiliateRiskEmailSender); ok {
+			sender.SendInviteRiskEmails(bgCtx, true, inviterID)
+		}
+		s.scheduleBalancePenaltyWithKey(bgCtx, inviterID, floor, false,
 			ipConsistencyInviterFirstUsePenaltyKeyPrefix+fmt.Sprintf("%d", inviterID))
 	}()
 }
