@@ -94,7 +94,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	promoService := service.NewPromoService(promoCodeRepository, userRepository, billingCacheService, client, apiKeyAuthCacheInvalidator)
 	subscriptionService := service.NewSubscriptionService(groupRepository, userSubscriptionRepository, billingCacheService, client, configConfig)
 	affiliateRepository := repository.NewAffiliateRepository(client, db)
-	affiliateService := service.NewAffiliateService(affiliateRepository, settingService, apiKeyAuthCacheInvalidator, billingCacheService)
+	affiliateService := service.NewAffiliateService(affiliateRepository, settingService, apiKeyAuthCacheInvalidator, billingCacheService, emailService)
 	// geoIPService 提前到此处构造：既供 complianceService 使用，也注入 AuthService 用于注册 IP 国家解析。
 	geoIPService := service.NewGeoIPService(configConfig)
 	mcpoAuthRepository := repository.NewMCPOAuthRepository(client, db)
@@ -287,6 +287,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	linkedClusterUsedIPLister, _ := userRepository.(service.LinkedClusterUsedIPLister)
 	linkedClusterRiskScanService := service.NewLinkedClusterRiskScanService(linkedClusterNodeLister, linkedClusterUsedIPLister, affiliateService, ipConsistencyPenaltyService, riskExemptionChecker, settingService)
 	linkedClusterRiskScanService.SetLeaderLock(leaderLockCache, db)
+	linkedClusterRiskScanService.SetAffiliateNotifier(affiliateService)
 	linkedClusterRiskScanService.Start()
 	adminUserHandler := admin.NewUserHandler(adminService, concurrencyService, serviceUserPlatformQuotaRepository, billingCache, totpService, userService, settingService)
 	groupCapacityService := service.NewGroupCapacityService(accountRepository, groupRepository, concurrencyService, sessionLimitCache, rpmCache)

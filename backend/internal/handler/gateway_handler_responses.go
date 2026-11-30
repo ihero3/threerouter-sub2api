@@ -155,7 +155,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	subscription, err = h.billingCacheService.ResolveEffectiveSubscription(requestCtx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(requestCtx, apiKey))
 	if err != nil {
 		reqLog.Info("gateway.responses.billing_check_failed", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -166,7 +166,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// 每小时 token 流量控制：未充值用户超出每小时上限直接 429。
 	if _, err := h.billingCacheService.HourlyTokenGate(requestCtx, apiKey.User.ID); err != nil {
 		reqLog.Info("gateway.responses.hourly_token_limit_exceeded", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -178,7 +178,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(reqModel, body))
 	if err != nil {
 		reqLog.Info("gateway.responses.inflight_reservation_rejected", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}

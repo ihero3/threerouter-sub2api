@@ -216,7 +216,12 @@ func (s *SettingService) storeHourlyTokenLimitCache(settings HourlyTokenLimitSet
 // 判定与结算
 // ============================================================================
 
+// HourlyTokenLimitMetadataKey 是超限错误上抛的额度 metadata 键，值为本次命中的 non_recharged_limit。
+// handler 侧据此插值生成提示文案，后台调整额度后文案自动跟随，不会出现提示与实际不符。
+const HourlyTokenLimitMetadataKey = "hourly_token_limit"
+
 // ErrHourlyTokenLimitExceeded 未充值用户超出每小时 token 上限（下一整点自动恢复）。
+// 具体提示文案由 handler 按 Accept-Language 生成；此处的 message 仅作 metadata 缺失时的兜底。
 var ErrHourlyTokenLimitExceeded = infraerrors.TooManyRequests(
 	"HOURLY_TOKEN_LIMIT_EXCEEDED",
 	"Hourly token quota exceeded: free-tier hourly token limit reached. It resets at the start of the next hour; top up your balance to lift this limit and unlock hourly bonus tokens.",
@@ -524,7 +529,9 @@ func (s *BillingCacheService) HourlyTokenGate(ctx context.Context, userID int64)
 		return nil, nil
 	}
 	if used >= settings.NonRechargedLimit {
-		return nil, ErrHourlyTokenLimitExceeded
+		return nil, ErrHourlyTokenLimitExceeded.WithMetadata(map[string]string{
+			HourlyTokenLimitMetadataKey: strconv.FormatInt(settings.NonRechargedLimit, 10),
+		})
 	}
 	return &HourlyTokenGateResult{}, nil
 }

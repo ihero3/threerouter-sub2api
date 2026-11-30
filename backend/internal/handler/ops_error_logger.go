@@ -60,7 +60,10 @@ const (
 	// 「未充值账号每小时 token 额度已用完」的匹配口径。
 	// 这是本地网关在 HourlyTokenGate 阶段返回的 429，属预期业务限制（未充值用户超出免费额度），
 	// 无条件不写入管理员错误日志，避免高频刷屏干扰关键告警。
-	opsHourlyTokenLimitKeyword = "hourly token quota exceeded"
+	// 提示文案按 Accept-Language 切换，中英文都要匹配；旧短语保留兜底历史日志与无 metadata 的 error。
+	opsHourlyTokenLimitKeyword   = "hourly token quota exceeded"
+	opsHourlyTokenLimitKeywordEn = "free tokens per hour for non-recharged users"
+	opsHourlyTokenLimitKeywordZh = "未充值用户每小时免费额度"
 
 	// 两类「预期内、量大的模型相关错误」无条件跳过错误日志的匹配口径。
 	// 都是本地网关生成的英文文案，模型名多变，故只匹配稳定短语、与模型名无关。
@@ -370,7 +373,7 @@ func shouldSkipEnqueuedHourlyTokenLimit(entry *service.OpsInsertErrorLogInput) b
 		texts = append(texts, *entry.UpstreamErrorDetail)
 	}
 	for _, text := range texts {
-		if strings.Contains(text, opsHourlyTokenLimitKeyword) {
+		if matchesHourlyTokenLimitKeyword(text) {
 			return true
 		}
 	}
@@ -2756,15 +2759,22 @@ func shouldSkipAPIKeyQuotaExhausted(message, body, code string) bool {
 		strings.Contains(strings.ToLower(body), opsAPIKeyQuotaExhaustedKeyword)
 }
 
-// shouldSkipHourlyTokenLimitExceeded 判定「Hourly token quota exceeded」——本地网关
+// matchesHourlyTokenLimitKeyword 匹配限额提示的中英文稳定短语（大小写不敏感）。
+func matchesHourlyTokenLimitKeyword(text string) bool {
+	lower := strings.ToLower(text)
+	return strings.Contains(lower, opsHourlyTokenLimitKeywordEn) ||
+		strings.Contains(lower, opsHourlyTokenLimitKeywordZh) ||
+		strings.Contains(lower, opsHourlyTokenLimitKeyword)
+}
+
+// shouldSkipHourlyTokenLimitExceeded 判定未充值用户每小时 token 额度耗尽——本地网关
 // HourlyTokenGate 返回的 429，属预期业务限制，无条件不写入管理员错误日志。
-// 匹配口径：错误码 HOURLY_TOKEN_LIMIT_EXCEEDED，或消息体/响应体含该英文短语（大小写不敏感）。
+// 匹配口径：错误码 HOURLY_TOKEN_LIMIT_EXCEEDED，或消息体/响应体含中英文提示短语（大小写不敏感）。
 func shouldSkipHourlyTokenLimitExceeded(message, body, code string) bool {
 	if strings.EqualFold(strings.TrimSpace(code), opsCodeHourlyTokenLimit) {
 		return true
 	}
-	return strings.Contains(strings.ToLower(message), opsHourlyTokenLimitKeyword) ||
-		strings.Contains(strings.ToLower(body), opsHourlyTokenLimitKeyword)
+	return matchesHourlyTokenLimitKeyword(message) || matchesHourlyTokenLimitKeyword(body)
 }
 
 // shouldSkipBenignModelError 判定三类「预期内、量大」的模型相关错误，无条件不写入日志：

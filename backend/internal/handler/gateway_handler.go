@@ -334,7 +334,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	subscription, err = h.billingCacheService.ResolveEffectiveSubscription(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey))
 	if err != nil {
 		reqLog.Info("gateway.billing_eligibility_check_failed", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -346,7 +346,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// 已充值用户的赠送额度抵扣在后扣阶段结算。
 	if _, err := h.billingCacheService.HourlyTokenGate(c.Request.Context(), apiKey.User.ID); err != nil {
 		reqLog.Info("gateway.hourly_token_limit_exceeded", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -358,7 +358,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(reqModel, body))
 	if err != nil {
 		reqLog.Info("gateway.inflight_reservation_rejected", zap.Error(err))
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -1142,7 +1142,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 						}
 						fallbackAPIKey := cloneAPIKeyWithGroup(apiKey, fallbackGroup)
 						if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), fallbackAPIKey.User, fallbackAPIKey, fallbackGroup, nil, service.PlatformFromAPIKey(fallbackAPIKey)); err != nil {
-							status, code, message, retryAfter := billingErrorDetails(err)
+							status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 							if retryAfter > 0 {
 								c.Header("Retry-After", strconv.Itoa(retryAfter))
 							}
@@ -2392,7 +2392,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	// 【注意】不计算并发，但需要校验订阅/余额
 	subscription, err = h.billingCacheService.ResolveEffectiveSubscription(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey))
 	if err != nil {
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -2402,7 +2402,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 
 	// 每小时 token 流量控制：未充值用户超出每小时上限直接 429。
 	if _, err := h.billingCacheService.HourlyTokenGate(c.Request.Context(), apiKey.User.ID); err != nil {
-		status, code, message, retryAfter := billingErrorDetails(err)
+		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
@@ -2735,7 +2735,50 @@ func rpmLimitMessage(err error, retrySeconds int) string {
 	)
 }
 
-func billingErrorDetails(err error) (status int, code, message string, retryAfter int) {
+// hourlyTokenLimitMessage 生成「未充值用户每小时 token 额度」提示。
+//
+// 文案按 Accept-Language 首选语言切换：中文返回中文，其余（含缺省）返回英文。
+// 额度数值取自 error metadata（HourlyTokenGate 上抛的后台配置值），按千分位格式展示，
+// 避免后台调整额度后提示与实际不符。metadata 缺失说明 error 并非来自 Gate，退回原始文案。
+func hourlyTokenLimitMessage(err error, acceptLanguage string) string {
+	var appErr *pkgerrors.ApplicationError
+	if !errors.As(err, &appErr) || appErr.Metadata == nil {
+		return pkgerrors.Message(err)
+	}
+	raw, ok := appErr.Metadata[service.HourlyTokenLimitMetadataKey]
+	if !ok {
+		return pkgerrors.Message(err)
+	}
+	limit, parseErr := strconv.ParseInt(raw, 10, 64)
+	if parseErr != nil || limit < 0 {
+		return pkgerrors.Message(err)
+	}
+	formatted := formatThousandsSeparator(limit)
+	if strings.HasPrefix(strings.ToLower(domain.PreferredLanguage(acceptLanguage)), "zh") {
+		return fmt.Sprintf("未充值用户每小时免费额度 %s tokens，每小时刷新。", formatted)
+	}
+	return fmt.Sprintf("%s free tokens per hour for non-recharged users. Quota refreshes hourly.", formatted)
+}
+
+// formatThousandsSeparator 按每三位插入逗号（6000000 -> 6,000,000）。
+func formatThousandsSeparator(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	if len(s) <= 3 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + (len(s)-1)/3)
+	for i, ch := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(ch)
+	}
+	return b.String()
+}
+
+// acceptLanguage 可省略：省略时按英文处理，兼容既有调用点与测试。
+func billingErrorDetails(err error, acceptLanguage ...string) (status int, code, message string, retryAfter int) {
 	if errors.Is(err, service.ErrBillingServiceUnavailable) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {
@@ -2776,7 +2819,11 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 	// 未充值用户每小时 token 上限：429 + 下一整点剩余秒数，客户端可按 Retry-After 退避。
 	if errors.Is(err, service.ErrHourlyTokenLimitExceeded) {
 		retrySeconds := service.HourlyTokenBucketRemainSeconds(time.Now())
-		return http.StatusTooManyRequests, "hourly_token_limit_exceeded", pkgerrors.Message(err), retrySeconds
+		lang := ""
+		if len(acceptLanguage) > 0 {
+			lang = acceptLanguage[0]
+		}
+		return http.StatusTooManyRequests, "hourly_token_limit_exceeded", hourlyTokenLimitMessage(err, lang), retrySeconds
 	}
 	if errors.Is(err, service.ErrDailyLimitExceeded) ||
 		errors.Is(err, service.ErrWeeklyLimitExceeded) ||

@@ -84,7 +84,7 @@ func (h *MediaGatewayHandler) AudioSpeech(c *gin.Context) {
 			c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription,
 			service.QuotaPlatform(c.Request.Context(), apiKey),
 		); err != nil {
-			status, code, message, retryAfter := billingErrorDetails(err)
+			status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 			if retryAfter > 0 {
 				c.Header("Retry-After", strconv.Itoa(retryAfter))
 			}
@@ -93,7 +93,7 @@ func (h *MediaGatewayHandler) AudioSpeech(c *gin.Context) {
 		}
 		// 每小时 token 流量控制：未充值用户超出每小时上限直接 429。
 		if _, err := h.billingCacheService.HourlyTokenGate(c.Request.Context(), apiKey.User.ID); err != nil {
-			status, code, message, retryAfter := billingErrorDetails(err)
+			status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 			if retryAfter > 0 {
 				c.Header("Retry-After", strconv.Itoa(retryAfter))
 			}
@@ -406,7 +406,7 @@ func (h *MediaGatewayHandler) createMediaTask(c *gin.Context) mediaCreateOutcome
 				zap.String("kind", string(kind)),
 			)
 			reqLog.Info("media_gateway.billing_eligibility_check_failed", zap.Error(err))
-			status, code, message, retryAfter := billingErrorDetails(err)
+			status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 			if retryAfter > 0 {
 				c.Header("Retry-After", strconv.Itoa(retryAfter))
 			}
@@ -420,7 +420,7 @@ func (h *MediaGatewayHandler) createMediaTask(c *gin.Context) mediaCreateOutcome
 				zap.String("model", publicModel),
 				zap.Error(err),
 			)
-			status, code, message, retryAfter := billingErrorDetails(err)
+			status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 			if retryAfter > 0 {
 				c.Header("Retry-After", strconv.Itoa(retryAfter))
 			}

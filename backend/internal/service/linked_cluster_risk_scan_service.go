@@ -85,6 +85,9 @@ type LinkedClusterRiskScanService struct {
 	penalty     LinkedClusterPenalty
 	exemptCheck RiskExemptionCheck
 	settings    LinkedClusterSettings
+	// affiliateNotifier 命中团伙扫描后发邀请风险提示邮件（可选）。
+	// 传入 *AffiliateService 即可；为 nil 时跳过邮件发送。
+	affiliateNotifier AffiliateRiskEmailSender
 
 	interval   time.Duration
 	stopCh     chan struct{}
@@ -94,6 +97,12 @@ type LinkedClusterRiskScanService struct {
 
 	lockCache LeaderLockCache
 	db        *sql.DB
+}
+
+// AffiliateRiskEmailSender 给指定 userID 集合发邀请风险提示邮件的能力。
+// *AffiliateService.SendInviteRiskEmails 实现了该窄接口。
+type AffiliateRiskEmailSender interface {
+	SendInviteRiskEmails(ctx context.Context, userIDs ...int64)
 }
 
 // NewLinkedClusterRiskScanService 创建扫描服务。依赖缺失时对应能力静默跳过。
@@ -125,6 +134,14 @@ func (s *LinkedClusterRiskScanService) SetLeaderLock(cache LeaderLockCache, db *
 	}
 	s.lockCache = cache
 	s.db = db
+}
+
+// SetAffiliateNotifier 注入邀请风险提示邮件发送能力（可选，nil 时跳过）。
+func (s *LinkedClusterRiskScanService) SetAffiliateNotifier(notifier AffiliateRiskEmailSender) {
+	if s == nil {
+		return
+	}
+	s.affiliateNotifier = notifier
 }
 
 // Start 启动周期扫描。首轮立即执行一次，随后按 interval 触发。
@@ -198,13 +215,19 @@ func (s *LinkedClusterRiskScanService) runOnce() {
 			marked++
 		}
 		if s.penalty != nil {
-			if err := s.penalty.ApplyIPBalancePenalty(ctx, userID, floor, notes, true); err != nil {
+			// notify=false：不发 ApplyIPBalancePenalty 里的英文 IP 异常邮件，
+			// 循环结束后统一走 affiliateNotifier 发邀请风险中文双语邮件。
+			if err := s.penalty.ApplyIPBalancePenalty(ctx, userID, floor, notes, false); err != nil {
 				slog.Warn("linked cluster risk scan: penalty failed",
 					"audit", true, "user_id", userID, "error", err)
 				continue
 			}
 			penalized++
 		}
+	}
+	// 循环结束后统一发邀请风险提示邮件（异步，AffiliateService 内部再异步一层）。
+	if s.affiliateNotifier != nil && len(ids) > 0 {
+		s.affiliateNotifier.SendInviteRiskEmails(ctx, ids...)
 	}
 	slog.Info("linked cluster risk scan completed",
 		"audit", true,

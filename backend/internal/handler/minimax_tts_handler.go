@@ -76,7 +76,7 @@ func (h *MediaGatewayHandler) miniMaxRequireBilling(c *gin.Context, apiKey *serv
 		c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription,
 		service.QuotaPlatform(c.Request.Context(), apiKey),
 	); err != nil {
-		status, _, message, retryAfter := billingErrorDetails(err)
+		status, _, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}

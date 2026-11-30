@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/stretchr/testify/require"
 )
 
@@ -202,6 +203,9 @@ func TestHourlyTokenGate_NonRecharged(t *testing.T) {
 	usage.setCurrentHourUsage(1, 100)
 	_, err = svc.HourlyTokenGate(context.Background(), 1)
 	require.ErrorIs(t, err, ErrHourlyTokenLimitExceeded)
+	var appErr *infraerrors.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, "100", appErr.Metadata[HourlyTokenLimitMetadataKey], "额度须随错误上抛供文案插值")
 }
 
 // 开关关闭时不限制未充值用户。

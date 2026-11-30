@@ -111,3 +111,9 @@ func preferredLanguage(acceptLanguage string) string {
 	}
 	return best
 }
+
+// PreferredLanguage 返回 Accept-Language 中权重最高的语言代码，供其它包复用。
+// 与 preferredLanguage 同一口径：只取最高权重条目，忽略通配符与 q=0。
+func PreferredLanguage(acceptLanguage string) string {
+	return preferredLanguage(acceptLanguage)
+}
