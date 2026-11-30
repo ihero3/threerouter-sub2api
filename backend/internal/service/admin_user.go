@@ -750,22 +750,6 @@ func (s *adminServiceImpl) SetRiskExemptionInvalidator(invalidator RiskExemption
 	s.riskExemptionInvalidator = invalidator
 }
 
-// SetUserTicketFlag 设置该账号的「提过工单」标记。
-func (s *adminServiceImpl) SetUserTicketFlag(ctx context.Context, userID int64, flagged bool) error {
-	repo, ok := s.userRepo.(UserFollowUpMarkRepository)
-	if !ok {
-		return fmt.Errorf("user repository does not support follow-up marks")
-	}
-	if err := repo.SetTicketFlag(ctx, userID, flagged); err != nil {
-		return err
-	}
-	// 工单标记改变后立即失效豁免缓存：设成豁免要立刻免于处罚，撤销也要立刻恢复处罚。
-	if s.riskExemptionInvalidator != nil {
-		s.riskExemptionInvalidator.Invalidate(userID)
-	}
-	return nil
-}
-
 func (s *adminServiceImpl) UpdateUserBalance(ctx context.Context, userID int64, balance float64, operation string, notes string) (*User, error) {
 	// 余额调整必须走原子接口：先读后整行写回会把并发的计费扣款覆盖掉。
 	var (

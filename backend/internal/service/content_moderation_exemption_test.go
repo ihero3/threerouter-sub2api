@@ -28,7 +28,7 @@ func autoBanTestConfig() *ContentModerationConfig {
 	return &ContentModerationConfig{AutoBanEnabled: true, BanThreshold: 1}
 }
 
-// 提过工单 / 复核放行的用户命中豁免时，内容风控自动封号必须跳过。
+// 充值付费 / 复核放行的用户命中豁免时，内容风控自动封号必须跳过。
 func TestAutoBan_SkippedForExemptUser(t *testing.T) {
 	userID := int64(7)
 	userRepo := &contentModerationTestUserRepo{user: &User{ID: userID, Role: RoleUser, Status: StatusActive}}

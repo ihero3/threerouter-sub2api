@@ -43,10 +43,9 @@ type User struct {
 	RiskLevel     string
 	RiskReasons   string
 	RiskUpdatedAt *time.Time
-	// LookedCount/TicketFlag 管理员人工跟进标记（见迁移 246）。
+	// LookedCount 管理员人工跟进标记（见迁移 246）。
 	// 仅用于管理端展示，不参与鉴权、限流或返利结算。
-	LookedCount  int
-	TicketFlag   bool
+	LookedCount int
 	// Recharged 表示「充过值」：累计充值金额 > 0，或历史上存在成功的正数充值记录。
 	// 由仓储层在列表查询时按充值记录判定，仅用于管理端标注与筛选，不参与业务逻辑。
 	Recharged    bool
@@ -59,9 +58,9 @@ type User struct {
 	// LastUsedIPShared 表示该 IP 是否同时被其他用户使用过（≥5 个不同用户使用过）。
 	// 仅用于管理端风控打标（Suspect），不参与业务逻辑。
 	LastUsedIPShared bool
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	DeletedAt    *time.Time // 非 nil 表示用户已软删除
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time // 非 nil 表示用户已软删除
 
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]rateMultiplier

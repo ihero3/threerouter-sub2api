@@ -32,12 +32,9 @@ func TestBumpUserRiskMarksSQL_AdminNeverDisabled(t *testing.T) {
 	if !strings.Contains(sql, "status = CASE") {
 		t.Fatal("SQL must set status via a CASE expression")
 	}
-	// 全局豁免：提过工单（管理员标记或用户真实提交）/ 充过值支付过（真实付费
-	// 支持者）/ 已复核放行的用户不接受任何自动打标。
+	// 全局豁免：充过值支付过（真实付费支持者）/ 已复核放行的用户不接受任何自动打标。
 	for _, want := range []string{
-		"COALESCE(u.ticket_flag, FALSE) = FALSE",
 		"NOT EXISTS (SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = u.id)",
-		"NOT EXISTS (SELECT 1 FROM tickets t WHERE t.user_id = u.id)",
 		"NOT EXISTS (SELECT 1 FROM payment_orders p",
 		"p.paid_at IS NOT NULL",
 		"p.status IN ('PAID', 'RECHARGING', 'COMPLETED')",
@@ -47,25 +44,33 @@ func TestBumpUserRiskMarksSQL_AdminNeverDisabled(t *testing.T) {
 			t.Fatalf("bump SQL missing exemption guard %q", want)
 		}
 	}
+	// 提过工单不再是豁免条件：工单是任何人都能提交的动作，不得凭它逃过自动处罚。
+	for _, banned := range []string{"ticket_flag", "FROM tickets"} {
+		if strings.Contains(sql, banned) {
+			t.Fatalf("bump SQL must not exempt ticket submitters, found %q", banned)
+		}
+	}
 }
 
-// TestIsRiskExemptByIDSQL_ChecksTicketAndReview 覆盖「豁免查询同时看工单标记、
-// 复核放行、真实提单与充值付费」。
-func TestIsRiskExemptByIDSQL_ChecksTicketAndReview(t *testing.T) {
+// TestIsRiskExemptByIDSQL_ChecksReviewAndPaidRecharge 覆盖「豁免查询只看复核放行与充值付费」。
+func TestIsRiskExemptByIDSQL_ChecksReviewAndPaidRecharge(t *testing.T) {
 	sql := isRiskExemptByIDSQL
 	for _, want := range []string{
-		"ticket_flag = TRUE",
 		"user_risk_review_exemptions",
-		"FROM tickets WHERE user_id = $1",
 		"FROM payment_orders",
 		"paid_at IS NOT NULL",
 		"status IN ('PAID', 'RECHARGING', 'COMPLETED')",
 		"order_type IN ('balance', 'subscription')",
 		"OR EXISTS",
-		"deleted_at IS NULL",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Fatalf("exemption lookup SQL missing %q", want)
+		}
+	}
+	// 工单豁免已移除，SQL 不得再引用 ticket_flag / tickets。
+	for _, banned := range []string{"ticket_flag", "FROM tickets"} {
+		if strings.Contains(sql, banned) {
+			t.Fatalf("exemption lookup SQL must not exempt ticket submitters, found %q", banned)
 		}
 	}
 }

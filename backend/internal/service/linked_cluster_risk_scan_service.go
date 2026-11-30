@@ -28,7 +28,7 @@ import (
 //   - 成员年龄上限 AffiliateRiskLinkedClusterMaxAccountDays = 7 天。
 //
 // 误伤防护：
-//   - 复用 RiskExemptionChecker（工单 / 复核放行）在写标与扣钱前双重拦截；
+//   - 复用 RiskExemptionChecker（复核放行 / 充值付费）在写标与扣钱前双重拦截；
 //   - 打标走 BumpUserRiskMarksBatch 的「只升不降 + admin 排除 + SQL 层豁免守卫」；
 //   - 扣钱复用 ApplyIPBalancePenalty 的条件 UPDATE（降到 floor 后不再扣），notes 沿用
 //     IPAbnormalityMessage 保证复核放行时返还 SQL 能匹配；

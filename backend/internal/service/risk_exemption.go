@@ -10,22 +10,22 @@ import (
 // 全局自动风控豁免检查器。
 //
 // 用户命中以下任一条件时，跳过一切自动处罚（自动标注异常、扣减余额、自动禁用）：
-//   - 管理员标记「提过工单」（users.ticket_flag）
-//   - 用户真实提交过工单（tickets 表，迁移 154，user_id 有索引）
 //   - 充过值/支付过（payment_orders 真实支付成功 = 真实付费支持者；口径与
 //     HasPaidRecharge 一致：paid_at 非空 + PAID/RECHARGING/COMPLETED + 余额充值/
 //     订阅购买，兑换码、管理员调账、邀请返利提现不算）
 //   - 已人工复核放行（user_risk_review_exemptions，迁移 253）
 //   - IP 白名单（IPConsistencySettings.WhitelistUserIDs / WhitelistIPs）
 //
+// 提过工单（users.ticket_flag / tickets）不再是豁免条件：工单是任何人都能提交的
+// 动作，不能作为逃避一切自动处罚的凭据。
+//
 // 白名单判断本就在 IPConsistencyService.CheckUser 内用进程内设置缓存完成、零 DB，
-// 本检查器只负责需要查库的前四项（工单标记 / 真实提单 / 充值付费 / 复核豁免），
+// 本检查器只负责需要查库的前两项（充值付费 / 复核豁免），
 // 并用进程内 TTL 缓存兜住鉴权热路径：一个用户在 TTL 内最多查一次库，绝不让豁免
-// 判断拖慢每个 API 请求。前四项用 OR 合并为一次 DB 往返（isRiskExemptByIDSQL）。
+// 判断拖慢每个 API 请求。两项用 OR 合并为一次 DB 往返（isRiskExemptByIDSQL）。
 //
 // 失效语义：
-//   - 管理端 SetUserTicketFlag / AdminReviewUserRisk、支付充值自动解封成功后主动
-//     Invalidate，立即生效；
+//   - 管理端 AdminReviewUserRisk、支付充值自动解封成功后主动 Invalidate，立即生效；
 //   - 缓存过期（TTL）自然淘汰；
 //   - DB / 缓存异常一律 fail-open 视作「不豁免」——风控判定链路不能反过来把
 //     扣减/禁用判断整条短路掉；豁免是「额外放行」，缺数据时回到原有处罚逻辑更安全。
@@ -61,7 +61,7 @@ func NewRiskExemptionChecker(repo RiskExemptionRepository, ttl time.Duration) *R
 	return &RiskExemptionChecker{repo: repo, ttl: ttl, cache: make(map[int64]riskExemptionEntry)}
 }
 
-// IsExempt 判断用户是否命中工单标记 / 真实提单 / 充值付费 / 复核放行豁免。
+// IsExempt 判断用户是否命中充值付费 / 复核放行豁免。
 // 命中缓存直接返回；未命中查一次库并写缓存。异常一律 fail-open 为「不豁免」。
 func (c *RiskExemptionChecker) IsExempt(ctx context.Context, userID int64) bool {
 	if c == nil || c.repo == nil || userID <= 0 {

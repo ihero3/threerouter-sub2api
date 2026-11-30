@@ -713,8 +713,6 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 			q = q.Where(dbuser.RiskLevelEQ(filters.Mark))
 		case service.UserMarkRecharged:
 			q = q.Where(userRechargedPredicate())
-		case service.UserMarkTicket:
-			q = q.Where(dbuser.TicketFlagEQ(true))
 		}
 	}
 
@@ -1532,23 +1530,18 @@ func (r *userRepository) GrantRechargePerkOnce(ctx context.Context, userID, sour
 
 // isRiskExemptByIDSQL 判断用户是否命中自动风控豁免。
 // 命中任一即豁免：
-//   - users.ticket_flag（迁移 246，管理员工单跟进时置位）
 //   - user_risk_review_exemptions（迁移 253，人工复核放行时写入）
-//   - tickets（迁移 154，用户真实提交过工单；user_id 有 idx_tickets_user_id 索引）
 //   - payment_orders（充过值/支付过 = 真实付费支持者；口径与 HasPaidRecharge 一致：
 //     paid_at 非空 + PAID/RECHARGING/COMPLETED + 余额充值/订阅购买，
 //     兑换码、管理员调账、邀请返利提现不算；user_id 有 idx_payment_orders_user_id 索引）
 //
-// 四条 EXISTS 用 OR 合并，一次往返；抽成常量便于在无真库的单测里断言 SQL 契约。
-// tickets / payment_orders 放在后面，前两条命中即短路，绝大多数用户不会走这两条索引查找。
+// 两条 EXISTS 用 OR 合并，一次往返；抽成常量便于在无真库的单测里断言 SQL 契约。
+// 提过工单（ticket_flag / tickets）不再是豁免条件：工单是任何人都能提交的动作，
+// 不能作为逃避一切自动处罚的凭据；只有真实付费或管理员人工复核才豁免。
+// IP 白名单在 IPConsistencyService 内另用进程内设置缓存判断，不在此 SQL 内。
 const isRiskExemptByIDSQL = `
 SELECT EXISTS (
-    SELECT 1 FROM users
-    WHERE id = $1 AND deleted_at IS NULL AND ticket_flag = TRUE
-) OR EXISTS (
     SELECT 1 FROM user_risk_review_exemptions WHERE user_id = $1
-) OR EXISTS (
-    SELECT 1 FROM tickets WHERE user_id = $1
 ) OR EXISTS (
     SELECT 1 FROM payment_orders
     WHERE user_id = $1 AND paid_at IS NOT NULL
@@ -1557,7 +1550,7 @@ SELECT EXISTS (
 )
 `
 
-// IsRiskExemptByID 查询用户是否命中自动风控豁免（工单标记 / 复核放行 / 充值付费）。
+// IsRiskExemptByID 查询用户是否命中自动风控豁免（复核放行 / 充值付费）。
 // 由 service 层的 RiskExemptionChecker 调用并缓存，避免鉴权热路径每次查库。
 func (r *userRepository) IsRiskExemptByID(ctx context.Context, id int64) (bool, error) {
 	if r.sql == nil {
@@ -1579,27 +1572,6 @@ func (r *userRepository) IsRiskExemptByID(ctx context.Context, id int64) (bool, 
 		return false, err
 	}
 	return exempt, nil
-}
-
-// SetTicketFlag 设置管理员「提过工单」标记。
-func (r *userRepository) SetTicketFlag(ctx context.Context, id int64, flagged bool) error {
-	const updateSQL = `
-		UPDATE users
-		SET ticket_flag = $2, updated_at = NOW()
-		WHERE id = $1 AND deleted_at IS NULL
-	`
-	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, updateSQL, id, flagged)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return service.ErrUserNotFound
-	}
-	return nil
 }
 
 // BumpIPInconsistencyMark 给用户打「窗口内 IP 不一致」可疑标记（IP 一致性风控）。

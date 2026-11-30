@@ -161,8 +161,6 @@ export interface AdminUser extends User {
   // risk_reasons 为逗号分隔的原因 key，见 admin.users.risk.reasons.*。
   risk_level?: string
   risk_reasons?: string
-  // 管理员人工跟进标记（仅管理端返回）：ticket_flagged 为「提过工单」开关。
-  ticket_flagged?: boolean
   // 「充过值」标注：存在成功的正数充值记录即为 true（列表接口计算）。
   recharged?: boolean
   // 当前并发数（仅管理员列表接口返回）

@@ -63,11 +63,10 @@ type UsageIPUser struct {
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	// 以下属性仅用于管理端列表展示：
 	// Deleted 用户已被删除；Recharged 充过值（含管理员调整）；
-	// LookedCount 管理员「看过」次数；TicketFlagged 提过工单标记。
-	Deleted       bool `json:"deleted"`
-	Recharged     bool `json:"recharged"`
-	LookedCount   int  `json:"looked_count"`
-	TicketFlagged bool `json:"ticket_flagged"`
+	// LookedCount 管理员「看过」次数。
+	Deleted     bool `json:"deleted"`
+	Recharged   bool `json:"recharged"`
+	LookedCount int  `json:"looked_count"`
 	// Balance 当前余额；Status/Role 供列表直接展示与「禁止/启用」按钮判断
 	// （admin 不能在此处被禁用，与用户管理页保持同一规则）。
 	Balance float64 `json:"balance"`

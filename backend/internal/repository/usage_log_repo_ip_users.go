@@ -52,7 +52,6 @@ SELECT u.id,
                WHERE po.user_id = u.id AND po.paid_at IS NOT NULL
                  AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged,
        u.looked_count,
-       u.ticket_flag,
        -- balance 是 decimal(20,8)，显式转 double precision 以便稳定扫进 float64
        u.balance::double precision,
        COALESCE(u.status, ''),
@@ -75,7 +74,7 @@ LIMIT $2 OFFSET $3`
 			lastUsedAt sql.NullTime
 		)
 		if err := rows.Scan(&item.UserID, &item.Email, &item.Username, &item.CreatedAt, &lastUsedAt,
-			&item.Deleted, &item.Recharged, &item.LookedCount, &item.TicketFlagged,
+			&item.Deleted, &item.Recharged, &item.LookedCount,
 			&item.Balance, &item.Status, &item.Role); err != nil {
 			return nil, nil, err
 		}

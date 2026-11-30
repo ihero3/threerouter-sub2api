@@ -73,7 +73,7 @@ export async function list(
     search?: string
     group_name?: string         // fuzzy filter by allowed group name
     api_key_group_id?: number   // filter users by the group their API keys are bound to
-    mark?: 'suspect' | 'abnormal' | 'recharged' | 'ticket'  // filter by admin mark
+    mark?: 'suspect' | 'abnormal' | 'recharged'  // filter by admin mark
     attributes?: Record<number, string>  // attributeId -> value
     include_subscriptions?: boolean
     sort_by?: string
@@ -433,20 +433,6 @@ export async function resetPlatformQuotaWindow(
 }
 
 /**
- * Toggle the admin "提过工单" flag for a user
- */
-export async function setTicketFlag(
-  id: number,
-  flagged: boolean
-): Promise<{ user_id: number; ticket_flagged: boolean }> {
-  const { data } = await apiClient.put<{ user_id: number; ticket_flagged: boolean }>(
-    `/admin/users/${id}/ticket-flag`,
-    { flagged }
-  )
-  return data
-}
-
-/**
  * Manually approve a user pending a risk review.
  * Clears risk_level/risk_reasons, restores status to active and invalidates
  * the auth cache so the user is allowed again. The request body is empty.
@@ -476,7 +462,6 @@ export const usersAPI = {
   getPlatformQuotas,
   updatePlatformQuotas,
   resetPlatformQuotaWindow,
-  setTicketFlag,
   reviewUserRisk,
 }
 

@@ -574,8 +574,7 @@ export default {
         },
         marks: {
           deleted: '已删除',
-          recharged: '充过值',
-          ticket: '提过工单'
+          recharged: '充过值'
         }
       },
       tokenRanking: {

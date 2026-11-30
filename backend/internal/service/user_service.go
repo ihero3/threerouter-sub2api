@@ -68,7 +68,6 @@ const (
 	UserMarkSuspect   = "suspect"
 	UserMarkAbnormal  = "abnormal"
 	UserMarkRecharged = "recharged"
-	UserMarkTicket    = "ticket"
 )
 
 // UserListFilters contains all filter options for listing users
@@ -214,13 +213,6 @@ type UserRepository interface {
 	UpdateTotpSecret(ctx context.Context, userID int64, encryptedSecret *string) error
 	EnableTotp(ctx context.Context, userID int64) error
 	DisableTotp(ctx context.Context, userID int64) error
-}
-
-// UserFollowUpMarkRepository 是生产用户仓储为管理员人工跟进标记（提过工单）
-// 提供的可选能力。独立于 UserRepository，避免无关测试桩被迫实现。
-type UserFollowUpMarkRepository interface {
-	// SetTicketFlag 设置「提过工单」标记。
-	SetTicketFlag(ctx context.Context, id int64, flagged bool) error
 }
 
 // UserRiskMarkRepository 是生产用户仓储为 IP 一致性风控提供的可选能力。

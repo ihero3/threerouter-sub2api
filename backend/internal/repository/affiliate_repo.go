@@ -1181,7 +1181,6 @@ func (r *affiliateRepository) GetInviteRelations(ctx context.Context, userID int
 		inviterDelAt  sql.NullTime
 		inviterLastAt sql.NullTime
 		inviterLooked sql.NullInt64
-		inviterTicket sql.NullBool
 		boundAt       sql.NullTime
 	)
 	var userDelAt sql.NullTime
@@ -1195,7 +1194,6 @@ SELECT u.id,
        (SELECT MAX(ul.created_at) FROM usage_logs ul WHERE ul.user_id = u.id),
        u.deleted_at,
        u.looked_count,
-       u.ticket_flag,
        u.total_recharged::double precision,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = u.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged,
        ua.inviter_id,
@@ -1206,7 +1204,6 @@ SELECT u.id,
        (SELECT MAX(il.created_at) FROM usage_logs il WHERE il.user_id = iu.id),
        iu.deleted_at,
        iu.looked_count,
-       iu.ticket_flag,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = iu.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS inviter_recharged
 FROM users u
 LEFT JOIN user_affiliates ua ON ua.user_id = u.id
@@ -1220,9 +1217,9 @@ LIMIT 1`, userID)
 	if found {
 		err = rows.Scan(
 			&rel.User.UserID, &rel.User.Email, &rel.User.Username, &rel.User.CreatedAt, &userLastAt, &userDelAt,
-			&rel.User.LookedCount, &rel.User.TicketFlag, &rel.User.TotalRecharged, &userRecharged,
+			&rel.User.LookedCount, &rel.User.TotalRecharged, &userRecharged,
 			&inviterID, &boundAt, &inviterEmail, &inviterName, &inviterJoined, &inviterLastAt, &inviterDelAt,
-			&inviterLooked, &inviterTicket, &inviterRecharged,
+			&inviterLooked, &inviterRecharged,
 		)
 		if userRecharged.Valid {
 			rel.User.Recharged = userRecharged.Bool
@@ -1270,7 +1267,6 @@ LIMIT 1`, userID)
 			LastUsedAt:  lastPtr,
 			DeletedAt:   delPtr,
 			LookedCount: int(inviterLooked.Int64),
-			TicketFlag:  inviterTicket.Bool,
 			Recharged:   inviterRecharged.Bool,
 		}
 	}
@@ -1295,7 +1291,6 @@ SELECT u.id,
        u.deleted_at,
        up.depth,
        u.looked_count,
-       u.ticket_flag,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = u.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged
 FROM up
 JOIN users u ON u.id = up.user_id
@@ -1306,7 +1301,7 @@ ORDER BY up.depth DESC`, userID, maxDepth)
 	for ancestorRows.Next() {
 		var node service.AffiliateRelationNode
 		var delAt, lastAt sql.NullTime
-		if err := ancestorRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.LookedCount, &node.TicketFlag, &node.Recharged); err != nil {
+		if err := ancestorRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.LookedCount, &node.Recharged); err != nil {
 			_ = ancestorRows.Close()
 			return nil, err
 		}
@@ -1355,7 +1350,6 @@ SELECT u.id,
        d.depth,
        COALESCE(r.rebate_total, 0)::double precision,
        u.looked_count,
-       u.ticket_flag,
        EXISTS (SELECT 1 FROM payment_orders po WHERE po.user_id = u.id AND po.paid_at IS NOT NULL AND po.status IN ('PAID', 'RECHARGING', 'COMPLETED')) AS recharged
 FROM down d
 JOIN users u ON u.id = d.user_id
@@ -1374,7 +1368,7 @@ LIMIT $3`, userID, maxDepth, affiliateRelationDescendantRowCap)
 	for descendantRows.Next() {
 		var node service.AffiliateRelationNode
 		var delAt, lastAt sql.NullTime
-		if err := descendantRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.RebateAmount, &node.LookedCount, &node.TicketFlag, &node.Recharged); err != nil {
+		if err := descendantRows.Scan(&node.UserID, &node.Email, &node.Username, &node.CreatedAt, &lastAt, &delAt, &node.Depth, &node.RebateAmount, &node.LookedCount, &node.Recharged); err != nil {
 			_ = descendantRows.Close()
 			return nil, err
 		}
@@ -2258,12 +2252,12 @@ WHERE u.id = ANY($1)`,
 // 批量扫描绝不能把管理员停掉，否则会造成无法登录后台的事故。排除后 admin 也不会被
 // 打上 abnormal 标记，避免其 status 被「禁止复活」保护长期锁死。
 //
-// 全局豁免：提过工单（管理员标记 ticket_flag 或用户真实提交过 tickets）、
-// 充过值支付过（payment_orders 真实支付成功，口径与 HasPaidRecharge 一致，
-// 兑换码/管理员调账/提现不算）、已人工复核放行（user_risk_review_exemptions）
+// 全局豁免：充过值支付过（payment_orders 真实支付成功，口径与 HasPaidRecharge
+// 一致，兑换码/管理员调账/提现不算）、已人工复核放行（user_risk_review_exemptions）
 // 的用户不再接受任何自动打标——这是运营尺度拍板结果，覆盖实时邀请绑定、
 // 注册 IP 关联、全量扫描等所有走本 SQL 的自动链路。注意这里只挡「写标记」，
-// 不撤销历史标记。
+// 不撤销历史标记。提过工单不再是豁免条件：工单是任何人都能提交的动作，
+// 不能作为逃避一切自动处罚的凭据。
 //
 // 抽成包级常量便于在不依赖真库的情况下对 SQL 安全契约做单元测试。
 const bumpUserRiskMarksSQL = `
@@ -2279,9 +2273,7 @@ FROM unnest($1::bigint[], $2::text[], $3::text[]) AS v(id, level, reasons)
 WHERE u.id = v.id
   AND v.level <> ''
   AND COALESCE(u.role, '') <> 'admin'
-  AND COALESCE(u.ticket_flag, FALSE) = FALSE
   AND NOT EXISTS (SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = u.id)
-  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM payment_orders p
                   WHERE p.user_id = u.id AND p.paid_at IS NOT NULL
                     AND p.status IN ('PAID', 'RECHARGING', 'COMPLETED')

@@ -74,7 +74,6 @@ export interface UsageIPUser {
   last_used_at?: string | null
   deleted: boolean
   recharged: boolean
-  ticket_flagged: boolean
   /** 当前余额 */
   balance: number
   /** 账号状态：active | disabled */

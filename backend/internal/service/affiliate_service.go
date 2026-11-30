@@ -318,9 +318,8 @@ type AffiliateRelationUser struct {
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	// DeletedAt 非空表示该账号已被软删除。
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
-	// LookedCount / TicketFlag 管理员人工跟进标记（见迁移 246）。
-	LookedCount int  `json:"looked_count"`
-	TicketFlag  bool `json:"ticket_flagged"`
+	// LookedCount 管理员人工跟进标记（见迁移 246）。
+	LookedCount int `json:"looked_count"`
 	// TotalRecharged 累计充值金额；> 0 表示充过钱（付费用户）。
 	TotalRecharged float64 `json:"total_recharged"`
 	// Recharged 派生标记：充过值（含历史充值记录，口径同 users.total_recharged + redeem_codes）。
@@ -343,9 +342,8 @@ type AffiliateRelationNode struct {
 	// 注意返利只向上走一级：二级及更深的后代产生的返利归各自的直接上级，
 	// 不会进查询用户的口袋；所以只有 Depth=1 的金额才真正属于查询用户。
 	RebateAmount float64 `json:"rebate_amount"`
-	// LookedCount / TicketFlag 管理员人工跟进标记（见迁移 246），仅下游后代查询返回。
-	LookedCount int  `json:"looked_count"`
-	TicketFlag  bool `json:"ticket_flagged"`
+	// LookedCount 管理员人工跟进标记（见迁移 246），仅下游后代查询返回。
+	LookedCount int `json:"looked_count"`
 	// Recharged 派生标记：充过值（含历史充值记录），便于前端直接展示。
 	Recharged bool `json:"recharged"`
 }
