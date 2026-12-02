@@ -59,16 +59,16 @@ func TestHourlyTokenLimitMessageFallback(t *testing.T) {
 	}
 }
 
-// 错误映射集成：429 / 错误码 / Retry-After 不变，message 按语言切换，省略语言默认英文。
+// 错误映射集成：402 / 错误码 / 无 Retry-After，message 按语言切换，省略语言默认英文。
 func TestBillingErrorDetailsHourlyTokenLimitLocalized(t *testing.T) {
 	err := service.ErrHourlyTokenLimitExceeded.WithMetadata(map[string]string{
 		service.HourlyTokenLimitMetadataKey: "6000000",
 	})
 
 	status, code, message, retryAfter := billingErrorDetails(err, "zh-CN")
-	require.Equal(t, 429, status)
+	require.Equal(t, 402, status)
 	require.Equal(t, "hourly_token_limit_exceeded", code)
-	require.Greater(t, retryAfter, 0)
+	require.Zero(t, retryAfter, "402 不再下发 Retry-After，避免工具据此重试")
 	require.Contains(t, message, "未充值用户每小时免费额度 6,000,000 tokens")
 
 	_, _, messageEn, _ := billingErrorDetails(err, "en")

@@ -186,7 +186,7 @@ func TestHourlyTokenBucket(t *testing.T) {
 	require.Equal(t, 3600, HourlyTokenBucketRemainSeconds(time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)))
 }
 
-// 未充值用户：未到上限放行，达到上限返回 429 错误。
+// 未充值用户：未到上限放行，达到上限返回超限错误（handler 映射为 402）。
 func TestHourlyTokenGate_NonRecharged(t *testing.T) {
 	usage := newHourlyUsageStub()
 	svc := newHourlyTestService(t, HourlyTokenLimitSettings{

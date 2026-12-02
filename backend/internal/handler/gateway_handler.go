@@ -2816,14 +2816,16 @@ func billingErrorDetails(err error, acceptLanguage ...string) (status int, code,
 	}
 	// 订阅日/周/月档位额度耗尽。余额回退被拒（双耗尽）时升级文案与 429 + Retry-After：
 	// 客户端按重置时间退避，到点后订阅额度自动恢复（与 user × platform quota 同一映射模式）。
-	// 未充值用户每小时 token 上限：429 + 下一整点剩余秒数，客户端可按 Retry-After 退避。
+	// 未充值用户每小时 token 上限：402 Payment Required（需要付费/额度不足）。
+	// 不用 429，因为 WorkBuddy 等 CLI/SDK 把 429 当可重试限流，自动退避且不展示响应体文案，
+	// 用户只看到「重试中」却不知道原因。402 客户端不重试、会把文案显示出来。
+	// 不返回 Retry-After：非 429 配退避头语义怪异且部分工具仍会据此重试；「每小时刷新」已在文案里。
 	if errors.Is(err, service.ErrHourlyTokenLimitExceeded) {
-		retrySeconds := service.HourlyTokenBucketRemainSeconds(time.Now())
 		lang := ""
 		if len(acceptLanguage) > 0 {
 			lang = acceptLanguage[0]
 		}
-		return http.StatusTooManyRequests, "hourly_token_limit_exceeded", hourlyTokenLimitMessage(err, lang), retrySeconds
+		return http.StatusPaymentRequired, "hourly_token_limit_exceeded", hourlyTokenLimitMessage(err, lang), 0
 	}
 	if errors.Is(err, service.ErrDailyLimitExceeded) ||
 		errors.Is(err, service.ErrWeeklyLimitExceeded) ||

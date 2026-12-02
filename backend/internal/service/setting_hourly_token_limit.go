@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -222,7 +223,13 @@ const HourlyTokenLimitMetadataKey = "hourly_token_limit"
 
 // ErrHourlyTokenLimitExceeded 未充值用户超出每小时 token 上限（下一整点自动恢复）。
 // 具体提示文案由 handler 按 Accept-Language 生成；此处的 message 仅作 metadata 缺失时的兜底。
-var ErrHourlyTokenLimitExceeded = infraerrors.TooManyRequests(
+//
+// 状态码刻意用 402 Payment Required 而不是 429：这是「需要付费/额度不足」的业务限制，
+// 而 429 Too Many Requests 会被 WorkBuddy 等 CLI/SDK 当成可重试限流，自动退避重试且
+// 不向用户展示响应体文案，导致用户只看到「重试中」却不知道原因。402 语义准确且客户端
+// 普遍不重试，会把错误文案显示出来。项目已有 402 先例（ErrBatchImageInsufficientBalance）。
+var ErrHourlyTokenLimitExceeded = infraerrors.New(
+	http.StatusPaymentRequired,
 	"HOURLY_TOKEN_LIMIT_EXCEEDED",
 	"Hourly token quota exceeded: free-tier hourly token limit reached. It resets at the start of the next hour; top up your balance to lift this limit and unlock hourly bonus tokens.",
 )
