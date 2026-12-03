@@ -1091,10 +1091,10 @@ func buildAffiliateRecordWhere(filter service.AffiliateRecordFilter, timeColumn 
 	}
 	search := strings.TrimSpace(filter.Search)
 	if search != "" && len(searchColumns) > 0 {
-		args = append(args, "%"+strings.ToLower(search)+"%")
+		args = append(args, "%"+escapeLikeWildcards(strings.ToLower(search))+"%")
 		parts := make([]string, 0, len(searchColumns))
 		for _, col := range searchColumns {
-			parts = append(parts, fmt.Sprintf("LOWER(%s) LIKE $%d", col, len(args)))
+			parts = append(parts, fmt.Sprintf("LOWER(%s) LIKE $%d ESCAPE '\\'", col, len(args)))
 		}
 		clauses = append(clauses, "("+strings.Join(parts, " OR ")+")")
 	}

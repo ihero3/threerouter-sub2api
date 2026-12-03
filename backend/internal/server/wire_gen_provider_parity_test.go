@@ -34,7 +34,7 @@ func TestWireGenSideEffectProvidersArePresent(t *testing.T) {
 	require.Contains(t, src, "SetPenaltyService(")
 
 	// 全局豁免检查器 + 共享 IP 风险扫描的装配同样只能手工同步：漏了会导致
-	// 工单/复核豁免不生效、共享 IP 扫描从不启动。
+	// 付费/复核豁免不生效、共享 IP 扫描从不启动。
 	require.Contains(t, string(providerSrc), "NewRiskExemptionChecker,")
 	require.Contains(t, string(providerSrc), "NewSharedIPRiskScanService,")
 	require.Contains(t, src, "service.NewRiskExemptionChecker(")

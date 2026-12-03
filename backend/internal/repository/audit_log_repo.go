@@ -338,7 +338,10 @@ func (r *auditLogRepository) DeleteBefore(ctx context.Context, cutoff time.Time,
 	}
 	res, err := r.db.ExecContext(ctx, `
 WITH batch AS (
-  SELECT id FROM audit_logs WHERE created_at < $1 ORDER BY id LIMIT $2
+  SELECT id FROM audit_logs
+  WHERE created_at < $1
+  ORDER BY created_at, id
+  LIMIT $2
 )
 DELETE FROM audit_logs WHERE id IN (SELECT id FROM batch)`, cutoff.UTC(), batchSize)
 	if err != nil {

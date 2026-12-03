@@ -11,7 +11,10 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-const userDashboardStatsCacheTTL = 15 * time.Second
+const (
+	userDashboardStatsCacheTTL        = 15 * time.Second
+	userDashboardStatsCacheMaxEntries = 4096
+)
 
 type userDashboardStatsCacheEntry struct {
 	stats     *usagestats.UserDashboardStats
@@ -104,6 +107,21 @@ func (c *userDashboardStatsCache) getOrLoad(
 					}
 				}
 				c.lastCleanup = now
+			}
+			if _, exists := c.entries[userID]; !exists && len(c.entries) >= userDashboardStatsCacheMaxEntries {
+				// 先清过期项，仍在阈值上才按任意顺序淘汰；否则活跃用户少、条目早已过期时
+				// 每次插入都要白删一遍有效缓存。
+				for id, entry := range c.entries {
+					if !now.Before(entry.expiresAt) {
+						delete(c.entries, id)
+					}
+				}
+				for id := range c.entries {
+					if len(c.entries) < userDashboardStatsCacheMaxEntries {
+						break
+					}
+					delete(c.entries, id)
+				}
 			}
 			c.entries[userID] = userDashboardStatsCacheEntry{
 				stats:     stats,

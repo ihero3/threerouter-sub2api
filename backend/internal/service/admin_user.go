@@ -59,32 +59,40 @@ func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, fi
 		for i := range users {
 			userIDs = append(userIDs, users[i].ID)
 		}
-		lastUsedByUserID, latestErr := s.userRepo.GetLatestUsedAtByUserIDs(ctx, userIDs)
-		if latestErr != nil {
-			logger.LegacyPrintf("service.admin", "failed to load user last_used_at in batch: err=%v", latestErr)
+		var usageMetaByUserID map[int64]UserUsageMeta
+		var latestErr error
+		if batchRepo, ok := s.userRepo.(UserUsageMetaBatchReader); ok {
+			usageMetaByUserID, latestErr = batchRepo.GetLatestUsageMetaByUserIDs(ctx, userIDs)
 		} else {
-			for i := range users {
-				users[i].LastUsedAt = lastUsedByUserID[users[i].ID]
+			var lastUsedByUserID map[int64]*time.Time
+			var lastIPByUserID map[int64]string
+			lastUsedByUserID, latestErr = s.userRepo.GetLatestUsedAtByUserIDs(ctx, userIDs)
+			if latestErr == nil {
+				lastIPByUserID, latestErr = s.userRepo.GetLatestUsedIPByUserIDs(ctx, userIDs)
+				usageMetaByUserID = make(map[int64]UserUsageMeta, len(userIDs))
+				for _, id := range userIDs {
+					usageMetaByUserID[id] = UserUsageMeta{
+						LastUsedAt: lastUsedByUserID[id],
+						LastUsedIP: lastIPByUserID[id],
+					}
+				}
 			}
 		}
-	}
-	// 批量加载最后使用 IP 与共享（Suspect）标记
-	if s.userRepo != nil && len(users) > 0 {
-		ids := make([]int64, 0, len(users))
-		for i := range users {
-			ids = append(ids, users[i].ID)
-		}
-		lastIPByUserID, ipErr := s.userRepo.GetLatestUsedIPByUserIDs(ctx, ids)
-		if ipErr != nil {
-			logger.LegacyPrintf("service.admin", "failed to load user last_used_ip in batch: err=%v", ipErr)
+		if latestErr != nil {
+			logger.LegacyPrintf("service.admin", "failed to load user usage metadata in batch: err=%v", latestErr)
 		} else {
+			for i := range users {
+				meta := usageMetaByUserID[users[i].ID]
+				users[i].LastUsedAt = meta.LastUsedAt
+				users[i].LastUsedIP = meta.LastUsedIP
+			}
+			// Avoid the shared-IP aggregate when no displayed user has a usable IP.
 			sharedIPs, sharedErr := s.userRepo.GetSharedUsageIPs(ctx)
 			if sharedErr != nil {
 				logger.LegacyPrintf("service.admin", "failed to load shared usage IPs: err=%v", sharedErr)
 			} else {
 				for i := range users {
-					if ip, ok := lastIPByUserID[users[i].ID]; ok && ip != "" {
-						users[i].LastUsedIP = ip
+					if ip := users[i].LastUsedIP; ip != "" {
 						users[i].LastUsedIPShared = sharedIPs[ip]
 					}
 				}
@@ -135,23 +143,38 @@ func (s *adminServiceImpl) GetUser(ctx context.Context, id int64) (*User, error)
 	if err != nil {
 		return nil, err
 	}
-	lastUsedAt, latestErr := s.userRepo.GetLatestUsedAtByUserID(ctx, id)
-	if latestErr != nil {
-		logger.LegacyPrintf("service.admin", "failed to load user last_used_at: user_id=%d err=%v", id, latestErr)
+	var lastUsedAt *time.Time
+	var lastIP string
+	if batchRepo, ok := s.userRepo.(UserUsageMetaBatchReader); ok {
+		metaByID, usageErr := batchRepo.GetLatestUsageMetaByUserIDs(ctx, []int64{id})
+		if usageErr != nil {
+			logger.LegacyPrintf("service.admin", "failed to load user usage metadata: user_id=%d err=%v", id, usageErr)
+		} else {
+			meta := metaByID[id]
+			lastUsedAt = meta.LastUsedAt
+			lastIP = meta.LastUsedIP
+		}
 	} else {
-		user.LastUsedAt = lastUsedAt
+		lastUsedAt, err = s.userRepo.GetLatestUsedAtByUserID(ctx, id)
+		if err != nil {
+			logger.LegacyPrintf("service.admin", "failed to load user last_used_at: user_id=%d err=%v", id, err)
+		}
+		lastIPByUserID, ipErr := s.userRepo.GetLatestUsedIPByUserIDs(ctx, []int64{id})
+		if ipErr != nil {
+			logger.LegacyPrintf("service.admin", "failed to load user last_used_ip: user_id=%d err=%v", id, ipErr)
+		} else {
+			lastIP = lastIPByUserID[id]
+		}
 	}
-	// 加载最后使用 IP 与共享（Suspect）标记
-	lastIP, ipErr := s.userRepo.GetLatestUsedIPByUserIDs(ctx, []int64{id})
-	if ipErr != nil {
-		logger.LegacyPrintf("service.admin", "failed to load user last_used_ip: user_id=%d err=%v", id, ipErr)
-	} else if ip, ok := lastIP[id]; ok && ip != "" {
+	user.LastUsedAt = lastUsedAt
+	// 加载共享（Suspect）标记
+	if lastIP != "" {
 		sharedIPs, sharedErr := s.userRepo.GetSharedUsageIPs(ctx)
 		if sharedErr != nil {
 			logger.LegacyPrintf("service.admin", "failed to load shared usage IPs: user_id=%d err=%v", id, sharedErr)
 		} else {
-			user.LastUsedIP = ip
-			user.LastUsedIPShared = sharedIPs[ip]
+			user.LastUsedIP = lastIP
+			user.LastUsedIPShared = sharedIPs[lastIP]
 		}
 	}
 	// 加载用户专属分组倍率

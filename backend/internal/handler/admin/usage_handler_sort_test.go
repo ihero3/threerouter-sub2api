@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,4 +33,18 @@ func TestAdminUsageListSortDefaults(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "created_at", repo.listParams.SortBy)
 	require.Equal(t, "desc", repo.listParams.SortOrder)
+}
+
+func TestParseUsageListPageSizeSeparatesInteractiveAndExportLimits(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/usage?page=2&page_size=5000", nil)
+
+	page, size := parseUsageListPageSize(c, false)
+	require.Equal(t, 2, page)
+	require.Equal(t, 1000, size)
+
+	page, size = parseUsageListPageSize(c, true)
+	require.Equal(t, 2, page)
+	require.Equal(t, 5000, size)
 }

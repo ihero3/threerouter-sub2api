@@ -21,8 +21,9 @@ import (
 
 type tempUnschedScopeRepoStub struct {
 	modelNotFoundAccountRepoStub
-	tempReasons []string
-	errorCalls  int
+	tempReasons    []string
+	errorCalls     int
+	rateLimitCalls int
 }
 
 func (r *tempUnschedScopeRepoStub) SetError(context.Context, int64, string) error {
@@ -33,6 +34,11 @@ func (r *tempUnschedScopeRepoStub) SetError(context.Context, int64, string) erro
 func (r *tempUnschedScopeRepoStub) SetTempUnschedulable(_ context.Context, _ int64, _ time.Time, reason string) error {
 	r.tempCalls++
 	r.tempReasons = append(r.tempReasons, reason)
+	return nil
+}
+
+func (r *tempUnschedScopeRepoStub) SetRateLimited(context.Context, int64, time.Time) error {
+	r.rateLimitCalls++
 	return nil
 }
 
@@ -328,16 +334,9 @@ func TestCheckErrorPolicy_401FollowsTempUnschedScope(t *testing.T) {
 	}
 }
 
-// 计数入口把实际发往上游的模型交给错误处理：显式模型级 401 规则只冷却该模型，不把整号置为 error。
-func TestCountTokensEntries_ExplicitModelScope401OnlyCoolsModel(t *testing.T) {
+// OpenAI 的计数入口是可选预检，必须完全本地化；Anthropic 网关的原生计数转发仍按既有错误策略处理。
+func TestCountTokensEntries_NeverApplyOpenAIUpstreamFailuresToAccountState(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	unauthorized := func() *http.Response {
-		return &http.Response{
-			StatusCode: http.StatusUnauthorized,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"unauthorized"}}`)),
-		}
-	}
 	cfg := &config.Config{
 		Gateway:  config.GatewayConfig{MaxLineSize: defaultMaxLineSize},
 		Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{Enabled: false, AllowInsecureHTTP: true}},
@@ -351,7 +350,7 @@ func TestCountTokensEntries_ExplicitModelScope401OnlyCoolsModel(t *testing.T) {
 
 	t.Run("openai count_tokens as anthropic", func(t *testing.T) {
 		repo := &tempUnschedScopeRepoStub{}
-		upstream := &httpUpstreamRecorder{resp: unauthorized()}
+		upstream := &httpUpstreamRecorder{}
 		svc := &OpenAIGatewayService{cfg: cfg, httpUpstream: upstream, rateLimitService: &RateLimitService{accountRepo: repo, cfg: cfg}}
 		account := newTempUnschedScope401Account(PlatformOpenAI, TempUnschedScopeModel)
 		account.Credentials["api_key"] = "sk-test"
@@ -360,18 +359,18 @@ func TestCountTokensEntries_ExplicitModelScope401OnlyCoolsModel(t *testing.T) {
 		body := []byte(`{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hello"}]}`)
 		c, _ := newContext("/v1/messages/count_tokens", body)
 
-		require.Error(t, svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.4"))
+		require.NoError(t, svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.4"))
 
-		require.Equal(t, "gpt-5.4", gjson.GetBytes(upstream.lastBody, "model").String())
+		require.Nil(t, upstream.lastReq)
 		require.Zero(t, repo.errorCalls)
 		require.Zero(t, repo.tempCalls)
-		require.Len(t, repo.modelRateLimitCalls, 1)
-		require.Equal(t, "gpt-5.4", repo.modelRateLimitCalls[0].scope)
+		require.Empty(t, repo.modelRateLimitCalls)
+		require.Zero(t, repo.rateLimitCalls)
 	})
 
 	t.Run("openai responses input_tokens", func(t *testing.T) {
 		repo := &tempUnschedScopeRepoStub{}
-		upstream := &httpUpstreamRecorder{resp: unauthorized()}
+		upstream := &httpUpstreamRecorder{}
 		svc := &OpenAIGatewayService{cfg: cfg, httpUpstream: upstream, rateLimitService: &RateLimitService{accountRepo: repo, cfg: cfg}}
 		account := newTempUnschedScope401Account(PlatformOpenAI, TempUnschedScopeModel)
 		account.Credentials["api_key"] = "sk-test"
@@ -380,17 +379,23 @@ func TestCountTokensEntries_ExplicitModelScope401OnlyCoolsModel(t *testing.T) {
 		body := []byte(`{"model":"gpt-5.4","input":"hello"}`)
 		c, _ := newContext("/v1/responses/input_tokens", body)
 
-		require.Error(t, svc.ForwardResponsesInputTokens(context.Background(), c, account, body))
+		require.NoError(t, svc.ForwardResponsesInputTokens(context.Background(), c, account, body))
 
-		require.NotNil(t, upstream.lastReq)
-		require.Equal(t, "gpt-5.4-upstream", gjson.GetBytes(upstream.lastBody, "model").String())
+		require.Nil(t, upstream.lastReq)
 		require.Zero(t, repo.errorCalls)
 		require.Zero(t, repo.tempCalls)
-		require.Len(t, repo.modelRateLimitCalls, 1)
-		require.Equal(t, "gpt-5.4-upstream", repo.modelRateLimitCalls[0].scope)
+		require.Empty(t, repo.modelRateLimitCalls)
+		require.Zero(t, repo.rateLimitCalls)
 	})
 
 	for _, passthrough := range []bool{false, true} {
+		unauthorized := func() *http.Response {
+			return &http.Response{
+				StatusCode: http.StatusUnauthorized,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"unauthorized"}}`)),
+			}
+		}
 		name := "anthropic count_tokens"
 		if passthrough {
 			name = "anthropic count_tokens api key passthrough"

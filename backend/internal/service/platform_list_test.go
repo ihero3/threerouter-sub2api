@@ -165,7 +165,6 @@ func TestNewlyRegisteredProviderInheritsRoutingBehaviour(t *testing.T) {
 	require.True(t, inbound.RoutesProtocolByInbound())
 	// 无原生 Responses 端点的 adaptive 账号回退 Chat Completions（与 GLM 相同）。
 	require.True(t, shouldForwardOpenAIResponsesViaRawChatCompletions(inbound))
-	require.True(t, shouldEstimateOpenAIInputTokensLocally(inbound))
 	require.Equal(t, "https://inbound.example.com/v1", upstreamModelRegistryBaseURL(inbound))
 
 	model := &Account{Platform: byModel, Type: AccountTypeAPIKey, Credentials: map[string]any{

@@ -43,7 +43,7 @@ func TestRiskExemptionChecker_InvalidateForcesReload(t *testing.T) {
 	if checker.IsExempt(context.Background(), 7) {
 		t.Fatal("expected not exempt initially")
 	}
-	repo.result[7] = true // 管理端刚设了工单标记
+	repo.result[7] = true // 管理端刚给了人工复核放行
 	checker.Invalidate(7)
 	if !checker.IsExempt(context.Background(), 7) {
 		t.Fatal("expected exempt after invalidate + reload")
@@ -76,5 +76,21 @@ func TestRiskExemptionChecker_ExpiresAfterTTL(t *testing.T) {
 	}
 	if repo.calls != 2 {
 		t.Fatalf("expected a reload after TTL, got %d calls", repo.calls)
+	}
+}
+
+func TestRiskExemptionChecker_CacheIsBounded(t *testing.T) {
+	repo := &fakeExemptionRepo{result: make(map[int64]bool)}
+	checker := NewRiskExemptionChecker(repo, time.Minute)
+
+	for id := int64(1); id <= riskExemptionCacheMaxEntries+32; id++ {
+		checker.IsExempt(context.Background(), id)
+	}
+
+	checker.mu.RLock()
+	size := len(checker.cache)
+	checker.mu.RUnlock()
+	if size > riskExemptionCacheMaxEntries {
+		t.Fatalf("cache grew beyond bound: got %d entries", size)
 	}
 }

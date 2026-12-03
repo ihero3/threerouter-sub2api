@@ -2,10 +2,8 @@ package service
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -66,17 +64,13 @@ func TestForwardResponsesInputTokensGrokOAuthUsesLocalEstimate(t *testing.T) {
 	require.Nil(t, upstream.lastReq)
 }
 
-func TestForwardResponsesInputTokensUpstream404FallsBackLocally(t *testing.T) {
+func TestForwardResponsesInputTokensOfficialEndpointNeverProbesUpstream(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses/input_tokens", nil)
 
-	upstream := &httpUpstreamRecorder{resp: &http.Response{
-		StatusCode: http.StatusNotFound,
-		Header:     make(http.Header),
-		Body:       io.NopCloser(strings.NewReader(`{"error":{"type":"invalid_request_error","message":"Invalid URL (POST /v1/responses/input_tokens)"}}`)),
-	}}
+	upstream := &httpUpstreamRecorder{}
 	svc := &OpenAIGatewayService{
 		cfg:          &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{Enabled: false}}},
 		httpUpstream: upstream,
@@ -99,5 +93,5 @@ func TestForwardResponsesInputTokensUpstream404FallsBackLocally(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, "response.input_tokens", gjson.Get(recorder.Body.String(), "object").String())
 	require.Positive(t, gjson.Get(recorder.Body.String(), "input_tokens").Int())
-	require.NotNil(t, upstream.lastReq)
+	require.Nil(t, upstream.lastReq, "native input_tokens preflight must stay local")
 }

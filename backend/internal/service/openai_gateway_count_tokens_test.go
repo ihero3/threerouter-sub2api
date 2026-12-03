@@ -27,6 +27,8 @@ type countTokensRuntimeStateRepo struct {
 	AccountRepository
 	tempUnschedCalls int
 	setErrorCalls    int
+	rateLimitCalls   int
+	modelLimitCalls  int
 }
 
 func (r *countTokensRuntimeStateRepo) SetTempUnschedulable(_ context.Context, _ int64, _ time.Time, _ string) error {
@@ -39,7 +41,25 @@ func (r *countTokensRuntimeStateRepo) SetError(_ context.Context, _ int64, _ str
 	return nil
 }
 
-func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_APIKeyUsesResponsesInputTokens(t *testing.T) {
+func (r *countTokensRuntimeStateRepo) SetRateLimited(context.Context, int64, time.Time) error {
+	r.rateLimitCalls++
+	return nil
+}
+
+func (r *countTokensRuntimeStateRepo) SetModelRateLimit(context.Context, int64, string, time.Time, ...string) error {
+	r.modelLimitCalls++
+	return nil
+}
+
+func (r *countTokensRuntimeStateRepo) assertUntouched(t *testing.T) {
+	t.Helper()
+	require.Zero(t, r.tempUnschedCalls)
+	require.Zero(t, r.setErrorCalls)
+	require.Zero(t, r.rateLimitCalls)
+	require.Zero(t, r.modelLimitCalls)
+}
+
+func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_APIKeyUsesLocalEstimate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	rec := httptest.NewRecorder()
@@ -47,20 +67,6 @@ func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_APIKeyUsesResponsesI
 	body := []byte(`{"model":"claude-sonnet-4-5","system":"You are helpful.","messages":[{"role":"user","content":"hello"}],"tools":[{"name":"lookup","input_schema":{"type":"object"}}]}`)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
-
-	upstream := &httpUpstreamRecorder{resp: &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(`{"object":"response.input_tokens","input_tokens":42}`)),
-	}}
-
-	svc := &OpenAIGatewayService{
-		cfg: &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{
-			Enabled:           false,
-			AllowInsecureHTTP: true,
-		}}},
-		httpUpstream: upstream,
-	}
 	account := &Account{
 		ID:          101,
 		Name:        "openai-apikey",
@@ -75,19 +81,32 @@ func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_APIKeyUsesResponsesI
 		Schedulable: true,
 	}
 
-	err := svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.3-codex")
+	prepared, err := prepareOpenAIInputTokensCountRequest(body, account, "gpt-5.3-codex")
+	require.NoError(t, err)
+	expectedEstimate, err := estimateOpenAIInputTokens(prepared.Request)
+	require.NoError(t, err)
+
+	upstream := &httpUpstreamRecorder{}
+	repo := &countTokensRuntimeStateRepo{}
+
+	svc := &OpenAIGatewayService{
+		cfg: &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{
+			Enabled:           false,
+			AllowInsecureHTTP: true,
+		}}},
+		httpUpstream:     upstream,
+		rateLimitService: &RateLimitService{accountRepo: repo, cfg: &config.Config{}},
+	}
+
+	err = svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.3-codex")
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.JSONEq(t, `{"input_tokens":42}`, rec.Body.String())
-	require.NotNil(t, upstream.lastReq)
-	require.Equal(t, "http://upstream.example/v1/responses/input_tokens", upstream.lastReq.URL.String())
-	require.Equal(t, "Bearer sk-test", upstream.lastReq.Header.Get("authorization"))
-	require.Equal(t, "gpt-5.3-codex", gjson.GetBytes(upstream.lastBody, "model").String())
-	require.True(t, gjson.GetBytes(upstream.lastBody, "input").Exists())
-	require.False(t, gjson.GetBytes(upstream.lastBody, "messages").Exists())
+	require.JSONEq(t, `{"input_tokens":`+strconv.Itoa(expectedEstimate)+`}`, rec.Body.String())
+	require.Nil(t, upstream.lastReq, "API-key count_tokens must not probe upstream")
+	repo.assertUntouched(t)
 }
 
-func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_OAuthFallsBackWhenPlatformEndpointUnsupported(t *testing.T) {
+func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_OAuthNeverProbesUpstream(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	body := []byte(`{"model":"claude-opus-4-1","messages":[{"role":"user","content":"hello"}]}`)
@@ -110,84 +129,23 @@ func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_OAuthFallsBackWhenPl
 	expectedEstimate, err := estimateOpenAIInputTokens(prepared.Request)
 	require.NoError(t, err)
 
-	cases := []struct {
-		name       string
-		statusCode int
-		body       string
-	}{
-		{
-			name:       "401_missing_responses_write_scope",
-			statusCode: http.StatusUnauthorized,
-			body:       `{"error":{"type":"invalid_request_error","code":"missing_scope","message":"You have insufficient permissions for this operation. Missing scopes: api.responses.write."}}`,
-		},
-		{
-			name:       "403_missing_responses_write_scope",
-			statusCode: http.StatusForbidden,
-			body:       `{"error":{"type":"invalid_request_error","code":"missing_scope","message":"Missing scopes: api.responses.write"}}`,
-		},
-		{
-			name:       "403_html_proxy_page",
-			statusCode: http.StatusForbidden,
-			body:       "<!doctype html><html><body>Forbidden</body></html>",
-		},
-		{
-			name:       "404_input_tokens_unsupported",
-			statusCode: http.StatusNotFound,
-			body:       `{"error":{"type":"invalid_request_error","message":"The /v1/responses/input_tokens endpoint was not found"}}`,
-		},
-	}
-
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", bytes.NewReader(body))
-			c.Request.Header.Set("Content-Type", "application/json")
-			c.Request.Header.Set("User-Agent", "Claude-Code/1.0")
-
-			upstream := &httpUpstreamRecorder{resp: &http.Response{
-				StatusCode: tt.statusCode,
-				Header:     http.Header{"Content-Type": []string{"application/json"}},
-				Body:       io.NopCloser(strings.NewReader(tt.body)),
-			}}
-			repo := &countTokensRuntimeStateRepo{}
-			svc := &OpenAIGatewayService{
-				cfg:              &config.Config{},
-				httpUpstream:     upstream,
-				rateLimitService: &RateLimitService{accountRepo: repo, cfg: &config.Config{}},
-			}
-
-			err := svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.4")
-			require.NoError(t, err)
-			require.Equal(t, http.StatusOK, rec.Code)
-			require.JSONEq(t, `{"input_tokens":`+strconv.Itoa(expectedEstimate)+`}`, rec.Body.String())
-			require.NotNil(t, upstream.lastReq)
-			require.Equal(t, "https://api.openai.com/v1/responses/input_tokens", upstream.lastReq.URL.String())
-			require.Equal(t, "Bearer oauth-token", upstream.lastReq.Header.Get("authorization"))
-			require.Empty(t, upstream.lastReq.Header.Get("Chatgpt-Account-Id"))
-			require.Zero(t, repo.tempUnschedCalls, "OAuth input_tokens unsupported errors must not temp-unschedule the account")
-			require.Zero(t, repo.setErrorCalls, "OAuth input_tokens unsupported errors must not mark the account error")
-		})
-	}
-}
-
-func TestOpenAIGatewayService_OpenAIOAuthInputTokensFallbackUsesMinimumWhenEstimateFails(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	prepared := &openAIInputTokensCountPrepared{
-		Request: openAIInputTokensCountRequest{
-			Model: "gpt-5",
-			Input: json.RawMessage(`[`),
-		},
-		UpstreamModel: "gpt-5",
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", bytes.NewReader(body))
+	upstream := &httpUpstreamRecorder{}
+	repo := &countTokensRuntimeStateRepo{}
+	svc := &OpenAIGatewayService{
+		cfg:              &config.Config{},
+		httpUpstream:     upstream,
+		rateLimitService: &RateLimitService{accountRepo: repo, cfg: &config.Config{}},
 	}
 
-	writeOpenAIOAuthInputTokensFallback(c, &Account{ID: 303}, prepared, http.StatusUnauthorized)
-
+	err = svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.4")
+	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.JSONEq(t, `{"input_tokens":1}`, rec.Body.String())
+	require.JSONEq(t, `{"input_tokens":`+strconv.Itoa(expectedEstimate)+`}`, rec.Body.String())
+	require.Nil(t, upstream.lastReq, "OAuth count_tokens must not probe api.openai.com")
+	repo.assertUntouched(t)
 }
 
 func TestEstimateOpenAIInputTokens_RequestSamples(t *testing.T) {
@@ -378,7 +336,8 @@ func callOpenAIInputTokensAPIForTest(client *http.Client, apiKey string, reqBody
 	if err != nil {
 		return 0, err
 	}
-	req, err := http.NewRequest(http.MethodPost, openaiPlatformAPIInputTokensURL, bytes.NewReader(body))
+	// This is only an opt-in test oracle and never runs in production code.
+	req, err := http.NewRequest(http.MethodPost, "https://api.openai.com/v1/responses/input_tokens", bytes.NewReader(body))
 	if err != nil {
 		return 0, err
 	}

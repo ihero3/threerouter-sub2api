@@ -289,20 +289,10 @@ func (r *userRepository) GetByIDIncludeDeleted(ctx context.Context, id int64) (*
 }
 
 func (r *userRepository) GetByEmail(ctx context.Context, email string) (*service.User, error) {
-	matches, err := r.client.User.Query().
-		Where(userEmailLookupPredicate(email)).
-		Order(dbent.Asc(dbuser.FieldID)).
-		All(ctx)
+	m, err := r.lookupUserByEmail(ctx, email)
 	if err != nil {
 		return nil, err
 	}
-	if len(matches) == 0 {
-		return nil, service.ErrUserNotFound
-	}
-	if len(matches) > 1 {
-		return nil, fmt.Errorf("normalized email lookup matched multiple users for %q", strings.TrimSpace(email))
-	}
-	m := matches[0]
 
 	out := userEntityToService(m)
 	groups, err := r.loadAllowedGroups(ctx, []int64{m.ID})
@@ -313,6 +303,42 @@ func (r *userRepository) GetByEmail(ctx context.Context, email string) (*service
 		out.AllowedGroups = v
 	}
 	return out, nil
+}
+
+// lookupUserByEmail first uses the exact email index. The normalized fallback is
+// only needed for legacy rows containing whitespace or case differences; using
+// it for every login prevents the existing email index from serving this hot path.
+func (r *userRepository) lookupUserByEmail(ctx context.Context, email string) (*dbent.User, error) {
+	normalized := normalizeEmailLookupValue(email)
+	if normalized == "" {
+		return nil, service.ErrUserNotFound
+	}
+	matches, err := r.client.User.Query().Where(dbuser.EmailEQ(normalized)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) > 1 {
+		// 大小写/空白归一后可能仍有多行共享同一邮箱（历史脏数据），此时必须与
+		// 模糊回退保持同一错误分支，不能静默选中第一行。
+		return nil, fmt.Errorf("normalized email lookup matched multiple users for %q", strings.TrimSpace(email))
+	}
+	legacy, err := r.client.User.Query().
+		Where(userEmailLookupPredicate(normalized)).
+		Order(dbent.Asc(dbuser.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(legacy) == 0 {
+		return nil, service.ErrUserNotFound
+	}
+	if len(legacy) > 1 {
+		return nil, fmt.Errorf("normalized email lookup matched multiple users for %q", strings.TrimSpace(email))
+	}
+	return legacy[0], nil
 }
 
 func (r *userRepository) Update(ctx context.Context, userIn *service.User, fields service.UserUpdateFields) error {
@@ -959,7 +985,25 @@ func userListOrder(params pagination.PaginationParams) []func(*entsql.Selector) 
 }
 
 func (r *userRepository) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs []int64) (map[int64]*time.Time, error) {
-	result := make(map[int64]*time.Time, len(userIDs))
+	meta, err := r.GetLatestUsageMetaByUserIDs(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[int64]*time.Time, len(meta))
+	for userID, item := range meta {
+		if item.LastUsedAt != nil {
+			result[userID] = item.LastUsedAt
+		}
+	}
+	return result, nil
+}
+
+// GetLatestUsageMetaByUserIDs 一次读取用户最后调用时间与最后一条携带非空 IP 的调用来源 IP。
+// 两个 LATERAL 各自对单个用户走一次按时间排序的索引，避免原先两次聚合扫描 usage_logs。
+// 注意：IP 必须按「最近一条 ip_address 非空」取，不能取最近一条日志的 IP——否则用户
+// 最后一条日志恰好没有 IP 时，管理端展示的「最后使用 IP」会凭空消失（与旧行为不一致）。
+func (r *userRepository) GetLatestUsageMetaByUserIDs(ctx context.Context, userIDs []int64) (map[int64]service.UserUsageMeta, error) {
+	result := make(map[int64]service.UserUsageMeta, len(userIDs))
 	if len(userIDs) == 0 {
 		return result, nil
 	}
@@ -968,10 +1012,24 @@ func (r *userRepository) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs [
 	}
 
 	const query = `
-		SELECT user_id, MAX(created_at) AS last_used_at
-		FROM usage_logs
-		WHERE user_id = ANY($1)
-		GROUP BY user_id
+		SELECT u.id, COALESCE(latest.created_at, 'epoch'::timestamptz), COALESCE(latest_ip.ip_address, '')
+		FROM unnest($1::bigint[]) AS u(id)
+		LEFT JOIN LATERAL (
+			SELECT created_at
+			FROM usage_logs
+			WHERE user_id = u.id
+			ORDER BY created_at DESC, id DESC
+			LIMIT 1
+		) AS latest ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT ip_address
+			FROM usage_logs
+			WHERE user_id = u.id
+			  AND ip_address IS NOT NULL
+			  AND ip_address <> ''
+			ORDER BY created_at DESC, id DESC
+			LIMIT 1
+		) AS latest_ip ON TRUE
 	`
 
 	rows, err := r.sql.QueryContext(ctx, query, pq.Array(userIDs))
@@ -984,12 +1042,18 @@ func (r *userRepository) GetLatestUsedAtByUserIDs(ctx context.Context, userIDs [
 		var (
 			userID     int64
 			lastUsedAt time.Time
+			lastUsedIP string
 		)
-		if scanErr := rows.Scan(&userID, &lastUsedAt); scanErr != nil {
+		if scanErr := rows.Scan(&userID, &lastUsedAt, &lastUsedIP); scanErr != nil {
 			return nil, scanErr
 		}
-		ts := lastUsedAt.UTC()
-		result[userID] = &ts
+		meta := service.UserUsageMeta{LastUsedIP: lastUsedIP}
+		// epoch 是「该用户没有任何 usage_logs」的哨兵值，此时不设置 LastUsedAt。
+		if !lastUsedAt.IsZero() && lastUsedAt.Unix() > 0 {
+			ts := lastUsedAt.UTC()
+			meta.LastUsedAt = &ts
+		}
+		result[userID] = meta
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1012,37 +1076,14 @@ func (r *userRepository) GetLatestUsedIPByUserIDs(ctx context.Context, userIDs [
 	if len(userIDs) == 0 {
 		return result, nil
 	}
-	if r.sql == nil {
-		return nil, fmt.Errorf("sql executor is not configured")
-	}
-
-	const query = `
-		SELECT DISTINCT ON (user_id) user_id, ip_address
-		FROM usage_logs
-		WHERE user_id = ANY($1)
-		  AND ip_address IS NOT NULL
-		  AND ip_address <> ''
-		ORDER BY user_id, created_at DESC
-	`
-
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(userIDs))
+	meta, err := r.GetLatestUsageMetaByUserIDs(ctx, userIDs)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
-		var (
-			userID int64
-			ipAddr string
-		)
-		if scanErr := rows.Scan(&userID, &ipAddr); scanErr != nil {
-			return nil, scanErr
+	for userID, item := range meta {
+		if item.LastUsedIP != "" {
+			result[userID] = item.LastUsedIP
 		}
-		result[userID] = ipAddr
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	return result, nil
 }

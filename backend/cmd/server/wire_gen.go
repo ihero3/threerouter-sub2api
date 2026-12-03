@@ -46,7 +46,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		return nil, err
 	}
 	userRepository := repository.NewUserRepository(client, db)
-	// 全局自动风控豁免检查器（工单标记 / 复核放行），带进程内 TTL 缓存。
+	// 全局自动风控豁免检查器（真实支付 / 人工复核放行，工单不豁免），带进程内 TTL 缓存。
 	// 与 IP 一致性热路径、管理端写路径、共享 IP 扫描共用同一个实例。
 	// IsRiskExemptByID 是 *userRepository 的可选能力，用类型断言取，避免往 UserRepository
 	// 大接口加方法（否则所有测试桩都要实现）。
@@ -107,7 +107,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// risk_updated_at 近似去重——打标刚刷新该列，首次命中的账号反而会被过滤掉。
 	affiliateService.SetInviteRiskEmailLocker(service.ProvideIPConsistencyPenaltyLocker(ipConsistencyCache))
 	ipConsistencyService := service.NewIPConsistencyService(ipConsistencyCache, settingService)
-	// 注入全局豁免检查器：命中工单 / 复核放行的用户跳过 IP 一致性的标记 / 扣减。
+	// 注入全局豁免检查器：命中真实支付 / 人工复核放行的用户跳过 IP 一致性的标记 / 扣减。
 	ipConsistencyService.SetRiskExemptionChecker(riskExemptionChecker)
 	// 新用户首调 IP 不一致需要真实 suspect 标记（进复核队列 + 禁建 Key），
 	// 复用 affiliateService 的只升不降打标与缓存失效能力。
@@ -251,7 +251,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	ipConsistencyPenaltyService := service.NewIPConsistencyPenaltyService(adminService, emailService)
 	ipConsistencyPenaltyLocker := service.ProvideIPConsistencyPenaltyLocker(ipConsistencyCache)
 	ipConsistencyService.SetPenaltyService(ipConsistencyPenaltyService, ipConsistencyPenaltyLocker)
-	// 管理端改工单标记 / 复核放行后立即失效豁免缓存，让「全豁免」即时生效。
+	// 管理端人工复核放行后立即失效豁免缓存，让豁免即时生效（工单标记不影响豁免）。
 	// SetRiskExemptionInvalidator 是 *adminServiceImpl 的可选能力，类型断言取，
 	// 不往 AdminService 大接口加方法（否则所有测试桩都要实现）。
 	if adminWithExemption, ok := adminService.(interface {
@@ -374,7 +374,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	contentModerationRepository := repository.NewContentModerationRepository(db)
 	contentModerationHashCache := repository.NewContentModerationHashCache(redisClient)
 	contentModerationService := service.NewContentModerationService(settingRepository, contentModerationRepository, contentModerationHashCache, groupRepository, userRepository, proxyRepository, apiKeyAuthCacheInvalidator, emailService)
-	// 内容风控自动封号接入全局豁免（提过工单 / 人工复核放行）。
+	// 内容风控自动封号接入全局豁免（真实支付 / 人工复核放行，工单不豁免）。
 	contentModerationService.SetRiskExemptionChecker(riskExemptionChecker)
 	contentModerationHandler := admin.NewContentModerationHandler(contentModerationService)
 	configManager := securityaudit.NewConfigManager(db, settingRepository, redisClient, secretEncryptor, configConfig)

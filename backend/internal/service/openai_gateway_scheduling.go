@@ -313,6 +313,10 @@ func (s *OpenAIGatewayService) SelectAccountForTokenCount(
 ) (*Account, error) {
 	ctx = WithOpenAIProfitControlSuppressed(ctx)
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
+	if account, err := s.selectSchedulableTokenCountAccount(ctx, groupID, requestedModel, requiredCapability, platform); err == nil {
+		return account, err
+	}
+
 	return s.selectAccountForModelWithExclusions(
 		ctx,
 		groupID,
@@ -325,6 +329,124 @@ func (s *OpenAIGatewayService) SelectAccountForTokenCount(
 		requiredCapability,
 		false,
 	)
+}
+
+// selectSchedulableTokenCountAccount 是计数请求的两段式选号的第一段：
+// 用持久池（忽略账号级/负载级瞬时冷却与优先级排序）找一个可用的账号，
+// 让上游整体过载或账号临时不可调度时，可选预检仍能完成本地估算。
+// 凭据、状态、分组、隐私、模型映射与渠道限制全部照常校验。
+// 注意：模型级冷却（model_rate_limits）不在豁免范围内，见下方资格判定。
+func (s *OpenAIGatewayService) selectSchedulableTokenCountAccount(
+	ctx context.Context,
+	groupID *int64,
+	requestedModel string,
+	requiredCapability OpenAIEndpointCapability,
+	platform string,
+) (*Account, error) {
+	if s == nil || s.accountRepo == nil {
+		return nil, ErrNoAvailableAccounts
+	}
+	platform = NormalizeOpenAICompatiblePlatform(platform)
+	ctx = s.withOpenAIGroupPrivacyRequirement(ctx, groupID)
+	var (
+		accounts []Account
+		err      error
+	)
+	includeGrouped := s.cfg != nil && s.cfg.RunMode == config.RunModeSimple
+	queryGroupID := groupID
+	if includeGrouped {
+		queryGroupID = nil
+	}
+	accounts, err = s.accountRepo.ListModelAvailabilityCandidates(ctx, queryGroupID, []string{platform}, includeGrouped)
+	if err != nil {
+		return nil, fmt.Errorf("query accounts failed: %w", err)
+	}
+	// Repositories return only currently schedulable rows in production. Test
+	// doubles and alternate stores may return the persisted pool directly, so
+	// normalize transient cooldown fields before local count-only eligibility.
+	for i := range accounts {
+		accounts[i].RateLimitResetAt = nil
+		accounts[i].OverloadUntil = nil
+		accounts[i].TempUnschedulableUntil = nil
+	}
+
+	needsUpstreamCheck := s.needsUpstreamChannelRestrictionCheck(ctx, groupID)
+	for i := range accounts {
+		account := &accounts[i]
+		if !s.openAIAccountMatchesSchedulingGroup(account, groupID) || s.openAIGroupRequiresPrivacySet(ctx, groupID) && !account.IsPrivacySet() {
+			continue
+		}
+		if !parentHealthyForShadow(account, s.parentAccountLookup(ctx)) {
+			continue
+		}
+		if s.isOpenAIProxyStreamQuarantined(ctx, account) {
+			continue
+		}
+		if needsUpstreamCheck && groupID != nil && s.isUpstreamModelRestrictedByChannel(ctx, *groupID, account, requestedModel, false) {
+			continue
+		}
+		if !isCountOnlyOpenAIAccountEligibleIgnoringRuntimeCooldowns(ctx, account, platform, requestedModel, requiredCapability) {
+			continue
+		}
+		return account, nil
+	}
+	return nil, ErrNoAvailableAccounts
+}
+
+func isCountOnlyOpenAIAccountEligibleIgnoringRuntimeCooldowns(
+	ctx context.Context,
+	account *Account,
+	platform string,
+	requestedModel string,
+	requiredCapability OpenAIEndpointCapability,
+) bool {
+	if account == nil || !account.IsActive() || !account.Schedulable {
+		return false
+	}
+	if account.ExpiresAt != nil && !time.Now().Before(*account.ExpiresAt) {
+		return false
+	}
+	// 模型级冷却不豁免：只有账号级/负载级冷却才允许计数请求继续使用该账号。
+	if requestedModel != "" && account.isModelRateLimitedWithContext(ctx, requestedModel) {
+		return false
+	}
+	accountCopy := *account
+	accountCopy.RateLimitResetAt = nil
+	accountCopy.OverloadUntil = nil
+	accountCopy.TempUnschedulableUntil = nil
+	return isCountOnlyOpenAIAccountEligibleIgnoringRuntimeCooldownsFresh(ctx, &accountCopy, platform, requestedModel, requiredCapability)
+}
+
+func isCountOnlyOpenAIAccountEligibleIgnoringRuntimeCooldownsFresh(
+	ctx context.Context,
+	account *Account,
+	platform string,
+	requestedModel string,
+	requiredCapability OpenAIEndpointCapability,
+) bool {
+	platform = NormalizeOpenAICompatiblePlatform(platform)
+	if account == nil || account.Platform != platform || !account.IsOpenAICompatible() {
+		return false
+	}
+	if source, ok := CompositeRouteSourceFromContext(ctx); ok && source == CompositeRouteSourceAccount {
+		if publicModel, modelOK := RequestedPublicModelFromContext(ctx); modelOK && !explicitModelMappingClaims(*account, publicModel) {
+			return false
+		}
+	}
+	if account.IsOpenAI() {
+		if paused, _ := shouldAutoPauseOpenAIAccountByQuota(ctx, account); paused {
+			return false
+		}
+	}
+	if account.IsGrok() {
+		if paused, _ := shouldAutoPauseGrokAccountByQuota(account); paused {
+			return false
+		}
+	}
+	if requestedModel != "" && !supportsOpenAIRequestModel(account, requestedModel, false) {
+		return false
+	}
+	return account.SupportsOpenAIEndpointCapability(requiredCapability)
 }
 
 // NormalizeOpenAICompatiblePlatform 保留走 OpenAI 网关的平台（openai、grok 与多协议

@@ -49,6 +49,9 @@ func (r schedulerTestOpenAIAccountRepo) ListSchedulableByGroupID(ctx context.Con
 }
 
 func (r schedulerTestOpenAIAccountRepo) ListModelAvailabilityCandidates(ctx context.Context, groupID *int64, _ []string, _ bool) ([]Account, error) {
+	if groupID == nil {
+		return append([]Account(nil), r.accounts...), nil
+	}
 	return r.ListSchedulableByGroupID(ctx, *groupID)
 }
 
@@ -748,6 +751,134 @@ func TestOpenAIGatewayService_SelectAccountForTokenCount_DoesNotAcquireGeneratio
 	require.NotNil(t, account)
 	require.Equal(t, int64(36501), account.ID)
 	require.Empty(t, acquiredIDs, "token counting must not acquire a generation slot")
+}
+
+// 冷却豁免只放宽「瞬时」状态，不能覆盖优先级：否则计数入口会长期固定落在
+// 低优先级的持久池账号上，与真实生成请求选到的账号不一致。
+func TestOpenAIGatewayService_SelectAccountForTokenCount_PrefersHealthyAccountOverCoolingAccount(t *testing.T) {
+	ctx := context.Background()
+	modelReset := time.Now().Add(time.Hour)
+	acquiredIDs := make([]int64, 0)
+	accounts := []Account{
+		{
+			ID: 36801, Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+			Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0,
+			Credentials: map[string]any{
+				"openai_capabilities": []any{"chat_completions"},
+			},
+			Extra: map[string]any{
+				"privacy_mode": PrivacyModeTrainingOff,
+				modelRateLimitsKey: map[string]any{
+					"gpt-5.4": map[string]any{"rate_limit_reset_at": modelReset.Format(time.RFC3339)},
+				},
+			},
+		},
+		{
+			ID: 36802, Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+			Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 5,
+			Credentials: map[string]any{
+				"openai_capabilities": []any{"chat_completions"},
+			},
+			Extra: map[string]any{
+				"privacy_mode": PrivacyModeTrainingOff,
+			},
+		},
+	}
+	svc := &OpenAIGatewayService{
+		accountRepo: schedulerTestOpenAIAccountRepo{accounts: accounts},
+		cache:       &schedulerTestGatewayCache{},
+		cfg:         &config.Config{},
+		schedulerSnapshot: &SchedulerSnapshotService{
+			cache: &openAISnapshotCacheStub{
+				snapshotAccounts: []*Account{&accounts[0], &accounts[1]},
+				accountsByID:     map[int64]*Account{36801: &accounts[0], 36802: &accounts[1]},
+			},
+			accountRepo: schedulerTestOpenAIAccountRepo{accounts: accounts},
+		},
+		concurrencyService: NewConcurrencyService(schedulerTestConcurrencyCache{
+			acquireResults: map[int64]bool{},
+			acquiredIDs:    &acquiredIDs,
+		}),
+	}
+
+	account, err := svc.SelectAccountForTokenCount(
+		ctx,
+		nil,
+		"",
+		"gpt-5.4",
+		OpenAIEndpointCapabilityChatCompletions,
+		PlatformOpenAI,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, account)
+	require.Equal(t, int64(36802), account.ID,
+		"优先级 0 的账号正在 gpt-5.4 模型级冷却，计数入口不能为了本地估算把请求派给它")
+	require.Empty(t, acquiredIDs)
+}
+
+func TestOpenAIGatewayService_SelectAccountForTokenCount_UsesPersistedAccountsWhenGenerationPoolIsCooling(t *testing.T) {
+	ctx := context.Background()
+	groupID := int64(10116)
+	accountReset := time.Now().Add(time.Hour)
+	acquiredIDs := make([]int64, 0)
+	accounts := []Account{
+		{
+			ID: 36601, Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+			Status: StatusActive, Schedulable: true, Concurrency: 1,
+			GroupIDs:         []int64{groupID},
+			RateLimitResetAt: &accountReset,
+			Credentials: map[string]any{
+				"openai_capabilities": []any{"chat_completions"},
+			},
+			Extra: map[string]any{
+				"privacy_mode": PrivacyModeTrainingOff,
+			},
+		},
+	}
+	snapshotCache := &openAISnapshotCacheStub{snapshotAccounts: []*Account{&accounts[0]}}
+	svc := &OpenAIGatewayService{
+		accountRepo: schedulerTestOpenAIAccountRepo{accounts: accounts},
+		schedulerSnapshot: &SchedulerSnapshotService{
+			cache:       snapshotCache,
+			accountRepo: schedulerTestOpenAIAccountRepo{accounts: accounts},
+		},
+		cache: &schedulerTestGatewayCache{},
+		cfg:   &config.Config{},
+		concurrencyService: NewConcurrencyService(schedulerTestConcurrencyCache{
+			acquireResults: map[int64]bool{36601: false},
+			acquiredIDs:    &acquiredIDs,
+		}),
+	}
+
+	account, err := svc.SelectAccountForTokenCount(
+		ctx,
+		&groupID,
+		"",
+		"gpt-5.4",
+		OpenAIEndpointCapabilityChatCompletions,
+		PlatformOpenAI,
+	)
+
+	require.NoError(t, err, "账号级限流冷却期间，可选预检仍应能沿用该账号配置做本地估算")
+	require.False(t, accounts[0].IsSchedulable(), "fixture must still be within cooldown")
+	require.NotNil(t, account)
+	require.Equal(t, int64(36601), account.ID)
+	require.Empty(t, acquiredIDs)
+
+	// 对照：模型级冷却不豁免，否则计数请求会持续把请求派给该模型已不可用的账号。
+	accounts[0].Extra[modelRateLimitsKey] = map[string]any{
+		"gpt-5.4": map[string]any{"rate_limit_reset_at": time.Now().Add(time.Hour).Format(time.RFC3339)},
+	}
+	_, err = svc.SelectAccountForTokenCount(
+		ctx,
+		&groupID,
+		"",
+		"gpt-5.4",
+		OpenAIEndpointCapabilityChatCompletions,
+		PlatformOpenAI,
+	)
+	require.ErrorIs(t, err, ErrNoAvailableAccounts,
+		"模型级冷却必须仍然挡住计数请求，否则会续命一个该模型已不可用的账号")
 }
 
 // 生图意图的 /v1/responses 请求要求 OpenAIEndpointCapabilityResponses：探测确认

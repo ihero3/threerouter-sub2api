@@ -170,8 +170,17 @@ func PaginatedWithResult(c *gin.Context, items any, pagination *PaginationResult
 // ParsePagination 解析分页参数。无效或超出 int 范围的值使用默认值；
 // 有效页码按 pageSize 限制上限，返回可安全计算 offset 和 offset+pageSize 的页码。
 func ParsePagination(c *gin.Context) (page, pageSize int) {
+	return ParsePaginationWithMax(c, 1000)
+}
+
+// ParsePaginationWithMax parses page/page_size (or limit) with an endpoint-specific
+// maximum. Invalid or oversized explicit values use the default page size.
+func ParsePaginationWithMax(c *gin.Context, maxPageSize int) (page, pageSize int) {
 	page = 1
 	pageSize = 20
+	if maxPageSize < 1 {
+		maxPageSize = 1000
+	}
 
 	if p := c.Query("page"); p != "" {
 		if val, err := parseInt(p); err == nil && val > 0 {
@@ -181,11 +190,11 @@ func ParsePagination(c *gin.Context) (page, pageSize int) {
 
 	// 支持 page_size 和 limit 两种参数名
 	if ps := c.Query("page_size"); ps != "" {
-		if val, err := parseInt(ps); err == nil && val > 0 && val <= 1000 {
+		if val, err := parseInt(ps); err == nil && val > 0 && val <= maxPageSize {
 			pageSize = val
 		}
 	} else if l := c.Query("limit"); l != "" {
-		if val, err := parseInt(l); err == nil && val > 0 && val <= 1000 {
+		if val, err := parseInt(l); err == nil && val > 0 && val <= maxPageSize {
 			pageSize = val
 		}
 	}

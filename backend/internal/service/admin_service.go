@@ -723,7 +723,7 @@ type adminServiceImpl struct {
 	compositeResolver    *CompositeRouteResolver
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
-	// 管理端改工单标记 / 复核放行后主动失效豁免缓存，让豁免立即生效（可选依赖）
+	// 管理端人工复核放行后主动失效豁免缓存，让豁免立即生效（可选依赖；工单标记不影响豁免）
 	riskExemptionInvalidator RiskExemptionInvalidator
 	// 上游账号状态变更通知（可选依赖，未装配时不发送）
 	accountStatusNotifier AccountStatusChangeNotifier

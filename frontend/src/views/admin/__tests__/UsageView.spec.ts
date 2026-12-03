@@ -787,7 +787,7 @@ describe('admin UsageView model audit export', () => {
 		await flushPromises()
 
 		expect(exportList).toHaveBeenCalledWith(
-			expect.objectContaining({ native_compaction_v2: true }),
+			expect.objectContaining({ native_compaction_v2: true, page_size: 1000 }),
 			expect.anything()
 		)
 

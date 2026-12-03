@@ -54,6 +54,31 @@ func TestUserRepositoryGetByEmailNormalizesLegacySpacingAndCase(t *testing.T) {
 	require.Equal(t, " Legacy@Example.com ", got.Email)
 }
 
+func TestUserRepositoryGetByEmailUsesExactIndexBeforeLegacyFallback(t *testing.T) {
+	repo, client := newUserEntRepo(t)
+	ctx := context.Background()
+	created, err := client.User.Create().
+		SetEmail("exact@example.com").
+		SetUsername("exact-user").
+		SetPasswordHash("hash").
+		SetRole(service.RoleUser).
+		SetStatus(service.StatusActive).
+		Save(ctx)
+	require.NoError(t, err)
+
+	queryCount := 0
+	client.User.Intercept(dbent.InterceptFunc(func(next dbent.Querier) dbent.Querier {
+		return dbent.QuerierFunc(func(ctx context.Context, query dbent.Query) (dbent.Value, error) {
+			queryCount++
+			return next.Query(ctx, query)
+		})
+	}))
+	got, err := repo.GetByEmail(ctx, " EXACT@example.com ")
+	require.NoError(t, err)
+	require.Equal(t, created.ID, got.ID)
+	require.Equal(t, 1, queryCount, "the exact indexed lookup must not fall back on a hit")
+}
+
 func TestUserRepositoryExistsByEmailNormalizesLegacySpacingAndCase(t *testing.T) {
 	repo, _ := newUserEntRepo(t)
 	ctx := context.Background()

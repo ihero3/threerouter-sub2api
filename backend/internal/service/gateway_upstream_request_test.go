@@ -3,12 +3,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -70,4 +74,50 @@ func TestForwardCountTokensRejectsForeignOAuthAsUnsupported(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+// Scenario: 原生 Anthropic count_tokens 的 404 只是「渠道未实现该可选预检」，
+// 绝不能写入账号/模型限流；真实 429 仍须按原策略处置（进入限流判定）。
+func TestForwardCountTokens404IsUnsupportedBut429StillAppliesRateLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	newCase := func(status int, respBody string) (*httptest.ResponseRecorder, *countTokensRuntimeStateRepo) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		body := []byte(`{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}`)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+
+		repo := &countTokensRuntimeStateRepo{}
+		svc := &GatewayService{
+			cfg: &config.Config{},
+			httpUpstream: &httpUpstreamRecorder{resp: &http.Response{
+				StatusCode: status,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(respBody)),
+			}},
+			rateLimitService: &RateLimitService{accountRepo: repo, cfg: &config.Config{}},
+		}
+		account := &Account{
+			ID:          801,
+			Name:        "anthropic-apikey",
+			Platform:    PlatformAnthropic,
+			Type:        AccountTypeAPIKey,
+			Status:      StatusActive,
+			Schedulable: true,
+			Credentials: map[string]any{"api_key": "sk-ant-test"},
+		}
+		parsed := &ParsedRequest{Model: "claude-sonnet-4-5", Body: NewRequestBodyRef(body)}
+		_ = svc.ForwardCountTokens(context.Background(), c, account, parsed)
+		return w, repo
+	}
+
+	w, repo404 := newCase(http.StatusNotFound, `{"error":{"type":"not_found_error","message":"resource not found"}}`)
+	require.Equal(t, http.StatusNotFound, w.Code)
+	repo404.assertUntouched(t)
+
+	w, repo429 := newCase(http.StatusTooManyRequests, `{"error":{"type":"rate_limit_error","message":"slow down"}}`)
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+	require.NotZero(t, repo429.rateLimitCalls+repo429.modelLimitCalls,
+		"真实 429 必须照常进入限流/冷却处置，不能被 404 特判一起吞掉")
 }

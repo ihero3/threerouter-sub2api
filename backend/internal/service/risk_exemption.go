@@ -32,7 +32,11 @@ import (
 //     （注意与 ip_consistency 的 Redis fail-open 不同：那里放行是为了不误伤，
 //     这里若 fail-open 成「豁免」会让本该处罚的用户永久逃逸，方向相反。）
 
-const riskExemptionCacheTTL = 30 * time.Second
+const (
+	riskExemptionCacheTTL = 30 * time.Second
+	// Each process holds its own user set; cap the cache so one-off users cannot grow it indefinitely.
+	riskExemptionCacheMaxEntries = 16384
+)
 
 // RiskExemptionRepository 供豁免检查器查询 DB 的窄接口。
 type RiskExemptionRepository interface {
@@ -84,13 +88,33 @@ func (c *RiskExemptionChecker) IsExempt(ctx context.Context, userID int64) bool 
 	c.mu.Lock()
 	// 只覆盖未命中或已过期的项；并发回源时后来者不抢占更新鲜的结果。
 	if cur, exists := c.cache[userID]; !exists || !time.Now().Before(cur.expiresAt) {
+		if !exists && len(c.cache) >= riskExemptionCacheMaxEntries {
+			c.evictExpiredOrOverflowLocked()
+		}
 		c.cache[userID] = riskExemptionEntry{exempt: exempt, expiresAt: time.Now().Add(c.ttl)}
 	}
 	c.mu.Unlock()
 	return exempt
 }
 
-// Invalidate 主动失效某用户的豁免缓存。管理端改工单标记 / 复核放行后调用，立即生效。
+// evictExpiredOrOverflowLocked keeps the cache bounded under rapid user churn.
+// Every entry has the same cache value semantics, so arbitrary overflow eviction is safe.
+func (c *RiskExemptionChecker) evictExpiredOrOverflowLocked() {
+	now := time.Now()
+	for id, entry := range c.cache {
+		if !now.Before(entry.expiresAt) {
+			delete(c.cache, id)
+		}
+	}
+	for id := range c.cache {
+		if len(c.cache) < riskExemptionCacheMaxEntries {
+			break
+		}
+		delete(c.cache, id)
+	}
+}
+
+// Invalidate 主动失效某用户的豁免缓存。管理端人工复核放行后调用，立即生效（工单标记不影响豁免）。
 func (c *RiskExemptionChecker) Invalidate(userID int64) {
 	if c == nil {
 		return

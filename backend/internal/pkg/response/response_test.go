@@ -794,6 +794,19 @@ func TestParsePaginationBoundariesAndResponse(t *testing.T) {
 	}
 }
 
+func TestParsePaginationWithMaxAllowsEndpointBulkRead(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	_, c := newContextWithQuery("page=2&page_size=5000")
+	page, pageSize := ParsePaginationWithMax(c, 10000)
+	require.Equal(t, 2, page)
+	require.Equal(t, 5000, pageSize)
+
+	_, c = newContextWithQuery("page=2&page_size=10001")
+	page, pageSize = ParsePaginationWithMax(c, 10000)
+	require.Equal(t, 2, page)
+	require.Equal(t, 20, pageSize)
+}
+
 func Test_parseInt(t *testing.T) {
 	tests := []struct {
 		name    string

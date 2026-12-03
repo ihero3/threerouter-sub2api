@@ -621,6 +621,33 @@ func (s *UsageLogRepoSuite) TestListByUser() {
 	s.Require().Equal(int64(2), page.Total)
 }
 
+func (s *UsageLogRepoSuite) TestListByUserPaginatesNewestWithoutDuplicates() {
+	user := mustCreateUser(s.T(), s.client, &service.User{Email: "listbyuser-pages@test.com"})
+	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-listbyuser-pages", Name: "k"})
+	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "acc-listbyuser-pages"})
+
+	base := time.Date(2025, 2, 3, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 5; i++ {
+		s.createUsageLog(user, apiKey, account, i, i, 0.1, base.Add(time.Duration(i)*time.Minute))
+	}
+	first, page, err := s.repo.ListByUser(s.ctx, user.ID, pagination.PaginationParams{Page: 1, PageSize: 2})
+	s.Require().NoError(err)
+	s.Require().Len(first, 2)
+	s.Require().Equal(int64(5), page.Total)
+	second, _, err := s.repo.ListByUser(s.ctx, user.ID, pagination.PaginationParams{Page: 2, PageSize: 2})
+	s.Require().NoError(err)
+	s.Require().Len(second, 2)
+
+	seen := make(map[int64]bool, 4)
+	for _, item := range append(first, second...) {
+		s.Require().False(seen[item.ID], "pages must not overlap")
+		seen[item.ID] = true
+	}
+	s.Require().Greater(first[0].CreatedAt, first[1].CreatedAt)
+	s.Require().Greater(first[1].CreatedAt, second[0].CreatedAt)
+	s.Require().Greater(second[0].CreatedAt, second[1].CreatedAt)
+}
+
 // --- ListByAPIKey ---
 
 func (s *UsageLogRepoSuite) TestListByAPIKey() {

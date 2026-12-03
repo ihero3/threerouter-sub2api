@@ -23,7 +23,7 @@ import (
 // 同时被待复核冻结闸门拦截网关调用与建 Key）+ 把余额降到只剩 $0.03 + 写调账备注 +
 // 给用户发一封通知邮件，并中断本次请求。账号状态不再自动置为 disabled。
 //
-// 命中工单标记 / 充值付费 / 人工复核豁免 / IP 白名单的用户整体跳过本风控（见 CheckUser）。
+// 命中真实支付 / 人工复核放行 / IP 白名单的用户整体跳过本风控（见 CheckUser），工单不再豁免。
 //
 // 两个功能各有独立开关，默认都开启；存量 v1 配置在读取时一次性迁移到 v2，
 // 保证升级后线上立即生效（管理员之后再进后台关闭才会写回 v2 配置）。
@@ -131,7 +131,7 @@ const (
 	ipConsistencySkipFeatureOff = "feature_disabled"
 	// ipConsistencySkipWhitelist 放行原因：用户或 IP 命中白名单。
 	ipConsistencySkipWhitelist = "whitelisted"
-	// ipConsistencySkipExemption 放行原因：命中工单/付费/复核豁免。
+	// ipConsistencySkipExemption 放行原因：命中付费/复核豁免。
 	ipConsistencySkipExemption = "risk_exemption"
 	// ipConsistencySkipIPMatched 放行原因：客户端 IP 与注册 IP 一致。
 	ipConsistencySkipIPMatched = "client_ip_matches_register_ip"
@@ -443,7 +443,7 @@ func (s *IPConsistencyService) SetInviterRiskEvaluator(evaluator InviterFirstUse
 // 禁用本身是幂等的，扣减/发信由该键去重，因此窗口内多次换 IP 不会重复扣钱 / 重复发信。
 // IP 一致的调用直接放行，不占用该键，保证窗口内后续一旦换 IP 仍能被抓到。
 //
-// Redis 不可用、字段缺失、超过窗口、管理员、白名单与工单/复核豁免均 fail-open。
+// Redis 不可用、字段缺失、超过窗口、管理员、白名单与付费/复核豁免均 fail-open。
 //
 // 可观测性（2026-11-26 加）：每条放行路径都留下一条 debug 日志并带 skip_reason，
 // 便于排查「新号注册后立刻换 IP 却没被拦」这类工单——判定与处罚行为完全不变。
@@ -515,7 +515,7 @@ func (s *IPConsistencyService) CheckNewUserFirstUseIP(
 	if s.settingsProvider != nil {
 		settings = s.settingsProvider.GetIPConsistencySettingsCached(ctx)
 	}
-	// 与主 IP 规则同口径：两个功能都关时整条规则不生效；白名单、工单与复核豁免照旧。
+	// 与主 IP 规则同口径：两个功能都关时整条规则不生效；白名单与付费/复核豁免照旧。
 	if !settings.Enabled && !settings.BalancePenaltyEnabled {
 		logSkip(ipConsistencySkipFeatureOff, age, true)
 		return nil
@@ -582,8 +582,8 @@ func (s *IPConsistencyService) CheckUser(ctx context.Context, userID int64, role
 	if clientIP == "" || ipWhitelisted(clientIP, settings.WhitelistIPs) {
 		return nil
 	}
-	// 全局豁免：提过工单 / 充过值支付过 / 人工复核放行 / IP 白名单命中者，跳过一切自动处罚
-	// （suspect 标记 + 扣减）。白名单已在上面判断；这里查工单标记、付费与复核豁免。
+	// 全局豁免：真实支付 / 人工复核放行 / IP 白名单命中者，跳过一切自动处罚
+	// （suspect 标记 + 扣减）。白名单已在上面判断；这里查付费与复核豁免，工单不再豁免。
 	if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(ctx, userID) {
 		return nil
 	}
@@ -686,7 +686,7 @@ func (s *IPConsistencyService) ScheduleRegistrationIPCorrelationPenalty(ctx cont
 //  1. 一次性门控：每个被邀请人只评估一次（Redis SETNX + 30 天 TTL），避免递归 CTE
 //     查询落在每次 API 调用的热路径上；
 //  2. 邀请人风险判定（委托 AffiliateService：24h>5 / 累计>10 / 链深≥4 / 邮箱>25 / 旧规则）；
-//  3. 全局豁免（工单标记 / 提单 / 复核放行）与充值豁免（评估器内）；
+//  3. 全局豁免（真实支付 / 人工复核放行，工单不豁免）与充值豁免（评估器内）；
 //  4. 命中则给邀请人打 suspect + 走独立幂等键异步扣到 floor + 邮件。
 //
 // 全程非阻断、fail-open：任何依赖缺失或失败都只影响处罚本身，不影响被邀请人的请求。
@@ -713,7 +713,7 @@ func (s *IPConsistencyService) EvaluateInviterRiskOnFirstUse(ctx context.Context
 		if inviterID <= 0 || len(reasons) == 0 {
 			return
 		}
-		// 工单 / 复核豁免针对「被处罚的邀请人」；与评估器内的充值豁免互补。
+		// 付费 / 复核豁免针对「被处罚的邀请人」；与评估器内的充值豁免互补。
 		if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(bgCtx, inviterID) {
 			return
 		}

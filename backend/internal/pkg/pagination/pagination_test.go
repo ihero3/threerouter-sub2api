@@ -59,7 +59,8 @@ func TestPaginationParamsLimit(t *testing.T) {
 		{name: "negative falls back to default", pageSize: -1, want: 20},
 		{name: "normal value keeps", pageSize: 50, want: 50},
 		{name: "max value keeps", pageSize: 1000, want: 1000},
-		{name: "beyond max clamps to 1000", pageSize: 1500, want: 1000},
+		{name: "bulk page keeps", pageSize: 5000, want: 5000},
+		{name: "beyond bulk max clamps", pageSize: MaxPageSize + 1, want: MaxPageSize},
 	}
 
 	for _, tt := range tests {
@@ -86,7 +87,7 @@ func TestPaginationParamsOffsetUsesNormalizedLimit(t *testing.T) {
 		{name: "zero page size uses default", page: 2, pageSize: 0, want: 20},
 		{name: "negative page size uses default", page: 2, pageSize: -1, want: 20},
 		{name: "normal values", page: 3, pageSize: 50, want: 100},
-		{name: "page size beyond max is clamped", page: 2, pageSize: 1500, want: 1000},
+		{name: "bulk page size keeps", page: 2, pageSize: 1500, want: 1500},
 		{name: "max int page saturates", page: math.MaxInt, pageSize: 20, want: (math.MaxInt/20 - 1) * 20},
 		{name: "max int page with odd page size saturates", page: math.MaxInt, pageSize: 21, want: (math.MaxInt/21 - 1) * 21},
 		{name: "max int page with max page size saturates", page: math.MaxInt, pageSize: 1000, want: (math.MaxInt/1000 - 1) * 1000},

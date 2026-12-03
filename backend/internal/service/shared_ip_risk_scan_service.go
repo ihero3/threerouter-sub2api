@@ -193,7 +193,7 @@ func (s *SharedIPRiskScanService) scanTier(ctx context.Context, minUsers int, wi
 		if userID <= 0 {
 			continue
 		}
-		// 全局豁免：工单 / 复核放行 / 白名单命中者跳过，不打标不扣钱。
+		// 全局豁免：真实支付 / 人工复核放行 / 白名单命中者跳过，不打标不扣钱（工单不豁免）。
 		if s.exemptCheck != nil && s.exemptCheck.IsExempt(ctx, userID) {
 			continue
 		}

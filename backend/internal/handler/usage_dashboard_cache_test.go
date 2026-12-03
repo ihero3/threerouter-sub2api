@@ -110,6 +110,21 @@ func TestUserDashboardStatsCachePrunesExpiredEntriesOnLoad(t *testing.T) {
 	require.Contains(t, cache.entries, int64(2))
 }
 
+func TestUserDashboardStatsCacheIsBounded(t *testing.T) {
+	cache := newUserDashboardStatsCache(time.Hour)
+	for id := int64(1); id <= userDashboardStatsCacheMaxEntries+8; id++ {
+		_, _, err := cache.getOrLoad(context.Background(), id, func() (*usagestats.UserDashboardStats, error) {
+			return &usagestats.UserDashboardStats{TotalRequests: id}, nil
+		})
+		require.NoError(t, err)
+	}
+
+	cache.mu.RLock()
+	size := len(cache.entries)
+	cache.mu.RUnlock()
+	require.LessOrEqual(t, size, userDashboardStatsCacheMaxEntries)
+}
+
 func TestUserDashboardStatsCacheWaiterCancellationDoesNotCancelSharedLoad(t *testing.T) {
 	cache := newUserDashboardStatsCache(time.Minute)
 	started := make(chan struct{})

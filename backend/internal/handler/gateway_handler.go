@@ -2311,7 +2311,8 @@ func (h *GatewayHandler) errorResponseWithCode(c *gin.Context, status int, errTy
 
 // CountTokens handles token counting endpoint
 // POST /v1/messages/count_tokens
-// 特点：校验订阅/余额，但不计算并发、不记录使用量
+// 特点：校验订阅/余额，但不计算并发、不记录使用量。仅原生 Anthropic 渠道仍转发上游：
+// 真实 429/529 照常进入账号健康策略，404 只表示渠道未实现这个可选预检端点。
 func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	// 从context获取apiKey和user（ApiKeyAuth中间件已设置）
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)

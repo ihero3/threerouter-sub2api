@@ -192,7 +192,7 @@ func TestSharedIPScan_SkipsExemptUsers(t *testing.T) {
 	}}
 	writer := &fakeSharedIPMarkWriter{}
 	penalty := &fakeSharedIPPenalty{}
-	exempt := &fakeExemptionCheck{exempt: map[int64]bool{2: true}} // 用户 2 提过工单/复核豁免
+	exempt := &fakeExemptionCheck{exempt: map[int64]bool{2: true}} // 用户 2 命中付费/复核豁免
 	svc := newScanServiceForTest(lister, writer, penalty, exempt)
 
 	svc.runOnce()

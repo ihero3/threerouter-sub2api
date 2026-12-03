@@ -82,6 +82,38 @@ const mediaTaskMediaKindIndex = "idx_media_tasks_media_kind_status_created_id"
 const userAffiliateInviterCreatedIndexMigration = "264_add_user_affiliates_inviter_created_index_notx.sql"
 const userAffiliateInviterCreatedIndex = "idx_user_affiliates_inviter_created"
 const hotQueryIndexesMigration = "265_add_hot_query_indexes_notx.sql"
+const usageLogUserCreatedIndexMigration = "267_desc_usage_log_user_created_id_notx.sql"
+const usageLogAPIKeyCreatedIndexMigration = "268_desc_usage_log_api_key_created_id_notx.sql"
+const usageLogAccountCreatedIndexMigration = "269_desc_usage_log_account_created_id_notx.sql"
+const usageLogUserCreatedDescIndexMigration = "270_desc_usage_log_user_created_notx.sql"
+const usageLogIPCreatedIndexMigration = "272_add_usage_log_ip_created_notx.sql"
+const opsErrorModelIndexMigration = "273_add_ops_error_log_search_indexes_notx.sql"
+const opsErrorStatusIndexMigration = "274_add_ops_error_log_status_index_notx.sql"
+const opsErrorCreatedIDIndexMigration = "275_add_ops_error_log_created_id_index_notx.sql"
+const opsErrorAPIKeyIndexMigration = "276_add_ops_error_log_api_key_index_notx.sql"
+const affiliateLedgerActionCreatedIndexMigration = "277_add_affiliate_ledger_action_created_index_notx.sql"
+
+var opsErrorListIndexes = []string{
+	"idx_ops_error_logs_created_id",
+	"idx_ops_error_logs_api_key_created_id",
+}
+
+var affiliateLedgerActionCreatedIndexes = []string{
+	"idx_user_affiliate_ledger_action_created_id",
+}
+
+var usageLogDescendingIndexes = []string{
+	"idx_usage_logs_user_created_id_desc",
+	"idx_usage_logs_api_key_created_id_desc",
+	"idx_usage_logs_account_created_id_desc",
+	"idx_usage_logs_user_created_desc",
+}
+
+var hotSearchIndexes = []string{
+	"idx_usage_logs_ip_created",
+	"idx_ops_error_logs_requested_model_created",
+	"idx_ops_error_logs_status_refined_created",
+}
 
 var hotQueryIndexes = []string{
 	"idx_usage_logs_group_created_id",
@@ -381,6 +413,15 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		return dropInvalidIndexIfPresent(ctx, db, userAffiliateInviterCreatedIndex)
 	case hotQueryIndexesMigration:
 		return dropInvalidIndexesIfPresent(ctx, db, hotQueryIndexes)
+	case usageLogUserCreatedIndexMigration, usageLogAPIKeyCreatedIndexMigration,
+		usageLogAccountCreatedIndexMigration, usageLogUserCreatedDescIndexMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, usageLogDescendingIndexes)
+	case usageLogIPCreatedIndexMigration, opsErrorModelIndexMigration, opsErrorStatusIndexMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, hotSearchIndexes)
+	case opsErrorCreatedIDIndexMigration, opsErrorAPIKeyIndexMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, opsErrorListIndexes)
+	case affiliateLedgerActionCreatedIndexMigration:
+		return dropInvalidIndexesIfPresent(ctx, db, affiliateLedgerActionCreatedIndexes)
 	default:
 		return nil
 	}

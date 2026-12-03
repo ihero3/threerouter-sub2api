@@ -656,10 +656,10 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_CountTokens404PassthroughNotE
 			wantPassthrough: true,
 		},
 		{
-			name:            "404 generic not found does not passthrough",
+			name:            "404 generic not found also signals unsupported endpoint",
 			statusCode:      http.StatusNotFound,
 			respBody:        `{"error":{"message":"resource not found","type":"not_found_error"}}`,
-			wantPassthrough: false,
+			wantPassthrough: true,
 		},
 		{
 			name:            "400 Invalid URL does not passthrough",

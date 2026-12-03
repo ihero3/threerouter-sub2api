@@ -215,6 +215,18 @@ type UserRepository interface {
 	DisableTotp(ctx context.Context, userID int64) error
 }
 
+// UserUsageMeta is derived from usage_logs for admin user views.
+type UserUsageMeta struct {
+	LastUsedAt *time.Time
+	LastUsedIP string
+}
+
+// UserUsageMetaBatchReader is an optional repository capability. Older stubs and
+// alternative stores can keep using the two legacy methods.
+type UserUsageMetaBatchReader interface {
+	GetLatestUsageMetaByUserIDs(ctx context.Context, userIDs []int64) (map[int64]UserUsageMeta, error)
+}
+
 // UserRiskMarkRepository 是生产用户仓储为 IP 一致性风控提供的可选能力。
 // 独立于 UserRepository，避免无关测试桩被迫实现。
 type UserRiskMarkRepository interface {

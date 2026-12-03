@@ -97,19 +97,55 @@ func (r *opsRepository) BatchInsertErrorLogs(ctx context.Context, inputs []*serv
 	if err != nil {
 		return 0, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
 
-	stmt, err := tx.PrepareContext(ctx, insertOpsErrorLogSQL)
+	// 用 COPY 代替逐行 INSERT：错误风暴时插入次数从「行数」降到 1 次 COPY，
+	// 大幅降低往返与事务持锁时间。
+	stmt, err := tx.PrepareContext(ctx, pq.CopyIn(
+		"ops_error_logs",
+		"request_id",
+		"client_request_id",
+		"user_id",
+		"api_key_id",
+		"account_id",
+		"group_id",
+		"client_ip",
+		"platform",
+		"model",
+		"request_path",
+		"stream",
+		"inbound_endpoint",
+		"upstream_endpoint",
+		"requested_model",
+		"upstream_model",
+		"request_type",
+		"user_agent",
+		"error_phase",
+		"error_type",
+		"severity",
+		"status_code",
+		"is_business_limited",
+		"is_count_tokens",
+		"error_message",
+		"error_body",
+		"error_source",
+		"error_owner",
+		"upstream_status_code",
+		"upstream_error_message",
+		"upstream_error_detail",
+		"upstream_errors",
+		"auth_latency_ms",
+		"routing_latency_ms",
+		"upstream_latency_ms",
+		"response_latency_ms",
+		"time_to_first_token_ms",
+		"created_at",
+		"api_key_prefix",
+		"request_preview",
+	))
 	if err != nil {
+		_ = tx.Rollback()
 		return 0, err
 	}
-	defer func() {
-		_ = stmt.Close()
-	}()
 
 	var inserted int64
 	for _, input := range inputs {
@@ -117,9 +153,21 @@ func (r *opsRepository) BatchInsertErrorLogs(ctx context.Context, inputs []*serv
 			continue
 		}
 		if _, err = stmt.ExecContext(ctx, opsInsertErrorLogArgs(input)...); err != nil {
+			_ = stmt.Close()
+			_ = tx.Rollback()
 			return inserted, err
 		}
 		inserted++
+	}
+
+	if _, err = stmt.ExecContext(ctx); err != nil {
+		_ = stmt.Close()
+		_ = tx.Rollback()
+		return inserted, err
+	}
+	if err = stmt.Close(); err != nil {
+		_ = tx.Rollback()
+		return inserted, err
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -1012,17 +1060,17 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 	}
 
 	if q := strings.TrimSpace(filter.Query); q != "" {
-		like := "%" + q + "%"
+		like := "%" + escapeLikePattern(q) + "%"
 		args = append(args, like)
 		n := itoa(len(args))
-		clauses = append(clauses, "(e.request_id ILIKE $"+n+" OR e.client_request_id ILIKE $"+n+" OR e.error_message ILIKE $"+n+")")
+		clauses = append(clauses, "(e.request_id ILIKE $"+n+" ESCAPE '\\' OR e.client_request_id ILIKE $"+n+" ESCAPE '\\' OR e.error_message ILIKE $"+n+" ESCAPE '\\')")
 	}
 
 	if userQuery := strings.TrimSpace(filter.UserQuery); userQuery != "" {
-		like := "%" + userQuery + "%"
+		like := "%" + escapeLikePattern(userQuery) + "%"
 		args = append(args, like)
 		n := itoa(len(args))
-		clauses = append(clauses, "EXISTS (SELECT 1 FROM users u WHERE u.id = e.user_id AND u.email ILIKE $"+n+")")
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM users u WHERE u.id = e.user_id AND u.email ILIKE $"+n+" ESCAPE '\\')")
 	}
 
 	if filter.UserID != nil && *filter.UserID > 0 {
@@ -1039,8 +1087,11 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 			args = append(args, "%"+escapeLikePattern(m)+"%")
 			clauses = append(clauses, "COALESCE(e.requested_model, e.model, '') ILIKE $"+itoa(len(args)))
 		} else {
+			// 精确匹配必须与排序/展示表达式保持一致（见 opsErrorLogsOrderBy），
+			// 才能命中表达式索引 idx_ops_error_logs_requested_model_created；
+			// 否则该过滤会退化为全表扫描。
 			args = append(args, m)
-			clauses = append(clauses, "COALESCE(e.requested_model, e.model, '') = $"+itoa(len(args)))
+			clauses = append(clauses, "COALESCE(NULLIF(TRIM(e.requested_model), ''), e.model) = $"+itoa(len(args)))
 		}
 	}
 	if filter.ExcludeCountTokens {
@@ -1104,7 +1155,9 @@ func buildOpsSystemLogsWhere(filter *service.OpsSystemLogFilter) (string, []any,
 		}
 		if v := strings.ToLower(strings.TrimSpace(filter.Level)); v != "" {
 			args = append(args, v)
-			clauses = append(clauses, "LOWER(COALESCE(l.level,'')) = $"+itoa(len(args)))
+			// level 入库时已统一转小写（见 BatchInsertSystemLogs），此处直接等值比较即可命中
+			// idx_ops_system_logs_level_created_at；用 LOWER(COALESCE(...)) 会包成函数表达式而失配。
+			clauses = append(clauses, "l.level = $"+itoa(len(args)))
 			hasConstraint = true
 		}
 		if v := strings.TrimSpace(filter.Component); v != "" {

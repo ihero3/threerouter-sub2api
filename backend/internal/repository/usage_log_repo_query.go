@@ -14,6 +14,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/schema/mixins"
 	dbuser "github.com/Wei-Shaw/sub2api/ent/user"
 	dbusersub "github.com/Wei-Shaw/sub2api/ent/usersubscription"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -186,6 +187,43 @@ func (r *usageLogRepository) listUsageLogsWithPagination(ctx context.Context, wh
 	limitPos := len(args) + 1
 	offsetPos := len(args) + 2
 	listArgs := append(append([]any{}, args...), params.Limit(), params.Offset())
+	if params.Page > 1 && (strings.TrimSpace(params.SortBy) == "" || strings.EqualFold(strings.TrimSpace(params.SortBy), "created_at")) {
+		// A cursor lookup at the preceding page's end avoids walking all skipped
+		// usage_logs rows through a large OFFSET.
+		order := strings.ToUpper(params.NormalizedSortOrder(pagination.SortOrderDesc))
+		operator := "<"
+		if order == "ASC" {
+			operator = ">"
+		}
+		cursorOffsetPos := len(args) + 2
+		listLimitPos := len(args) + 3
+		keysetQuery := fmt.Sprintf(`
+			WITH page_cursor AS (
+				SELECT created_at, id
+				FROM usage_logs
+				WHERE %s
+				ORDER BY created_at %s, id %s
+				LIMIT 1 OFFSET $%d
+			)
+			SELECT %s
+			FROM usage_logs
+			WHERE TRUE
+			  AND %s
+			  AND (created_at, id) %s (
+				SELECT ROW(created_at, id) FROM page_cursor
+			)
+			ORDER BY created_at %s, id %s
+			LIMIT $%d`, whereClause, order, order, cursorOffsetPos,
+			usageLogSelectColumns, whereClause, operator, order, order, listLimitPos)
+		keysetArgs := append(append([]any{}, args...), 1, params.Offset()-params.Limit(), params.Limit())
+		logs, err := r.queryUsageLogs(ctx, keysetQuery, keysetArgs...)
+		if err == nil {
+			return logs, paginationResultFromTotal(total, params), nil
+		}
+		// Fall back to OFFSET when the database rejects row comparison, rather than
+		// turning an optional optimization into an API failure.
+		logger.LegacyPrintf("repository.usage_logs", "keyset pagination failed, falling back to offset: err=%v", err)
+	}
 	query := fmt.Sprintf("SELECT %s FROM usage_logs %s ORDER BY %s LIMIT $%d OFFSET $%d", usageLogSelectColumns, whereClause, usageLogOrderBy(params), limitPos, offsetPos)
 	logs, err := r.queryUsageLogs(ctx, query, listArgs...)
 	if err != nil {

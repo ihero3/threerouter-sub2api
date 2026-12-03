@@ -9,6 +9,8 @@ import (
 const (
 	SortOrderAsc  = "asc"
 	SortOrderDesc = "desc"
+	// MaxPageSize is the upper bound for explicit bulk readers such as exports.
+	MaxPageSize = 10000
 )
 
 // PaginationParams 分页参数
@@ -54,8 +56,8 @@ func (p PaginationParams) Limit() int {
 	if p.PageSize < 1 {
 		return 20
 	}
-	if p.PageSize > 1000 {
-		return 1000
+	if p.PageSize > MaxPageSize {
+		return MaxPageSize
 	}
 	return p.PageSize
 }

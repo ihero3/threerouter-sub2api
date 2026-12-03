@@ -125,7 +125,7 @@ func TestInviterFirstUse_NoHitDoesNothing(t *testing.T) {
 	}
 }
 
-// TestInviterFirstUse_ExemptionSkipsPenalty 邀请人工单/复核豁免时不处罚。
+// TestInviterFirstUse_ExemptionSkipsPenalty 邀请人命中付费/复核豁免时不处罚。
 func TestInviterFirstUse_ExemptionSkipsPenalty(t *testing.T) {
 	svc, _, penalty, marker, evaluator := newInviterFirstUseFixture()
 	evaluator.inviterID = 99

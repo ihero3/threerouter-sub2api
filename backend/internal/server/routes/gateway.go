@@ -321,8 +321,8 @@ func RegisterGatewayRoutes(
 		})
 		// System One carries only JSON text, so it uses the text body limit.
 		gateway.POST("/systemone", textBodyLimit, h.Gateway.SystemOne)
-		// /v1/messages/count_tokens: OpenAI bridges upstream, Grok estimates
-		// locally, and Anthropic-compatible platforms retain their existing path.
+		// /v1/messages/count_tokens: OpenAI-compatible groups（含 CN 供应商）与 Grok
+		// 全部本地估算，Anthropic 原生渠道保留既有转发路径。
 		gateway.POST("/messages/count_tokens", countTokensHandler)
 		// Codex CLI / Codex app refresh their model picker from the provider's
 		// /models endpoint with a client_version query and expect the ChatGPT

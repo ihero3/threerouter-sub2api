@@ -44,6 +44,22 @@ func NewUsageHandler(
 	}
 }
 
+// Keep interactive usage tables bounded while allowing explicit export pages
+// (using exact_total=true) to fetch larger batches without repeated round trips.
+func parseUsageListPageSize(c *gin.Context, exactTotal bool) (int, int) {
+	// This endpoint has an explicit export mode, so it safely accepts up to
+	// MaxPageSize; interactive requests are narrowed below after parsing.
+	page, pageSize := response.ParsePaginationWithMax(c, pagination.MaxPageSize)
+	limit := 1000
+	if exactTotal {
+		limit = pagination.MaxPageSize
+	}
+	if pageSize > limit {
+		pageSize = limit
+	}
+	return page, pageSize
+}
+
 // CreateUsageCleanupTaskRequest represents cleanup task creation request
 type CreateUsageCleanupTaskRequest struct {
 	StartDate   string  `json:"start_date"`
@@ -62,7 +78,6 @@ type CreateUsageCleanupTaskRequest struct {
 // List handles listing all usage records with filters
 // GET /api/v1/admin/usage
 func (h *UsageHandler) List(c *gin.Context) {
-	page, pageSize := response.ParsePagination(c)
 	exactTotal := false
 	if exactTotalRaw := strings.TrimSpace(c.Query("exact_total")); exactTotalRaw != "" {
 		parsed, err := strconv.ParseBool(exactTotalRaw)
@@ -72,6 +87,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 		}
 		exactTotal = parsed
 	}
+	page, pageSize := parseUsageListPageSize(c, exactTotal)
 
 	// Parse filters
 	var userID, apiKeyID, accountID, groupID int64
@@ -227,6 +243,9 @@ func (h *UsageHandler) ListIPUsers(c *gin.Context) {
 		return
 	}
 	page, pageSize := response.ParsePagination(c)
+	if pageSize > 1000 {
+		pageSize = 1000
+	}
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize}
 
 	users, result, err := h.usageService.ListUsersByIP(c.Request.Context(), ip, params)
@@ -247,6 +266,9 @@ func (h *UsageHandler) ListIPAccountRanking(c *gin.Context) {
 		return
 	}
 	page, pageSize := response.ParsePagination(c)
+	if pageSize > 1000 {
+		pageSize = 1000
+	}
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize}
 
 	items, result, err := h.usageService.ListIPAccountRanking(c.Request.Context(), startTime, endTime, params)

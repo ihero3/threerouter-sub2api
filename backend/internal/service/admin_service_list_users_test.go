@@ -18,7 +18,9 @@ type userRepoStubForListUsers struct {
 	err                   error
 	listWithFiltersParams pagination.PaginationParams
 	lastUsedByUserID      map[int64]*time.Time
+	lastIPByUserID        map[int64]string
 	lastUsedErr           error
+	batchUsageCalls       int
 }
 
 func (s *userRepoStubForListUsers) ListWithFilters(_ context.Context, params pagination.PaginationParams, _ UserListFilters) ([]User, *pagination.PaginationResult, error) {
@@ -43,6 +45,21 @@ func (s *userRepoStubForListUsers) GetLatestUsedAtByUserIDs(_ context.Context, u
 	for _, userID := range userIDs {
 		if ts, ok := s.lastUsedByUserID[userID]; ok {
 			result[userID] = ts
+		}
+	}
+	return result, nil
+}
+
+func (s *userRepoStubForListUsers) GetLatestUsageMetaByUserIDs(_ context.Context, userIDs []int64) (map[int64]UserUsageMeta, error) {
+	s.batchUsageCalls++
+	if s.lastUsedErr != nil {
+		return nil, s.lastUsedErr
+	}
+	result := make(map[int64]UserUsageMeta, len(userIDs))
+	for _, userID := range userIDs {
+		result[userID] = UserUsageMeta{
+			LastUsedAt: s.lastUsedByUserID[userID],
+			LastUsedIP: s.lastIPByUserID[userID],
 		}
 	}
 	return result, nil
@@ -182,6 +199,26 @@ func TestAdminService_ListUsers_PopulatesLastUsedAt(t *testing.T) {
 	require.Len(t, users, 1)
 	require.NotNil(t, users[0].LastUsedAt)
 	require.WithinDuration(t, lastUsed, *users[0].LastUsedAt, time.Second)
+	require.Equal(t, 1, userRepo.batchUsageCalls)
+}
+
+func TestAdminService_GetUserLoadsUsageMetadataInOneBatch(t *testing.T) {
+	lastUsed := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	userRepo := &userRepoStubForListUsers{
+		userRepoStub: userRepoStub{usersByID: map[int64]*User{101: &User{ID: 101, Email: "one@example.com"}}},
+		lastUsedByUserID: map[int64]*time.Time{
+			101: &lastUsed,
+		},
+		lastIPByUserID: map[int64]string{101: "203.0.113.29"},
+	}
+	svc := &adminServiceImpl{userRepo: userRepo}
+
+	user, err := svc.GetUser(context.Background(), 101)
+	require.NoError(t, err)
+	require.NotNil(t, user.LastUsedAt)
+	require.WithinDuration(t, lastUsed, *user.LastUsedAt, time.Second)
+	require.Equal(t, "203.0.113.29", user.LastUsedIP)
+	require.Equal(t, 1, userRepo.batchUsageCalls)
 }
 
 func (s *userRepoStubForListUsers) GetLatestUsedIPByUserIDs(_ context.Context, _ []int64) (map[int64]string, error) {
