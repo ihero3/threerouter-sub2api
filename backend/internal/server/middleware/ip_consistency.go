@@ -61,6 +61,11 @@ func enforceInviterFirstUseRisk(c *gin.Context, ipConsistency *service.IPConsist
 	ipConsistency.EvaluateInviterRiskOnFirstUse(c.Request.Context(), userID)
 }
 
+// newUserFirstUseIPRuleEnabled 新用户注册后 3 分钟 IP 严格规则的开关。
+// 2026-12-04 起暂时关闭：规则过严，正常用户注册后切换网络（如 WiFi → 蜂窝）即被重罚。
+// 恢复时改回 true 即可，service 层实现保持不变。
+const newUserFirstUseIPRuleEnabled = false
+
 // enforceNewUserFirstUseIP 校验新用户注册 IP 严格规则（注册后 3 分钟内任意一次调用）；
 // 返回 false 表示请求已中断。只在 API Key 鉴权链路调用，JWT 控制台链路不参与。
 func enforceNewUserFirstUseIP(
@@ -69,6 +74,9 @@ func enforceNewUserFirstUseIP(
 	user *service.User,
 	googleStyle bool,
 ) bool {
+	if !newUserFirstUseIPRuleEnabled {
+		return true
+	}
 	if ipConsistency == nil || user == nil {
 		return true
 	}

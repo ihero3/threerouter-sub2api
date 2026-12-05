@@ -457,41 +457,25 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// 记录设备指纹流水：只在建号成功后写入，供后续注册按同设备 24 小时窗口计数。
 	// 指纹由 handler 注入 ctx，不改变本函数签名及其调用点。
 	s.RecordRegistrationDeviceFingerprint(ctx, user.ID, registerIP)
-	// 同注册 IP 24h 关联账号数超阈值 → suspect 打标 + 自动扣费 + 通知邮件（用户拍板 2026-11-20）。
-	// 回溯补打标（用户拍板 2026-11-21）：阈值命中时把窗口内同注册 IP 的全部账号一并
-	// suspect + 扣到 floor + 邮件，消除「先注册的老号永不打标」的盲区。打标只升不降且
-	// 处罚幂等（24h 冷却），重复扫描/注册不会重复扣钱。
-	// 与设备指纹硬拒（registration_device_fingerprint_limit）互补：IP 维度用更宽的
-	// 24h 窗口做团伙识别，扣减走 IP 一致性同款通道（异步、幂等、复核可返还）。
-	if s.affiliateService != nil && registerIP != "" {
+	// 同注册 IP 24h 关联账号数超阈值 → 统一内核处置（suspect + 扣费 + 邮件）。
+	// 回溯补打标（用户拍板 2026-11-21）：阈值命中时把窗口内同注册 IP 的全部账号一并处理。
+	// 2026-12-04 起处置收敛到 IPConsistencyService.MarkIPClusterAbuse（B4/B5 统一内核），
+	// 与周期扫描共用同一幂等键，消除重复扣费。
+	if s.ipConsistency != nil && registerIP != "" {
 		if ipRepo, ok := s.userRepo.(RegistrationIPQuotaRepository); ok {
 			if cnt, ipErr := ipRepo.CountUsersByRegisterIP(ctx, registerIP, time.Now().Add(-24*time.Hour)); ipErr == nil && cnt >= AffiliateRiskRegistrationIPCorrelationThreshold {
+				var ids []int64
 				if lister, ok := s.userRepo.(RegistrationIPLister); ok {
-					ids, listErr := lister.ListUserIDsByRegisterIP(ctx, registerIP, time.Now().Add(-24*time.Hour))
+					var listErr error
+					ids, listErr = lister.ListUserIDsByRegisterIP(ctx, registerIP, time.Now().Add(-24*time.Hour))
 					if listErr != nil {
 						logger.LegacyPrintf("service.auth", "[Auth] Failed to list users by register IP %s: %v", registerIP, listErr)
-						ids = []int64{user.ID}
-					}
-					if len(ids) == 0 {
-						ids = []int64{user.ID}
-					}
-					for _, correlatedID := range ids {
-						if correlatedID <= 0 {
-							continue
-						}
-						s.affiliateService.MarkUserRisk(ctx, correlatedID, AffiliateRiskLevelSuspect, []string{AffiliateRiskReasonRegistrationIPCorrelation})
-						// 自动处罚：扣到 floor + 邮件（异步幂等；ipConsistency 未注入时跳过，不阻断注册）。
-						if s.ipConsistency != nil {
-							s.ipConsistency.ScheduleRegistrationIPCorrelationPenalty(ctx, correlatedID)
-						}
-					}
-				} else {
-					// 仓储不支持列表查询时退化为旧行为：只处理当前新号。
-					s.affiliateService.MarkUserRisk(ctx, user.ID, AffiliateRiskLevelSuspect, []string{AffiliateRiskReasonRegistrationIPCorrelation})
-					if s.ipConsistency != nil {
-						s.ipConsistency.ScheduleRegistrationIPCorrelationPenalty(ctx, user.ID)
 					}
 				}
+				if len(ids) == 0 {
+					ids = []int64{user.ID}
+				}
+				s.ipConsistency.MarkIPClusterAbuse(ctx, ids, AffiliateRiskReasonRegistrationIPCorrelation)
 			}
 		}
 	}
@@ -1534,14 +1518,11 @@ func (s *AuthService) registrationIPQuota(ctx context.Context, registerIP string
 
 // registrationIPMonthlyQuota 返回当前生效的「同一 IP 3 天滚动窗口注册数」配额。
 // 与 6 小时档共用同一开关；limit <= 0 表示未启用。
+//
+// 2026-12-04 起 3 天档暂时关闭：窗口过长且收益有限，改为固定返回 0（未启用）。
+// 同时因 limit 恒为 0，建号事务内的月度配额复查也会被跳过。恢复时删除下面这行即可。
 func (s *AuthService) registrationIPMonthlyQuota(ctx context.Context, registerIP string) (int, time.Time) {
-	if s == nil || s.settingService == nil || strings.TrimSpace(registerIP) == "" {
-		return 0, time.Time{}
-	}
-	if !s.settingService.IsRegistrationIPQuotaEnabled(ctx) {
-		return 0, time.Time{}
-	}
-	return s.settingService.GetRegistrationIPQuotaMonthlyLimit(ctx), time.Now().Add(-RegistrationIPQuotaMonthlyWindow)
+	return 0, time.Time{}
 }
 
 // GetRegistrationIPHourlyLimit 返回同一 IP 每小时允许注册的账号数上限。

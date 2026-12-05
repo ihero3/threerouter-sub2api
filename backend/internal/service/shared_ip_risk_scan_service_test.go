@@ -9,7 +9,7 @@ import (
 
 // ---------------- 共享 IP 风险扫描单测（不依赖 DB / Redis） ----------------
 
-// listCall 记录一次 ListUserIDsBySharedIP 的查询参数，用于断言双档口径。
+// listCall 记录一次查询的参数，用于断言双档口径。
 type listCall struct {
 	minUsers int
 	window   time.Duration
@@ -26,7 +26,7 @@ type fakeSharedIPLister struct {
 	calls []listCall
 }
 
-func (f *fakeSharedIPLister) ListUserIDsBySharedIP(_ context.Context, minUsers int, window time.Duration) ([]int64, error) {
+func (f *fakeSharedIPLister) ListUserIDsBySharedIPAnySource(_ context.Context, minUsers int, window time.Duration) ([]int64, error) {
 	f.calls = append(f.calls, listCall{minUsers: minUsers, window: window})
 	if len(f.queue) == 0 {
 		return nil, nil
@@ -36,13 +36,37 @@ func (f *fakeSharedIPLister) ListUserIDsBySharedIP(_ context.Context, minUsers i
 	return r.ids, r.err
 }
 
-// TestSharedIPScan_DoubleTierQueryParams 锁死双档口径：先查 1 天 ≥3（快速档 suspect），
-// 再查 10 天 ≥5（长期档 abnormal 自动禁用）。改口径必须有意为之并同步本测试。
+// fakeClusterMarker 记录 MarkIPClusterAbuse 的调用。
+type fakeClusterMarker struct {
+	mu     sync.Mutex
+	calls  []clusterMarkCall
+}
+
+type clusterMarkCall struct {
+	userIDs []int64
+	reason  string
+}
+
+func (f *fakeClusterMarker) MarkIPClusterAbuse(_ context.Context, userIDs []int64, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, clusterMarkCall{userIDs: userIDs, reason: reason})
+}
+
+func (f *fakeClusterMarker) snapshot() []clusterMarkCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]clusterMarkCall, len(f.calls))
+	copy(out, f.calls)
+	return out
+}
+
+// TestSharedIPScan_DoubleTierQueryParams 锁死双档口径：先查 1 天 ≥3（快速档），
+// 再查 10 天 ≥5（长期档）。改口径必须有意为之并同步本测试。
 func TestSharedIPScan_DoubleTierQueryParams(t *testing.T) {
 	lister := &fakeSharedIPLister{queue: []listResult{{}, {}}}
-	writer := &fakeSharedIPMarkWriter{}
-	penalty := &fakeSharedIPPenalty{}
-	svc := newScanServiceForTest(lister, writer, penalty, &fakeExemptionCheck{})
+	marker := &fakeClusterMarker{}
+	svc := NewSharedIPRiskScanService(lister, marker)
 
 	svc.runOnce()
 
@@ -75,45 +99,11 @@ func TestSharedIPScan_TierConstants(t *testing.T) {
 	}
 }
 
-type fakeSharedIPMarkWriter struct {
-	mu    sync.Mutex
-	marks []UserRiskMark
+func newScanServiceForTest(lister *fakeSharedIPLister, marker *fakeClusterMarker) *SharedIPRiskScanService {
+	return NewSharedIPRiskScanService(lister, marker)
 }
 
-func (f *fakeSharedIPMarkWriter) BumpUserRiskMarksBatch(_ context.Context, marks []UserRiskMark) {
-	f.mu.Lock()
-	f.marks = append(f.marks, marks...)
-	f.mu.Unlock()
-}
-
-func (f *fakeSharedIPMarkWriter) snapshot() []UserRiskMark {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]UserRiskMark, len(f.marks))
-	copy(out, f.marks)
-	return out
-}
-
-type fakeSharedIPPenalty struct {
-	mu    sync.Mutex
-	calls []int64
-}
-
-func (f *fakeSharedIPPenalty) ApplyIPBalancePenalty(_ context.Context, userID int64, _ float64, _ string, _ bool) error {
-	f.mu.Lock()
-	f.calls = append(f.calls, userID)
-	f.mu.Unlock()
-	return nil
-}
-
-func (f *fakeSharedIPPenalty) snapshot() []int64 {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]int64, len(f.calls))
-	copy(out, f.calls)
-	return out
-}
-
+// fakeExemptionCheck 供 IP 一致性相关测试复用。
 type fakeExemptionCheck struct {
 	exempt map[int64]bool
 }
@@ -123,106 +113,58 @@ func (f *fakeExemptionCheck) IsExempt(_ context.Context, userID int64) bool {
 }
 func (f *fakeExemptionCheck) Invalidate(_ int64) {}
 
-func newScanServiceForTest(lister *fakeSharedIPLister, writer *fakeSharedIPMarkWriter, penalty *fakeSharedIPPenalty, exempt RiskExemptionCheck) *SharedIPRiskScanService {
-	return NewSharedIPRiskScanService(lister, writer, penalty, exempt, nil)
-}
-
-// TestSharedIPScan_ShortTierMarksSuspect 快速档命中 → suspect + 扣费。
+// TestSharedIPScan_ShortTierMarksSuspect 快速档命中 → 统一内核处置（suspect + 扣费）。
 func TestSharedIPScan_ShortTierMarksSuspect(t *testing.T) {
 	lister := &fakeSharedIPLister{queue: []listResult{
 		{ids: []int64{1, 2, 3}}, // 快速档命中
 		{},                      // 长期档无命中
 	}}
-	writer := &fakeSharedIPMarkWriter{}
-	penalty := &fakeSharedIPPenalty{}
-	svc := newScanServiceForTest(lister, writer, penalty, &fakeExemptionCheck{})
+	marker := &fakeClusterMarker{}
+	svc := newScanServiceForTest(lister, marker)
 
 	svc.runOnce()
 
-	marks := writer.snapshot()
-	if len(marks) != 3 {
-		t.Fatalf("expected 3 marks, got %d", len(marks))
+	calls := marker.snapshot()
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 cluster mark call, got %d", len(calls))
 	}
-	for _, m := range marks {
-		if m.Level != AffiliateRiskLevelSuspect {
-			t.Fatalf("expected suspect mark, got %q", m.Level)
-		}
-		if len(m.Reasons) != 1 || m.Reasons[0] != sharedIPRiskReason {
-			t.Fatalf("unexpected reasons: %v", m.Reasons)
-		}
+	if len(calls[0].userIDs) != 3 {
+		t.Fatalf("expected 3 user IDs, got %d", len(calls[0].userIDs))
 	}
-	if calls := penalty.snapshot(); len(calls) != 3 {
-		t.Fatalf("expected 3 penalties, got %d", len(calls))
+	if calls[0].reason != sharedIPRiskReason {
+		t.Fatalf("unexpected reason: %q", calls[0].reason)
 	}
 }
 
-// TestSharedIPScan_LongTierMarksSuspect 长期档命中 → suspect（2026-11-21 起不再 abnormal 自动禁用）+ 扣费。
+// TestSharedIPScan_LongTierMarksSuspect 长期档命中 → 统一内核处置。
 func TestSharedIPScan_LongTierMarksSuspect(t *testing.T) {
 	lister := &fakeSharedIPLister{queue: []listResult{
 		{},                   // 快速档无命中
 		{ids: []int64{7, 8}}, // 长期档命中
 	}}
-	writer := &fakeSharedIPMarkWriter{}
-	penalty := &fakeSharedIPPenalty{}
-	svc := newScanServiceForTest(lister, writer, penalty, &fakeExemptionCheck{})
+	marker := &fakeClusterMarker{}
+	svc := newScanServiceForTest(lister, marker)
 
 	svc.runOnce()
 
-	marks := writer.snapshot()
-	if len(marks) != 2 {
-		t.Fatalf("expected 2 marks, got %d", len(marks))
+	calls := marker.snapshot()
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 cluster mark call, got %d", len(calls))
 	}
-	for _, m := range marks {
-		if m.Level != AffiliateRiskLevelSuspect {
-			t.Fatalf("long tier must mark suspect, got %q", m.Level)
-		}
-		if len(m.Reasons) != 1 || m.Reasons[0] != sharedIPRiskReason {
-			t.Fatalf("unexpected reasons: %v", m.Reasons)
-		}
-	}
-	if calls := penalty.snapshot(); len(calls) != 2 {
-		t.Fatalf("expected 2 penalties, got %d", len(calls))
-	}
-}
-
-func TestSharedIPScan_SkipsExemptUsers(t *testing.T) {
-	lister := &fakeSharedIPLister{queue: []listResult{
-		{ids: []int64{1, 2, 3}}, // 快速档命中，用户 2 豁免
-		{},                      // 长期档无命中
-	}}
-	writer := &fakeSharedIPMarkWriter{}
-	penalty := &fakeSharedIPPenalty{}
-	exempt := &fakeExemptionCheck{exempt: map[int64]bool{2: true}} // 用户 2 命中付费/复核豁免
-	svc := newScanServiceForTest(lister, writer, penalty, exempt)
-
-	svc.runOnce()
-
-	marks := writer.snapshot()
-	if len(marks) != 2 {
-		t.Fatalf("expected 2 marks (user 2 skipped), got %d", len(marks))
-	}
-	for _, m := range marks {
-		if m.UserID == 2 {
-			t.Fatal("exempt user 2 must not be marked")
-		}
-	}
-	for _, id := range penalty.snapshot() {
-		if id == 2 {
-			t.Fatal("exempt user 2 must not be penalized")
-		}
+	if len(calls[0].userIDs) != 2 {
+		t.Fatalf("expected 2 user IDs, got %d", len(calls[0].userIDs))
 	}
 }
 
 func TestSharedIPScan_NoCandidatesIsNoop(t *testing.T) {
 	lister := &fakeSharedIPLister{}
-	writer := &fakeSharedIPMarkWriter{}
-	penalty := &fakeSharedIPPenalty{}
-	svc := newScanServiceForTest(lister, writer, penalty, &fakeExemptionCheck{})
+	marker := &fakeClusterMarker{}
+	svc := newScanServiceForTest(lister, marker)
 
 	svc.runOnce()
 
-	if len(writer.snapshot()) != 0 || len(penalty.snapshot()) != 0 {
-		t.Fatal("no candidates must produce no marks and no penalties")
+	if len(marker.snapshot()) != 0 {
+		t.Fatal("no candidates must produce no marks")
 	}
 }
 
@@ -231,13 +173,12 @@ func TestSharedIPScan_ListFailureIsNoop(t *testing.T) {
 		{err: context.DeadlineExceeded}, // 快速档查询失败
 		{},                              // 长期档仍执行
 	}}
-	writer := &fakeSharedIPMarkWriter{}
-	penalty := &fakeSharedIPPenalty{}
-	svc := newScanServiceForTest(lister, writer, penalty, &fakeExemptionCheck{})
+	marker := &fakeClusterMarker{}
+	svc := newScanServiceForTest(lister, marker)
 
 	svc.runOnce() // 不应 panic
 
-	if len(writer.snapshot()) != 0 || len(penalty.snapshot()) != 0 {
-		t.Fatal("list failure must not mark or penalize anyone")
+	if len(marker.snapshot()) != 0 {
+		t.Fatal("list failure must not mark anyone")
 	}
 }

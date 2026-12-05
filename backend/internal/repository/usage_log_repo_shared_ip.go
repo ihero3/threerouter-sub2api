@@ -6,18 +6,25 @@ import (
 	"time"
 )
 
-// sharedIPRiskUserIDsSQL 查出「最近窗口内被 ≥minUsers 个不同用户使用过的 IP」下的所有用户 ID。
+// sharedIPAnySourceUserIDsSQL 合并「注册 IP」与「使用 IP」两个维度，查出命中共享 IP 风险的用户 ID。
 //
-// 与 GetSharedUsageIPs 同源（同一张 usage_logs、同一窗口），但直接返回用户 ID 集合
-// 供周期扫描批量打标 + 扣减，而不是给管理端做展示标记。分层设计：
-//   - $1: 最少不同用户数（运营尺度，当前 5）
-//   - $2: 统计时间窗口起点（如 now()-10d）
+// B4（注册 IP 关联）与 B5（共享 IP 扫描）的统一查询口径：
+//   - 注册维度：users.register_ip（窗口内注册的新号）
+//   - 使用维度：usage_logs.ip_address（窗口内有 API 调用的账号）
+//   - UNION ALL 合并后按 IP 分组，任一维度达到阈值即命中
 //
-// 刻意 DISTINCT：同一用户可能用多个命中 IP，也只处理一次。
-// 软删除用户排除，避免给已注销账号写标记/扣减。
-// 抽成常量便于在无真库的单测里对 SQL 契约做断言。
-const sharedIPRiskUserIDsSQL = `
+// 参数：
+//   - $1: 最少不同用户数（阈值）
+//   - $2: 统计时间窗口起点
+const sharedIPAnySourceUserIDsSQL = `
 WITH recent AS MATERIALIZED (
+    SELECT id AS user_id, register_ip AS ip_address
+    FROM users
+    WHERE register_ip IS NOT NULL
+      AND register_ip <> ''
+      AND deleted_at IS NULL
+      AND created_at >= $2
+    UNION ALL
     SELECT DISTINCT user_id, ip_address
     FROM usage_logs
     WHERE ip_address IS NOT NULL
@@ -28,7 +35,7 @@ shared_ips AS (
     SELECT ip_address
     FROM recent
     GROUP BY ip_address
-    HAVING COUNT(*) >= $1
+    HAVING COUNT(DISTINCT user_id) >= $1
 )
 SELECT DISTINCT r.user_id
 FROM recent r
@@ -37,9 +44,9 @@ JOIN users u ON u.id = r.user_id
 WHERE u.deleted_at IS NULL
 `
 
-// ListUserIDsBySharedIP 返回命中共享 IP 风险的用户 ID 集合。
-// minUsers 是「同一 IP 关联的最少不同用户数」阈值，window 是统计时间窗口长度。
-func (r *usageLogRepository) ListUserIDsBySharedIP(ctx context.Context, minUsers int, window time.Duration) ([]int64, error) {
+// ListUserIDsBySharedIPAnySource 返回命中共享 IP 风险的用户 ID 集合（注册 IP + 使用 IP 合并口径）。
+// minUsers 是阈值，window 是统计窗口。B4/B5 统一使用此查询。
+func (r *usageLogRepository) ListUserIDsBySharedIPAnySource(ctx context.Context, minUsers int, window time.Duration) ([]int64, error) {
 	if r == nil || r.sql == nil {
 		return nil, fmt.Errorf("sql executor is not configured")
 	}
@@ -50,9 +57,9 @@ func (r *usageLogRepository) ListUserIDsBySharedIP(ctx context.Context, minUsers
 		window = 10 * 24 * time.Hour
 	}
 	since := time.Now().Add(-window)
-	rows, err := r.sql.QueryContext(ctx, sharedIPRiskUserIDsSQL, minUsers, since)
+	rows, err := r.sql.QueryContext(ctx, sharedIPAnySourceUserIDsSQL, minUsers, since)
 	if err != nil {
-		return nil, fmt.Errorf("list user ids by shared ip: %w", err)
+		return nil, fmt.Errorf("list user ids by shared ip any source: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 

@@ -255,19 +255,19 @@ func TestNewUserFirstUseIP_LockErrorFailsOpen(t *testing.T) {
 	}
 }
 
-// TestScheduleRegistrationIPCorrelationPenalty 锁死注册 IP 关联规则的自动处罚通道：
-// 使用独立幂等键 ipguard:regip-penalty:<id>，异步扣到 floor 并通知（用户拍板 2026-11-20）。
-func TestScheduleRegistrationIPCorrelationPenalty(t *testing.T) {
+// TestMarkIPClusterAbuse 锁死 B4/B5 统一内核的处置通道：
+// 统一幂等键 ipguard:ip-cluster-penalty:<id>，异步扣到 floor 并通知（2026-12-04 合并）。
+func TestMarkIPClusterAbuse(t *testing.T) {
 	svc, locker, penalty, _ := newNewUserFixture()
 
-	svc.ScheduleRegistrationIPCorrelationPenalty(context.Background(), 42)
+	svc.MarkIPClusterAbuse(context.Background(), []int64{42}, "test_reason")
 
 	calls, _, lastKey, _ := locker.snapshot()
 	if calls != 1 {
 		t.Fatalf("expected exactly 1 penalty claim, got %d", calls)
 	}
-	if lastKey != ipConsistencyRegIPCorrelationPenaltyKeyPrefix+"42" {
-		t.Fatalf("penalty key = %q, want %q", lastKey, ipConsistencyRegIPCorrelationPenaltyKeyPrefix+"42")
+	if lastKey != ipClusterAbusePenaltyKeyPrefix+"42" {
+		t.Fatalf("penalty key = %q, want %q", lastKey, ipClusterAbusePenaltyKeyPrefix+"42")
 	}
 	penaltyCall := waitPenaltyCall(t, penalty)
 	if penaltyCall.userID != 42 || penaltyCall.floor != DefaultIPBalancePenaltyFloor || !penaltyCall.notify {
@@ -277,8 +277,8 @@ func TestScheduleRegistrationIPCorrelationPenalty(t *testing.T) {
 		t.Fatalf("notes must keep IPAbnormalityMessage for review refund, got %q", penaltyCall.notes)
 	}
 
-	// nil 服务与非法 userID 必须安全跳过
+	// nil 服务与空列表必须安全跳过
 	var nilSvc *IPConsistencyService
-	nilSvc.ScheduleRegistrationIPCorrelationPenalty(context.Background(), 42)
-	svc.ScheduleRegistrationIPCorrelationPenalty(context.Background(), 0)
+	nilSvc.MarkIPClusterAbuse(context.Background(), []int64{42}, "test_reason")
+	svc.MarkIPClusterAbuse(context.Background(), nil, "test_reason")
 }

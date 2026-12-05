@@ -278,10 +278,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	}); ok {
 		repoWithTransitionNotify.SetAccountTransitionNotifier(accountStatusNotifyService)
 	}
-	// 共享 IP 风险周期扫描：单 IP 关联 ≥5 用户 → 批量打 suspect + 扣减。
-	// lister 从 *usageLogRepository 断言取得，markWriter 用 affiliateService，penalty 复用 IP 处罚执行器。
+	// 共享 IP 风险周期扫描：单 IP 关联多用户 → 统一内核处置（suspect + 扣减 + 邮件）。
+	// 2026-12-04 起 B4/B5 合并：clusterMarker 复用 ipConsistencyService 的 MarkIPClusterAbuse。
 	sharedIPUserLister, _ := usageLogRepository.(service.SharedIPUserLister)
-	sharedIPRiskScanService := service.NewSharedIPRiskScanService(sharedIPUserLister, affiliateService, ipConsistencyPenaltyService, riskExemptionChecker, settingService)
+	sharedIPRiskScanService := service.NewSharedIPRiskScanService(sharedIPUserLister, ipConsistencyService)
 	sharedIPRiskScanService.SetLeaderLock(leaderLockCache, db)
 	sharedIPRiskScanService.Start()
 	// 多维关联团伙风险周期扫描：共享注册IP/使用IP建图，连通分量≥3 → abnormal 禁用 + 扣减。

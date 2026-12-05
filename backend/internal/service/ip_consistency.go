@@ -96,9 +96,9 @@ const (
 	// 该键同时承担「窗口内只罚一次」的职责（24h 冷却），防止同一用户在窗口内
 	// 多次换 IP 被重复扣钱 / 重复发信；与判定解耦，IP 一致的调用不占用它。
 	ipConsistencyNewUserPenaltyKeyPrefix = "ipguard:newuser-penalty:"
-	// ipConsistencyRegIPCorrelationPenaltyKeyPrefix 注册 IP 关联规则的独立扣减幂等键。
-	// 与新用户规则、3/4 IP 规则分开，避免互相吞掉处罚；24h 冷却保证只扣一次。
-	ipConsistencyRegIPCorrelationPenaltyKeyPrefix = "ipguard:regip-penalty:"
+	// ipClusterAbusePenaltyKeyPrefix 「IP → 多账号」团伙风险的统一扣减幂等键。
+	// B4（注册 IP 关联）与 B5（共享 IP 扫描）共用此键，24h 冷却内只扣一次、只发一封邮件。
+	ipClusterAbusePenaltyKeyPrefix = "ipguard:ip-cluster-penalty:"
 	// ipInviterFirstUseEvalGatePrefix 被邀请人首用评估的一次性门控键：每个被邀请人
 	// 只评估一次邀请人（注册时不再即时评估，见 2026-11-23 拍板）。TTL 取 30 天，
 	// 足够覆盖「首用」语义；评估/处罚失败不重复触发，fail-open 不阻断请求。
@@ -658,23 +658,41 @@ func (s *IPConsistencyService) scheduleBalancePenalty(ctx context.Context, userI
 		ipConsistencyPenaltyKeyPrefix+fmt.Sprintf("%d", userID))
 }
 
-// ScheduleRegistrationIPCorrelationPenalty 注册 IP 关联规则命中后的自动处罚：
-// 扣到 floor + 通知邮件（确实发生扣减才发信，notes 沿用 IPAbnormalityMessage
-// 保证人工复核放行时可返还）。异步执行，独立幂等键 24h 冷却内只扣一次。
-// 供注册流程（auth_service）在 suspect 打标后调用；依赖未注入时静默跳过不阻断注册。
-func (s *IPConsistencyService) ScheduleRegistrationIPCorrelationPenalty(ctx context.Context, userID int64) {
-	if s == nil || userID <= 0 {
+// IPClusterAbuseMarker 「IP → 多账号」团伙风险的统一处置入口。
+// B4（注册 IP 关联）与 B5（共享 IP 扫描）共用此接口，保证处置路径完全一致。
+type IPClusterAbuseMarker interface {
+	MarkIPClusterAbuse(ctx context.Context, userIDs []int64, reason string)
+}
+
+// MarkIPClusterAbuse 是「IP → 多账号」团伙风险的统一处置内核（B4/B5 合并）。
+//
+// 对每个命中用户依次执行：
+//  1. 豁免检查（付费 / 人工复核放行 → 跳过）；
+//  2. 打 suspect 标记（MarkUserRisk，只升不降）；
+//  3. 扣费到 floor + 邮件（统一幂等键 ipguard:ip-cluster-penalty:<userID>，24h 冷却）。
+//
+// 统一幂等键消除 B4/B5 重复扣费；豁免检查收敛至此，不再分散到各调用方。
+func (s *IPConsistencyService) MarkIPClusterAbuse(ctx context.Context, userIDs []int64, reason string) {
+	if s == nil || len(userIDs) == 0 {
 		return
 	}
-	floor := DefaultIPBalancePenaltyFloor
-	notify := true
+	settings := *DefaultIPConsistencySettings()
 	if s.settingsProvider != nil {
-		settings := s.settingsProvider.GetIPConsistencySettingsCached(ctx)
-		floor = settings.BalancePenaltyFloor
-		notify = settings.PenaltyNotifyEmail
+		settings = s.settingsProvider.GetIPConsistencySettingsCached(ctx)
 	}
-	s.scheduleBalancePenaltyWithKey(ctx, userID, floor, notify,
-		ipConsistencyRegIPCorrelationPenaltyKeyPrefix+fmt.Sprintf("%d", userID))
+	for _, userID := range userIDs {
+		if userID <= 0 {
+			continue
+		}
+		if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(ctx, userID) {
+			continue
+		}
+		if s.newUserRiskMarker != nil {
+			s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{reason})
+		}
+		s.scheduleBalancePenaltyWithKey(ctx, userID, settings.BalancePenaltyFloor,
+			settings.PenaltyNotifyEmail, ipClusterAbusePenaltyKeyPrefix+fmt.Sprintf("%d", userID))
+	}
 }
 
 // EvaluateInviterRiskOnFirstUse 被邀请人首次调用 API 时的邀请人风险评估（用户拍板 2026-11-23）。

@@ -145,7 +145,7 @@ export default {
             modeReview: '转人工审核',
             modeHint: '关闭 = 不校验；直接拦截 = 拒绝本次注册；转人工审核 = 允许注册，但需管理员在「邀请返利 > 风控审核」中批准后才绑定邀请人并发奖。',
             maxAccounts: '同 IP 最大账号数',
-            maxAccountsDesc: '同一邀请人在同一注册 IP 下允许注册的最大账号数，超出的注册将被风控。1 表示只允许一个账号。',
+            maxAccountsDesc: '同一邀请人在同一注册 IP 下允许注册的最大账号数，超出的注册将被风控。默认 2，即第 3 个账号起触发。',
           },
           customUsers: {
             title: '专属用户配置',
@@ -224,7 +224,7 @@ export default {
         ipQuotaLimitSuffix: '个账户/6 小时（1–1000）',
         ipHourlyLimit: '同一 IP 每小时注册上限',
         ipHourlyLimitHint:
-          '同一 IP 地址在最近 1 小时内最多可注册的账户数（滑动窗口，服务端硬性限制）；默认 2，网吧、公司等共用公网出口的场景可适当调高',
+          '同一 IP 地址在最近 1 小时内最多可注册的账户数（滑动窗口，服务端硬性限制）；默认 3，网吧、公司等共用公网出口的场景可适当调高',
         ipHourlyLimitPlaceholder: '每 IP 小时账户数',
         ipHourlyLimitSuffix: '个账户/小时（1–100）',
         deviceFingerprintLimit: '同设备 24 小时注册上限',

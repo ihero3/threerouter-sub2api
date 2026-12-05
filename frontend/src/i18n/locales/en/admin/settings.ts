@@ -145,7 +145,7 @@ export default {
             modeReview: 'Manual Review',
             modeHint: 'Off = no check; Block = reject the sign-up; Manual Review = allow the sign-up but the inviter is only bound and the reward only paid after an admin approves it in Affiliate > Guard Review.',
             maxAccounts: 'Max Accounts per IP',
-            maxAccountsDesc: 'Maximum accounts an inviter may register from the same IP. Sign-ups beyond this limit are sent to the guard. 1 means only one account is allowed.',
+            maxAccountsDesc: 'Maximum accounts an inviter may register from the same IP. Sign-ups beyond this limit are sent to the guard. Defaults to 2, so the 3rd account triggers it.',
           },
           customUsers: {
             title: 'Per-User Overrides',
@@ -224,7 +224,7 @@ export default {
         ipQuotaLimitSuffix: 'accounts/6h (1–1000)',
         ipHourlyLimit: 'Hourly Registration Limit per IP',
         ipHourlyLimitHint:
-          'Maximum accounts a single IP can register within the last hour (sliding window, always enforced server-side). Defaults to 2; raise it for shared NAT egress such as offices or campus networks',
+          'Maximum accounts a single IP can register within the last hour (sliding window, always enforced server-side). Defaults to 3; raise it for shared NAT egress such as offices or campus networks',
         ipHourlyLimitPlaceholder: 'Accounts per IP',
         ipHourlyLimitSuffix: 'accounts/hour (1–100)',
         deviceFingerprintLimit: 'Registration Limit per Device / 24h',

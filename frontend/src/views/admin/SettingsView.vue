@@ -11360,7 +11360,7 @@ const form = reactive<SettingsForm>({
   registration_email_domain_quota_window: "total",
   registration_ip_quota_enabled: false,
   registration_ip_quota_limit: 3,
-  registration_ip_hourly_limit: 2,
+  registration_ip_hourly_limit: 3,
   registration_device_fingerprint_limit: 3,
   registration_click_captcha_enabled: false,
   registration_captcha_mode: "random",
@@ -11671,8 +11671,8 @@ const form = reactive<SettingsForm>({
   affiliate_enabled: false,
   // 邀请注册 IP 风控模式：off/block/review（默认 block）
   affiliate_ip_guard_mode: 'block',
-  // 同一邀请人在同一注册 IP 下允许的最大账号数（默认 1）
-  affiliate_ip_guard_max_accounts: 1,
+  // 同一邀请人在同一注册 IP 下允许的最大账号数（默认 2）
+  affiliate_ip_guard_max_accounts: 2,
   // Allow user view error requests
   allow_user_view_error_requests: false,
 });
@@ -13272,7 +13272,7 @@ async function saveSettings() {
       ),
       registration_ip_hourly_limit: Math.min(
         100,
-        Math.max(1, Number(form.registration_ip_hourly_limit) || 2),
+        Math.max(1, Number(form.registration_ip_hourly_limit) || 3),
       ),
       registration_device_fingerprint_limit: Math.min(
         50,
@@ -13316,7 +13316,7 @@ async function saveSettings() {
         : 'block',
       affiliate_ip_guard_max_accounts: Math.max(
         1,
-        Math.min(100, Math.floor(Number(form.affiliate_ip_guard_max_accounts) || 1)),
+        Math.min(100, Math.floor(Number(form.affiliate_ip_guard_max_accounts) || 2)),
       ),
       default_concurrency: form.default_concurrency,
       default_subscriptions: normalizedDefaultSubscriptions,

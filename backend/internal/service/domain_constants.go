@@ -98,7 +98,8 @@ const (
 // 与中档配额互补：中档防批量养号，小时限流防短时间内集中注册。
 const (
 	// RegistrationIPHourlyLimitDefault 是同一 IP 每小时可注册账户数的默认值。
-	RegistrationIPHourlyLimitDefault = 2
+	// 2026-12-04 由 2 调整为 3，放宽共用公网出口（公司/网吧）场景。
+	RegistrationIPHourlyLimitDefault = 3
 	RegistrationIPHourlyLimitMin     = 1
 	RegistrationIPHourlyLimitMax     = 100
 )
@@ -917,7 +918,7 @@ const (
 	AffiliateIPGuardModeReview = "review"
 
 	AffiliateIPGuardModeDefault        = AffiliateIPGuardModeBlock
-	AffiliateIPGuardMaxAccountsDefault = 1   // 同一 IP 只允许 1 个账号绑定到同一邀请人
+	AffiliateIPGuardMaxAccountsDefault = 2   // 同一 IP 允许 2 个账号绑定到同一邀请人，第 3 个起触发风控
 	AffiliateIPGuardMaxAccountsMax     = 100 // 上限，避免误设为极大值而失效
 
 	// AffiliateGuardReasonIPShare 关联校验命中的原因（同 IP 多账号共用一个邀请人）。
