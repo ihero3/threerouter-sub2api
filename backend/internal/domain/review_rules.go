@@ -59,6 +59,9 @@ const (
 	// 单个代理视频上限（300 MB）。Go 侧不接收这个文件（走 presigned 直传），
 	// 但校验与本地必须同源。
 	MaxReviewProxyBytes = 300 * 1024 * 1024
+	// 字幕原文上限（2 MB）。字幕走 Go 中转，不占全局 256 MiB 请求体上限，
+	// 但仍要有自己的上限，避免畸形载荷把内存吃满。
+	MaxReviewSubtitleBytes = 2 * 1024 * 1024
 )
 
 const (
@@ -118,6 +121,59 @@ func IsValidReviewTargetKindForTarget(kind string) bool {
 func IsValidReviewNoteSource(source string) bool {
 	_, ok := reviewNoteSourceSet[source]
 	return ok
+}
+
+// reviewIDBodyLength 是 base32(16 bytes) 无填充的编码长度。
+const reviewIDBodyLength = 26
+
+// IsValidReviewID 校验审片 id 的形态。handler 从 URL 拿到的 id 是外部输入，
+// 直接拼进 S3 key 会造成路径穿越；所有拼 key 的地方都必须先过这一关。
+func IsValidReviewID(id string) bool {
+	if len(id) != len(ReviewIDPrefix)+reviewIDBodyLength || !strings.HasPrefix(id, ReviewIDPrefix) {
+		return false
+	}
+	for _, ch := range id[len(ReviewIDPrefix):] {
+		if !(ch >= 'a' && ch <= 'z' || ch >= '2' && ch <= '7') {
+			return false
+		}
+	}
+	return true
+}
+
+// ReviewObjectPrefix 返回单包在对象存储里的目录前缀。非法 id 返回空串，
+// 让 blob store 拒绝而不落到桶根——比在存储层再解析一次 id 更不容易漏。
+func ReviewObjectPrefix(reviewID string) string {
+	if !IsValidReviewID(reviewID) {
+		return ""
+	}
+	return "reviews/" + reviewID + "/"
+}
+
+// ReviewProxyObjectKey 是代理视频的直传目标 key。
+func ReviewProxyObjectKey(reviewID string) string {
+	prefix := ReviewObjectPrefix(reviewID)
+	if prefix == "" {
+		return ""
+	}
+	return prefix + "proxy.mp4"
+}
+
+// ReviewSubtitleObjectKey 是字幕原文的 key（≤2MB，走 Go 中转，不直传）。
+func ReviewSubtitleObjectKey(reviewID string) string {
+	prefix := ReviewObjectPrefix(reviewID)
+	if prefix == "" {
+		return ""
+	}
+	return prefix + "subtitle.srt"
+}
+
+// ReviewSubtitleVTTObjectKey 是转码后 VTT 的 key，评审页输出 VTT 时用。
+func ReviewSubtitleVTTObjectKey(reviewID string) string {
+	prefix := ReviewObjectPrefix(reviewID)
+	if prefix == "" {
+		return ""
+	}
+	return prefix + "subtitle.vtt"
 }
 
 // NewReviewID 生成不可枚举的审片 id（与 server.mjs 的 newReviewId 同算法）。

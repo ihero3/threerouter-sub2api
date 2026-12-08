@@ -31,6 +31,9 @@ func TestReviewRules_MatchLocalPluginLiterals(t *testing.T) {
 	if MaxReviewProxyBytes != 300*1024*1024 {
 		t.Fatalf("MaxReviewProxyBytes: got %d, want %d", MaxReviewProxyBytes, 300*1024*1024)
 	}
+	if MaxReviewSubtitleBytes != 2*1024*1024 {
+		t.Fatalf("MaxReviewSubtitleBytes: got %d, want %d", MaxReviewSubtitleBytes, 2*1024*1024)
+	}
 	if ReviewTTLDays != 90 || ReviewTTL != 90*24*time.Hour {
 		t.Fatalf("review TTL: got %d days / %s, want 90 days", ReviewTTLDays, ReviewTTL)
 	}
@@ -126,5 +129,50 @@ func TestReviewRules_IDs(t *testing.T) {
 	// targetId 自带分隔符时不能撞键（hex 编码的意义）。
 	if NewReviewTargetID("rv_abc|", ReviewTargetKindShot, "x") == NewReviewTargetID("rv_abc", ReviewTargetKindShot, "|x") {
 		t.Fatal("NewReviewTargetID collided across delimiter-containing inputs")
+	}
+}
+
+func TestReviewRules_ObjectKeys(t *testing.T) {
+	t.Parallel()
+
+	id := NewReviewID()
+	if !IsValidReviewID(id) {
+		t.Fatalf("IsValidReviewID(%q) = false for a freshly generated id", id)
+	}
+
+	want := map[string]string{
+		"prefix":   "reviews/" + id + "/",
+		"proxy":    "reviews/" + id + "/proxy.mp4",
+		"subtitle": "reviews/" + id + "/subtitle.srt",
+		"vtt":      "reviews/" + id + "/subtitle.vtt",
+	}
+	got := map[string]string{
+		"prefix":   ReviewObjectPrefix(id),
+		"proxy":    ReviewProxyObjectKey(id),
+		"subtitle": ReviewSubtitleObjectKey(id),
+		"vtt":      ReviewSubtitleVTTObjectKey(id),
+	}
+	for name, expected := range want {
+		if got[name] != expected {
+			t.Fatalf("%s key: got %q, want %q", name, got[name], expected)
+		}
+	}
+
+	// 外部输入必须挡住：路径穿越、大小写、长度不对、非 base32 字符。
+	for _, bad := range []string{
+		"", "rv_", "rv_abc", "rv_" + strings.Repeat("a", 25),
+		"rv_" + strings.Repeat("a", 27),
+		"rv_" + strings.Repeat("a", 25) + "8",
+		"rv_" + strings.Repeat("A", 26),
+		"rv_" + strings.Repeat("a", 24) + "../x",
+		"../../" + id, "abc_" + strings.Repeat("a", 26),
+	} {
+		if IsValidReviewID(bad) {
+			t.Fatalf("IsValidReviewID accepted %q", bad)
+		}
+		if ReviewObjectPrefix(bad) != "" || ReviewProxyObjectKey(bad) != "" ||
+			ReviewSubtitleObjectKey(bad) != "" || ReviewSubtitleVTTObjectKey(bad) != "" {
+			t.Fatalf("an invalid id %q produced a non-empty object key", bad)
+		}
 	}
 }
