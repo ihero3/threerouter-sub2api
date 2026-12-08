@@ -216,11 +216,6 @@ interface ModelPricing {
 
 const modelPricing = ref<Record<string, ModelPricing>>({})
 
-// Claude/OpenAI 新模型仅在非 threerouter 域名时显示
-const isThreerouterDomain = computed(() => {
-  return typeof window !== 'undefined' && window.location.hostname.includes('threerouter')
-})
-
 const fetchModelPricing = async (modelName: string) => {
   try {
     // Use public endpoint when not authenticated, admin endpoint when authenticated
@@ -242,6 +237,24 @@ const fetchModelPricing = async (modelName: string) => {
 // Channel pricing state: exact model name → aggregated price, plus wildcard patterns
 const channelExactPrices = ref<Record<string, ChannelAgg>>({})
 const channelWildcardPrices = ref<{ prefix: string; agg: ChannelAgg }[]>([])
+// Every concrete model configured in channel pricing, including those with no price yet.
+// This is the single source of truth for the card list — no hardcoded catalog.
+interface ChannelModelEntry {
+  name: string       // normalized (lowercase, vendor prefix stripped) key + display name
+  platform: string
+  mode: BillingMode
+}
+const channelModelEntries = ref<ChannelModelEntry[]>([])
+
+// Normalize a channel model name: lowercase and strip vendor prefix
+// ("deepseek-ai/deepseek-v4-pro" → "deepseek-v4-pro") so vendor-prefixed and
+// plain entries collapse into one card instead of creating duplicates.
+const normalizeChannelModelName = (raw: string): string => {
+  let name = String(raw).trim().toLowerCase()
+  const slash = name.lastIndexOf('/')
+  if (slash >= 0) name = name.slice(slash + 1)
+  return name
+}
 
 const minNum = (a: number | null, b: number | null): number | null => {
   if (b === null) return a
@@ -249,13 +262,18 @@ const minNum = (a: number | null, b: number | null): number | null => {
   return Math.min(a, b)
 }
 
-// Fetch all channels and aggregate model pricing (lowest price wins across channels)
+// Fetch every concrete model configured in channel pricing. The model list is
+// derived entirely from real channel configuration — never hardcoded here.
+// Each entry contributes its normalized name + platform + billing mode; pricing
+// is aggregated separately (lowest wins across channels).
 const fetchChannelPrices = async () => {
   if (!authStore.isAuthenticated) return
   try {
     const { items } = await channelsAPI.list(1, 1000)
     const exact: Record<string, ChannelAgg> = {}
     const wild: { prefix: string; agg: ChannelAgg }[] = []
+    const entries: ChannelModelEntry[] = []
+    const seen = new Set<string>()
 
     const entryAgg = (entry: ChannelModelPricing): ChannelAgg | null => {
       if (entry.billing_mode === 'token') {
@@ -287,30 +305,55 @@ const fetchChannelPrices = async () => {
     for (const ch of items) {
       for (const entry of ch.model_pricing || []) {
         const agg = entryAgg(entry)
-        if (!agg) continue
         for (const rawName of entry.models || []) {
-          let name = String(rawName).trim().toLowerCase()
-          // Normalize vendor-prefixed names, e.g. "deepseek-ai/deepseek-v4-pro" -> "deepseek-v4-pro",
-          // so they match the same card instead of creating duplicates
-          const slash = name.lastIndexOf('/')
-          if (slash >= 0) name = name.slice(slash + 1)
+          const name = normalizeChannelModelName(rawName)
           if (!name) continue
           if (name.endsWith('*')) {
+            // Wildcard is a platform-level default: keep its price for matching,
+            // but never emit a card for the pattern itself.
             const prefix = name.slice(0, -1)
-            if (!prefix) continue // bare '*' is a platform-level default, skip
+            if (!prefix || !agg) continue // bare '*' or unpriced pattern, skip
             const found = wild.find(w => w.prefix === prefix)
             if (found) found.agg = mergeAgg(found.agg, agg)
             else wild.push({ prefix, agg })
-          } else {
-            exact[name] = exact[name] ? mergeAgg(exact[name], agg) : agg
+            continue
           }
+          // Every concrete configured model becomes a card, priced or not.
+          if (!seen.has(name)) {
+            seen.add(name)
+            entries.push({ name, platform: entry.platform, mode: entry.billing_mode })
+          }
+          if (agg) exact[name] = exact[name] ? mergeAgg(exact[name], agg) : agg
         }
       }
     }
     channelExactPrices.value = exact
     channelWildcardPrices.value = wild
+    channelModelEntries.value = entries
   } catch (error) {
     // Silently ignore channel pricing fetch errors
+  }
+}
+
+// Anonymous visitors cannot read channel config. Use the public /models endpoint,
+// which is derived from the same real channel/account model whitelist, so the
+// card list still reflects actual configuration instead of a hardcoded catalog.
+const fetchPublicModels = async () => {
+  try {
+    const { data } = await apiClient.get<{ data?: string[] }>('/models')
+    const names = Array.isArray(data?.data) ? data.data : []
+    const entries: ChannelModelEntry[] = []
+    const seen = new Set<string>()
+    for (const raw of names) {
+      const name = normalizeChannelModelName(raw)
+      if (!name || name.endsWith('*') || seen.has(name)) continue
+      seen.add(name)
+      entries.push({ name, platform: '', mode: 'token' as BillingMode })
+    }
+    channelModelEntries.value = entries
+  } catch (error) {
+    // Keep the list empty if the public endpoint is unavailable.
+    channelModelEntries.value = []
   }
 }
 
@@ -343,13 +386,19 @@ const buildPriceView = (agg: ChannelAgg): ChannelPriceView => {
   return { kind: 'per_request', price: agg.perRequest }
 }
 
-onMounted(() => {
-  fetchChannelPrices()
-  models.value.forEach(model => {
+onMounted(async () => {
+  if (authStore.isAuthenticated) {
+    await fetchChannelPrices()
+  } else {
+    await fetchPublicModels()
+  }
+  // Only models actually configured above get their official reference price
+  // looked up; no hardcoded catalog is fetched for unconfigured models.
+  for (const model of models.value) {
     if (model.name && model.category !== 'hint') {
       fetchModelPricing(model.name)
     }
-  })
+  }
 })
 
 const formatPrice = (price: number | null | undefined): string => {
@@ -590,62 +639,27 @@ const inferVendorFromModelName = (name: string): string | null => {
   return null
 }
 
+// Model cards are derived ONLY from real channel configuration (login) or the
+// public available-models endpoint (anonymous). No hardcoded catalog: a model
+// that is not actually configured will never show up here.
 const models = computed<Model[]>(() => {
-  const base: Model[] = [
-    { id: '1', name: 'deepseek-v4-pro', provider: 'deepseek-v4-pro', vendor: 'deepseek', category: 'text', icon: '' },
-    { id: '2', name: 'minimax-m3', provider: 'minimax-m3', vendor: 'minimax', category: 'text', icon: '' },
-    { id: '3', name: 'kimi-k3', provider: 'kimi-k3', vendor: 'moonshot', category: 'text', icon: '' },
-    { id: '4', name: 'qwen3.8-max', provider: 'qwen3.8-max', vendor: 'alibaba', category: 'text', icon: '' },
-    { id: '5', name: 'glm-5.3', provider: 'glm-5.3', vendor: 'zhipu', category: 'text', icon: '' },
-  ]
-
-  // Claude >4.5 和 OpenAI GPT >5.4 仅在非 threerouter 域名时显示
-  if (!isThreerouterDomain.value) {
-    base.push(
-      // Claude >4.5 (高版本在前)
-      { id: '18', name: 'claude-fable-5', provider: 'claude-fable-5', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '15', name: 'claude-opus-5', provider: 'claude-opus-5', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '17', name: 'claude-sonnet-5', provider: 'claude-sonnet-5', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '14', name: 'claude-opus-4-8', provider: 'claude-opus-4-8', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '13', name: 'claude-opus-4-7', provider: 'claude-opus-4-7', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '12', name: 'claude-opus-4-6', provider: 'claude-opus-4-6', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '16', name: 'claude-sonnet-4-6', provider: 'claude-sonnet-4-6', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '11', name: 'claude-opus-4-5-20251101', provider: 'claude-opus-4-5-20251101', vendor: 'anthropic', category: 'text', icon: '' },
-      { id: '10', name: 'claude-haiku-4-5-20251001', provider: 'claude-haiku-4-5-20251001', vendor: 'anthropic', category: 'text', icon: '' },
-      // OpenAI GPT >5.4 (高版本在前)
-      { id: '23', name: 'gpt-5.6-sol', provider: 'gpt-5.6-sol', vendor: 'openai', category: 'text', icon: '' },
-      { id: '22', name: 'gpt-5.6-terra', provider: 'gpt-5.6-terra', vendor: 'openai', category: 'text', icon: '' },
-      { id: '21', name: 'gpt-5.6-luna', provider: 'gpt-5.6-luna', vendor: 'openai', category: 'text', icon: '' },
-      { id: '20', name: 'gpt-5.5', provider: 'gpt-5.5', vendor: 'openai', category: 'text', icon: '' },
-      { id: '19', name: 'gpt-5.4', provider: 'gpt-5.4', vendor: 'openai', category: 'text', icon: '' },
-    )
-  }
-
-  // Attach channel pricing (lowest across channels) to known models
-  for (const m of base) {
-    if (m.category === 'hint') continue
-    const agg = getChannelAgg(m.name)
-    if (agg) m.price = buildPriceView(agg)
-  }
-
-  // Append models configured in channel pricing that are not listed yet (keep all existing cards)
-  const known = new Set(base.map(m => m.name.toLowerCase()))
-  const channelOnly: Model[] = Object.entries(channelExactPrices.value)
-    .filter(([name]) => name && !known.has(name))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, agg]) => ({
-      id: `ch:${name}`,
-      name,
-      provider: name,
-      // Prefer the vendor inferred from the model name itself — channel models
-      // are often served via OpenAI-compatible platforms, which would otherwise
-      // show the same OpenAI logo for every card.
-      vendor: inferVendorFromModelName(name) || platformVendors[agg.platform] || 'default',
-      category: billingModeCategory(agg.mode),
+  const base: Model[] = channelModelEntries.value.map(entry => {
+    const agg = getChannelAgg(entry.name)
+    // Prefer the vendor inferred from the model name — channel models are often
+    // served via OpenAI-compatible platforms, which would otherwise show the
+    // same OpenAI logo for every card. Fall back to the configured platform.
+    const vendor = inferVendorFromModelName(entry.name) || platformVendors[entry.platform] || 'default'
+    const model: Model = {
+      id: `ch:${entry.name}`,
+      name: entry.name,
+      provider: entry.name,
+      vendor,
+      category: billingModeCategory(entry.mode),
       icon: '',
-      price: buildPriceView(agg),
-    }))
-  base.push(...channelOnly)
+    }
+    if (agg) model.price = buildPriceView(agg)
+    return model
+  })
 
   // Domestic (CN) vendors first, then the rest; sorted by model name within each group
   const cnVendors = new Set(['alibaba', 'bytedance', 'deepseek', 'minimax', 'moonshot', 'zhipu'])
@@ -654,7 +668,7 @@ const models = computed<Model[]>(() => {
     return group(a.vendor) - group(b.vendor) || a.name.localeCompare(b.name)
   })
 
-  base.push({ id: '9', name: '', provider: '', vendor: 'hint', category: 'hint', icon: '' })
+  base.push({ id: 'hint', name: '', provider: '', vendor: 'hint', category: 'hint', icon: '' })
   return base
 })
 
