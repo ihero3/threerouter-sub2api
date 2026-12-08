@@ -41,6 +41,10 @@ type ReviewBlobStore interface {
 
 	// Delete 删除单个对象（过期清理逐 key 调用，最多三把）。
 	Delete(ctx context.Context, key string) error
+
+	// HealthCheck 做一次真实往返：写入探针对象 → 现签读回 → Range 读 → 删除。
+	// 后台"测试连接"用它，因为只构造 client 无法发现 endpoint/桶名/权限错误。
+	HealthCheck(ctx context.Context) error
 }
 
 // ReviewBlobStoreConfig 描述构造 S3 兼容审片存储所需的参数。
@@ -106,5 +110,9 @@ func (unavailableReviewBlobStore) GetSubtitle(context.Context, string) ([]byte, 
 }
 
 func (unavailableReviewBlobStore) Delete(context.Context, string) error {
+	return errReviewStorageUnavailable()
+}
+
+func (unavailableReviewBlobStore) HealthCheck(context.Context) error {
 	return errReviewStorageUnavailable()
 }

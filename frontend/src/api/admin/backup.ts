@@ -140,6 +140,49 @@ export async function testImageStorageConnection(
   return data
 }
 
+// Review (审片) object storage. Deliberately independent from image storage:
+// review is a live feature and must not inherit the async-image toggle.
+export interface ReviewStorageConfig {
+  enabled: boolean
+  endpoint: string
+  region: string
+  bucket: string
+  access_key_id: string
+  secret_access_key?: string
+  force_path_style: boolean
+  presign_put_hours: number
+  presign_get_hours: number
+}
+
+export interface ReviewStorageConfigResponse {
+  config: ReviewStorageConfig
+  secret_configured: boolean
+}
+
+export async function getReviewStorageConfig(): Promise<ReviewStorageConfigResponse> {
+  const { data } = await apiClient.get<ReviewStorageConfigResponse>('/admin/backups/review-storage')
+  return data
+}
+
+export async function updateReviewStorageConfig(
+  config: ReviewStorageConfig,
+): Promise<ReviewStorageConfig> {
+  const { data } = await apiClient.put<ReviewStorageConfig>('/admin/backups/review-storage', config)
+  return data
+}
+
+// Unlike the image-storage variant this really performs a write/read/range/delete
+// round trip on the bucket, so a wrong endpoint or a read-only key surfaces here.
+export async function testReviewStorageConnection(
+  config: ReviewStorageConfig,
+): Promise<TestS3Response> {
+  const { data } = await apiClient.post<TestS3Response>(
+    '/admin/backups/review-storage/test',
+    config,
+  )
+  return data
+}
+
 // Schedule
 export async function getSchedule(): Promise<BackupScheduleConfig> {
   const { data } = await apiClient.get<BackupScheduleConfig>('/admin/backups/schedule')
@@ -189,6 +232,9 @@ export const backupAPI = {
   getImageStorageConfig,
   updateImageStorageConfig,
   testImageStorageConnection,
+  getReviewStorageConfig,
+  updateReviewStorageConfig,
+  testReviewStorageConnection,
   getSchedule,
   updateSchedule,
   createBackup,

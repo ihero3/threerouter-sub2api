@@ -821,6 +821,12 @@ func registerBackupRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAut
 		backup.PUT("/image-storage", gin.HandlerFunc(stepUpAuth), h.Admin.Backup.UpdateImageStorageConfig)
 		backup.POST("/image-storage/test", h.Admin.Backup.TestImageStorageConnection)
 
+		// 审片对象存储配置（独立一段，不跟随异步生图的开关）
+		backup.GET("/review-storage", h.Admin.Backup.GetReviewStorageConfig)
+		// 同 S3 配置：改写审片存储会把客户素材导向外部账号——要求 step-up 2FA
+		backup.PUT("/review-storage", gin.HandlerFunc(stepUpAuth), h.Admin.Backup.UpdateReviewStorageConfig)
+		backup.POST("/review-storage/test", h.Admin.Backup.TestReviewStorageConnection)
+
 		// 定时备份配置
 		backup.GET("/schedule", h.Admin.Backup.GetSchedule)
 		backup.PUT("/schedule", h.Admin.Backup.UpdateSchedule)

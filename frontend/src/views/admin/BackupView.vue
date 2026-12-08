@@ -129,6 +129,76 @@
         </div>
       </div>
 
+      <!-- Review (审片) object storage: independent from the async-image block above -->
+      <div class="card p-6" data-testid="backup-review-storage">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.backup.reviewStorage.title') }}
+            </h3>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {{ t('admin.backup.reviewStorage.description') }}
+            </p>
+          </div>
+          <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <input v-model="reviewStorageForm.enabled" type="checkbox" />
+            <span>{{ t('admin.backup.reviewStorage.enabled') }}</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.s3.endpoint') }}</label>
+            <input v-model="reviewStorageForm.endpoint" class="input w-full" placeholder="https://oss-cn-beijing.aliyuncs.com" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.s3.region') }}</label>
+            <input v-model="reviewStorageForm.region" class="input w-full" placeholder="cn-beijing" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.reviewStorage.bucket') }}</label>
+            <input v-model="reviewStorageForm.bucket" class="input w-full" placeholder="threevideo" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.reviewStorage.prefix') }}</label>
+            <input class="input w-full" value="reviews/" readonly disabled />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.s3.accessKeyId') }}</label>
+            <input v-model="reviewStorageForm.access_key_id" class="input w-full" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.s3.secretAccessKey') }}</label>
+            <input v-model="reviewStorageForm.secret_access_key" type="password" class="input w-full" :placeholder="reviewStorageSecretConfigured ? t('admin.backup.s3.secretConfigured') : ''" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.reviewStorage.presignPutHours') }}</label>
+            <input v-model.number="reviewStorageForm.presign_put_hours" type="number" min="1" class="input w-full" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.reviewStorage.presignGetHours') }}</label>
+            <input v-model.number="reviewStorageForm.presign_get_hours" type="number" min="1" class="input w-full" />
+          </div>
+          <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 md:col-span-2">
+            <input v-model="reviewStorageForm.force_path_style" type="checkbox" />
+            <span>{{ t('admin.backup.s3.forcePathStyle') }}</span>
+          </label>
+        </div>
+
+        <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          {{ t('admin.backup.reviewStorage.hint') }}
+        </p>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="testingReviewStorage" @click="testReviewStorage">
+            {{ testingReviewStorage ? t('common.loading') : t('admin.backup.s3.testConnection') }}
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="savingReviewStorage" @click="saveReviewStorageConfig">
+            {{ savingReviewStorage ? t('common.loading') : t('common.save') }}
+          </button>
+        </div>
+      </div>
+
       <!-- Schedule Config -->
       <div class="card p-6" data-testid="backup-schedule">
         <div class="mb-4">
@@ -425,6 +495,7 @@ import type {
   BackupRecord,
   BackupDownloadPart,
   ImageStorageConfig,
+  ReviewStorageConfig,
 } from '@/api/admin/backup'
 import { useStepUp, isStepUpBlocked, isStepUpCancelled, stepUpBlockReason } from '@/composables/useStepUp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
@@ -478,6 +549,23 @@ const imageStorageForm = ref<ImageStorageConfig>({
 const imageStorageSecretConfigured = ref(false)
 const savingImageStorage = ref(false)
 const testingImageStorage = ref(false)
+
+// 审片对象存储。与上面的异步生图分开一段配置：审片是在用功能，
+// 不能被生图开关牵连；前缀固定 reviews/，由后端拼 key，前端不给改。
+const reviewStorageForm = ref<ReviewStorageConfig>({
+  enabled: false,
+  endpoint: '',
+  region: 'cn-beijing',
+  bucket: '',
+  access_key_id: '',
+  secret_access_key: '',
+  force_path_style: false,
+  presign_put_hours: 2,
+  presign_get_hours: 12,
+})
+const reviewStorageSecretConfigured = ref(false)
+const savingReviewStorage = ref(false)
+const testingReviewStorage = ref(false)
 
 // Schedule config
 const scheduleForm = ref<BackupScheduleConfig>({
@@ -736,6 +824,55 @@ async function testImageStorage() {
   }
 }
 
+async function loadReviewStorageConfig() {
+  try {
+    const { config, secret_configured } = await adminAPI.backup.getReviewStorageConfig()
+    reviewStorageForm.value = {
+      ...config,
+      region: config.region || 'cn-beijing',
+      presign_put_hours: config.presign_put_hours || 2,
+      presign_get_hours: config.presign_get_hours || 12,
+      secret_access_key: '',
+    }
+    reviewStorageSecretConfigured.value = secret_configured
+  } catch (error) {
+    appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
+  }
+}
+
+async function saveReviewStorageConfig() {
+  savingReviewStorage.value = true
+  try {
+    await backupStepUp.run(() => adminAPI.backup.updateReviewStorageConfig(reviewStorageForm.value))
+    appStore.showSuccess(t('admin.backup.reviewStorage.saved'))
+    await loadReviewStorageConfig()
+  } catch (error) {
+    if (isStepUpCancelled(error)) {
+      savingReviewStorage.value = false
+      return
+    }
+    appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
+  } finally {
+    savingReviewStorage.value = false
+  }
+}
+
+async function testReviewStorage() {
+  testingReviewStorage.value = true
+  try {
+    const result = await adminAPI.backup.testReviewStorageConnection(reviewStorageForm.value)
+    if (result.ok) {
+      appStore.showSuccess(result.message || t('admin.backup.s3.testSuccess'))
+    } else {
+      appStore.showError(result.message || t('admin.backup.s3.testFailed'))
+    }
+  } catch (error) {
+    appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
+  } finally {
+    testingReviewStorage.value = false
+  }
+}
+
 async function testS3() {
   testingS3.value = true
   try {
@@ -917,7 +1054,7 @@ function formatDate(value?: string): string {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
-  await Promise.all([loadS3Config(), loadImageStorageConfig(), loadSchedule(), loadBackups()])
+  await Promise.all([loadS3Config(), loadImageStorageConfig(), loadReviewStorageConfig(), loadSchedule(), loadBackups()])
 
   // 如果有正在 running 的备份，恢复轮询
   const runningBackup = backups.value.find(r => r.status === 'running')

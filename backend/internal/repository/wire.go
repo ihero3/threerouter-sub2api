@@ -215,6 +215,7 @@ var ProviderSet = wire.NewSet(
 
 	// Image storage (async image task result offload)
 	ProvideImageStorageFactory,
+	ProvideReviewStorageFactory,
 
 	// HTTP service ports (DI Strategy A: return interface directly)
 	NewTurnstileVerifier,
@@ -265,6 +266,14 @@ func ProvideEnt(cfg *config.Config) (*ent.Client, error) {
 func ProvideImageStorageFactory() service.ImageStorageFactory {
 	return func(ctx context.Context, cfg *config.ImageStorageConfig) (service.ImageStorage, error) {
 		return NewS3ImageStorage(ctx, cfg)
+	}
+}
+
+// ProvideReviewStorageFactory 把审片存储配置变成可用的 ReviewBlobStore。
+// 与 ProvideImageStorageFactory 同一套路，service 层不反向依赖 repository。
+func ProvideReviewStorageFactory() service.ReviewStorageFactory {
+	return func(ctx context.Context, cfg *service.ReviewBlobStoreConfig) (service.ReviewBlobStore, error) {
+		return NewS3ReviewBlobStore(ctx, cfg)
 	}
 }
 

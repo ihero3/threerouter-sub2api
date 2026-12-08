@@ -117,6 +117,17 @@ export default {
         presignExpiryHours: '预签名链接有效期（小时）',
         saved: '异步生图对象存储配置已保存'
       },
+      reviewStorage: {
+        title: '审片对象存储',
+        description: '审片代理片与字幕的存放位置。独立于上面的异步生图配置：审片是在用功能，不受生图开关影响。开启后保存即生效，无需重启。',
+        enabled: '启用审片对象存储',
+        bucket: '存储桶',
+        prefix: 'Key 前缀（固定）',
+        presignPutHours: '直传签名有效期（小时）',
+        presignGetHours: '评审链接签名有效期（小时）',
+        hint: '端点必须是公网 HTTPS 地址（插件在本机直传、评审人在浏览器直连，内网域名解析不到）；RAM 子账号只需该桶 reviews/* 的 PutObject / GetObject / DeleteObject 权限。点「测试连接」会真的写一个探针对象、现签读回、再删掉，不是只校验格式。',
+        saved: '审片对象存储配置已保存'
+      },
       schedule: {
         title: '定时备份',
         description: '配置自动定时备份',

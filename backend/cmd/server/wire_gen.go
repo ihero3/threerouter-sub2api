@@ -319,7 +319,9 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	backupService := service.ProvideBackupService(settingRepository, configConfig, secretEncryptor, backupObjectStoreFactory, dbDumper, leaderLockCache, db)
 	imageStorageFactory := repository.ProvideImageStorageFactory()
 	imageStorageSettingService := service.ProvideImageStorageSettingService(settingRepository, secretEncryptor, backupService, imageStorageFactory, configConfig)
-	backupHandler := admin.NewBackupHandler(backupService, userService, imageStorageSettingService)
+	reviewStorageFactory := repository.ProvideReviewStorageFactory()
+	reviewStorageSettingService := service.ProvideReviewStorageSettingService(settingRepository, secretEncryptor, backupService, reviewStorageFactory, configConfig)
+	backupHandler := admin.NewBackupHandler(backupService, userService, imageStorageSettingService, reviewStorageSettingService)
 	oAuthHandler := admin.NewOAuthHandler(oAuthService)
 	openAIOAuthHandler := admin.NewOpenAIOAuthHandler(openAIOAuthService, adminService, openAIQuotaService, rateLimitService)
 	geminiOAuthHandler := admin.NewGeminiOAuthHandler(geminiOAuthService)
@@ -458,7 +460,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	userLookupRepository := repository.ProvideUserLookupRepository(userRepository)
 	teamService := service.NewTeamService(teamRepository, teamMemberRepository, userLookupRepository, emailService, settingService)
 	reviewRepository := repository.NewReviewRepository(client)
-	reviewBlobStore := provideReviewBlobStore(configConfig)
+	reviewBlobStore := provideReviewBlobStore(reviewStorageSettingService)
 	reviewService := provideReviewService(configConfig, reviewRepository, reviewBlobStore)
 	reviewHandler := handler.NewReviewHandler(reviewService, teamService)
 	teamHandler := handler.NewTeamHandler(teamService, userLookupRepository)
@@ -550,27 +552,12 @@ func providePrivacyClientFactory() service.PrivacyClientFactory {
 	return repository.CreatePrivacyReqClient
 }
 
-// provideReviewBlobStore 在配置不完整时返回降级实现：审片路由照常注册，
-// 调用时得到明确的 503 REVIEW_STORAGE_UNAVAILABLE，而不是启动失败或 nil panic。
-func provideReviewBlobStore(cfg *config.Config) service.ReviewBlobStore {
-	reviewCfg := cfg.ReviewStorage
-	if !reviewCfg.IsConfigured() {
-		return service.NewUnavailableReviewBlobStore()
-	}
-	store, err := repository.NewS3ReviewBlobStore(context.Background(), &service.ReviewBlobStoreConfig{
-		Endpoint:         reviewCfg.Endpoint,
-		Region:           reviewCfg.Region,
-		Bucket:           reviewCfg.Bucket,
-		AccessKeyID:      reviewCfg.AccessKeyID,
-		SecretAccessKey:  reviewCfg.SecretAccessKey,
-		ForcePathStyle:   reviewCfg.ForcePathStyle,
-		PresignPutExpiry: time.Duration(reviewCfg.PresignPutHours) * time.Hour,
-		PresignGetExpiry: time.Duration(reviewCfg.PresignGetHours) * time.Hour,
-	})
-	if err != nil {
-		return service.NewUnavailableReviewBlobStore()
-	}
-	return store
+// provideReviewBlobStore 返回一个跟随后台设置变化的存储门面。
+//
+// 设置来源是 ReviewStorageSettingService（settings 表优先、config.yaml 回落），
+// 因此后台改完桶配置无需重启；未配置时门面内部给 503，路由照常注册。
+func provideReviewBlobStore(settings *service.ReviewStorageSettingService) service.ReviewBlobStore {
+	return service.NewDynamicReviewBlobStore(settings)
 }
 
 func provideReviewService(cfg *config.Config, repo service.ReviewRepository, blob service.ReviewBlobStore) *service.ReviewService {

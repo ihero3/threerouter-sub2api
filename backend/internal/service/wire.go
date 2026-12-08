@@ -756,8 +756,24 @@ func ProvideImageStorageSettingService(
 	return NewImageStorageSettingService(settingRepo, encryptor, backup, factory, cfg.ImageStorage)
 }
 
-// ProvideImageTaskService 构造异步图片任务服务。
+// ProvideReviewStorageSettingService 构造审片对象存储的后台设置服务。
 //
+// 与图片存储分开一段配置：审片是既有的在用功能，不能被异步生图的开关牵连。
+// config.yaml 的 review_storage 作为回落，后台保存后以 settings 表为准。
+func ProvideReviewStorageSettingService(
+	settingRepo SettingRepository,
+	encryptor SecretEncryptor,
+	backup *BackupService,
+	factory ReviewStorageFactory,
+	cfg *config.Config,
+) *ReviewStorageSettingService {
+	if cfg.ReviewStorage.Enabled && !cfg.ReviewStorage.IsConfigured() {
+		logger.L().Warn("review_storage.enabled is true in config but bucket/credentials are incomplete; configure it in the admin UI")
+	}
+	return NewReviewStorageSettingService(settingRepo, encryptor, backup, factory, cfg.ReviewStorage)
+}
+
+// ProvideImageTaskService 构造异步图片任务服务。//
 // 对象存储是异步图片任务的启用前提：仅当开关打开且凭证齐全时功能才可用，否则整体禁用
 // （handler 返回 404，不创建任务、不写 Redis），从而避免大 base64 结果撑爆 Redis。
 // 启用状态由 settings 服务在运行时解析，因此后台改开关后无需重启即可生效。
@@ -947,6 +963,7 @@ var ProviderSet = wire.NewSet(
 	NewGatewayService,
 	NewOpenAIGatewayService,
 	ProvideImageStorageSettingService,
+	ProvideReviewStorageSettingService,
 	ProvideImageTaskService,
 	ProvideBatchImageModelPricingResolver,
 	NewBatchImagePublicService,

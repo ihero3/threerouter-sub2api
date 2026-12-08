@@ -11,13 +11,15 @@ type BackupHandler struct {
 	backupService *service.BackupService
 	userService   *service.UserService
 	imageStorage  *service.ImageStorageSettingService
+	reviewStorage *service.ReviewStorageSettingService
 }
 
-func NewBackupHandler(backupService *service.BackupService, userService *service.UserService, imageStorage *service.ImageStorageSettingService) *BackupHandler {
+func NewBackupHandler(backupService *service.BackupService, userService *service.UserService, imageStorage *service.ImageStorageSettingService, reviewStorage *service.ReviewStorageSettingService) *BackupHandler {
 	return &BackupHandler{
 		backupService: backupService,
 		userService:   userService,
 		imageStorage:  imageStorage,
+		reviewStorage: reviewStorage,
 	}
 }
 

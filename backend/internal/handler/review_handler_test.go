@@ -132,6 +132,8 @@ func (f *fakeReviewBlob) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+func (f *fakeReviewBlob) HealthCheck(context.Context) error { return nil }
+
 func newTestRouter() (*gin.Engine, *fakeReviewRepo, *fakeReviewBlob) {
 	repo, blob := newFakeReviewRepo(), newFakeReviewBlob()
 	svc := service.NewReviewService(repo, blob, "https://www.threevideo.com/api", "https://www.threevideo.com", 2*time.Hour)

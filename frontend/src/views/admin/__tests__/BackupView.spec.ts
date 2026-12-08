@@ -6,6 +6,8 @@ import BackupView from '../BackupView.vue'
 const {
   getS3Config,
   getImageStorageConfig,
+  getReviewStorageConfig,
+  updateReviewStorageConfig,
   getSchedule,
   updateSchedule,
   deleteBackup,
@@ -14,6 +16,8 @@ const {
 } = vi.hoisted(() => ({
   getS3Config: vi.fn(),
   getImageStorageConfig: vi.fn(),
+  getReviewStorageConfig: vi.fn(),
+  updateReviewStorageConfig: vi.fn(),
   getSchedule: vi.fn(),
   updateSchedule: vi.fn(),
   deleteBackup: vi.fn(),
@@ -30,6 +34,9 @@ vi.mock('@/api', () => ({
       getImageStorageConfig,
       updateImageStorageConfig: vi.fn(),
       testImageStorageConnection: vi.fn(),
+      getReviewStorageConfig,
+      updateReviewStorageConfig,
+      testReviewStorageConnection: vi.fn(),
       getSchedule,
       updateSchedule,
       createBackup: vi.fn(),
@@ -94,6 +101,20 @@ describe('admin BackupView', () => {
   beforeEach(() => {
     getS3Config.mockResolvedValue({})
     getImageStorageConfig.mockResolvedValue({ config: {}, secret_configured: false })
+    getReviewStorageConfig.mockResolvedValue({
+      config: {
+        enabled: true,
+        endpoint: 'https://oss-cn-beijing.aliyuncs.com',
+        region: 'cn-beijing',
+        bucket: 'threevideo',
+        access_key_id: 'LTAI-test',
+        force_path_style: false,
+        presign_put_hours: 2,
+        presign_get_hours: 12,
+      },
+      secret_configured: true,
+    })
+    updateReviewStorageConfig.mockReset().mockResolvedValue({})
     getSchedule.mockResolvedValue({ enabled: false, cron_expr: '', retain_days: 14, retain_count: 10 })
     updateSchedule.mockReset().mockResolvedValue({})
     deleteBackup.mockReset().mockResolvedValue(undefined)
@@ -298,5 +319,68 @@ describe('admin BackupView', () => {
     await button.trigger('click')
     await flushPromises()
     expect(deleteBackup).toHaveBeenCalledWith('archived', true)
+  })
+})
+
+describe('admin BackupView 审片对象存储', () => {
+  beforeEach(() => {
+    getS3Config.mockResolvedValue({})
+    getImageStorageConfig.mockResolvedValue({ config: {}, secret_configured: false })
+    getReviewStorageConfig.mockResolvedValue({
+      config: {
+        enabled: true,
+        endpoint: 'https://oss-cn-beijing.aliyuncs.com',
+        region: 'cn-beijing',
+        bucket: 'threevideo',
+        access_key_id: 'LTAI-test',
+        force_path_style: false,
+        presign_put_hours: 2,
+        presign_get_hours: 12,
+      },
+      secret_configured: true,
+    })
+    updateReviewStorageConfig.mockReset().mockResolvedValue({})
+    getSchedule.mockResolvedValue({ enabled: false, cron_expr: '', retain_days: 14, retain_count: 10 })
+    listBackups.mockResolvedValue({ items: [] })
+  })
+
+  afterEach(() => {
+    wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('挂载时读回审片存储配置，密钥留空且提示已配置', async () => {
+    const wrapper = mountBackupView()
+    await flushPromises()
+
+    const block = wrapper.find('[data-testid="backup-review-storage"]')
+    expect(block.exists()).toBe(true)
+    const inputs = block.findAll('input')
+    // 0 启用；1 endpoint；2 region；3 bucket；4 prefix(只读)；5 ak；6 sk；7/8 有效期；9 force path
+    expect((inputs[0].element as HTMLInputElement).checked).toBe(true)
+    expect((inputs[1].element as HTMLInputElement).value).toBe('https://oss-cn-beijing.aliyuncs.com')
+    expect((inputs[3].element as HTMLInputElement).value).toBe('threevideo')
+    expect((inputs[4].element as HTMLInputElement).value).toBe('reviews/')
+    expect((inputs[4].element as HTMLInputElement).disabled).toBe(true)
+    expect((inputs[6].element as HTMLInputElement).value).toBe('')
+    expect((inputs[6].element as HTMLInputElement).placeholder).toBe('admin.backup.s3.secretConfigured')
+  })
+
+  it('保存时把审片存储提交到独立端点，密钥留空表示不修改', async () => {
+    const wrapper = mountBackupView()
+    await flushPromises()
+
+    const block = wrapper.find('[data-testid="backup-review-storage"]')
+    const bucket = block.findAll('input')[3]
+    await bucket.setValue('new-bucket')
+    await block.findAll('button')[1].trigger('click')
+    await flushPromises()
+
+    expect(updateReviewStorageConfig).toHaveBeenCalledTimes(1)
+    const payload = updateReviewStorageConfig.mock.calls[0][0] as Record<string, unknown>
+    expect(payload.bucket).toBe('new-bucket')
+    expect(payload.endpoint).toBe('https://oss-cn-beijing.aliyuncs.com')
+    expect(payload.secret_access_key).toBe('')
   })
 })

@@ -117,6 +117,17 @@ export default {
         presignExpiryHours: 'Presigned link TTL (hours)',
         saved: 'Async image object storage saved'
       },
+      reviewStorage: {
+        title: 'Review object storage',
+        description: 'Where review proxy videos and subtitles live. Independent from the async image configuration above: review is a live feature and is not tied to the image toggle. Takes effect on save — no restart needed.',
+        enabled: 'Enable review object storage',
+        bucket: 'Bucket',
+        prefix: 'Key prefix (fixed)',
+        presignPutHours: 'Direct-upload signature TTL (hours)',
+        presignGetHours: 'Review link signature TTL (hours)',
+        hint: 'The endpoint must be a public HTTPS address — the plugin uploads from the local machine and reviewers stream from their browser, so an internal-only hostname will not resolve. The RAM user only needs PutObject / GetObject / DeleteObject on reviews/* of this bucket. "Test connection" really writes a probe object, reads it back through a presigned URL and deletes it; it is not a format check.',
+        saved: 'Review object storage saved'
+      },
       schedule: {
         title: 'Scheduled Backup',
         description: 'Configure automatic scheduled backups',

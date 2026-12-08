@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -165,6 +166,74 @@ func (s *S3ReviewBlobStore) Delete(ctx context.Context, key string) error {
 	finish()
 	if err != nil {
 		return fmt.Errorf("review blob: DeleteObject %q: %w", key, err)
+	}
+	return nil
+}
+
+// reviewHealthCheckPrefix 是探针对象的固定前缀，与真实 key 分开，
+// 桶策略按 reviews/* 授权时它天然落在授权范围内。
+const reviewHealthCheckPrefix = "reviews/_healthcheck/"
+
+// HealthCheck 做一次真实往返，验证"能传、能读、能播"三件事。
+//
+// 每一步的失败都对应一个具体误配：写入失败多为 endpoint/桶名/AK；读回失败多为权限；
+// 现签 GET 失败多为 endpoint 不通公网；Range 失败则直接影响评审页拖动进度条。
+// 探针对象无论成败都会尽力删除，不留垃圾。
+func (s *S3ReviewBlobStore) HealthCheck(ctx context.Context) error {
+	key := fmt.Sprintf("%s%d.txt", reviewHealthCheckPrefix, time.Now().UnixNano())
+	body := []byte("review storage health check " + time.Now().UTC().Format(time.RFC3339Nano))
+
+	if err := s.PutSubtitle(ctx, key, body); err != nil {
+		return fmt.Errorf("写入失败（检查 endpoint / 桶名 / AK 写权限）: %w", err)
+	}
+	// 用 WithoutCancel：即便请求被取消也要把探针删掉。
+	defer func() { _ = s.Delete(context.WithoutCancel(ctx), key) }()
+
+	read, err := s.GetSubtitle(ctx, key)
+	if err != nil {
+		return fmt.Errorf("读回失败（检查 GetObject 权限）: %w", err)
+	}
+	if !bytes.Equal(read, body) {
+		return errors.New("读回内容与写入不一致")
+	}
+
+	url, err := s.PresignProxyDownload(ctx, key, 5*time.Minute)
+	if err != nil {
+		return fmt.Errorf("签名失败: %w", err)
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := httpProbe(probeCtx, url, ""); err != nil {
+		return fmt.Errorf("现签 GET 失败（endpoint 需公网可达）: %w", err)
+	}
+	if err := httpProbe(probeCtx, url, "bytes=0-3"); err != nil {
+		return fmt.Errorf("Range 请求失败（评审页拖动进度条依赖）: %w", err)
+	}
+	return nil
+}
+
+// httpProbe 发一次 GET 并校验状态码：无 Range 期望 200，有 Range 期望 206。
+func httpProbe(ctx context.Context, url, rangeHeader string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+
+	want := http.StatusOK
+	if rangeHeader != "" {
+		want = http.StatusPartialContent
+	}
+	if resp.StatusCode != want {
+		return fmt.Errorf("期望 %d，实际 %d", want, resp.StatusCode)
 	}
 	return nil
 }
