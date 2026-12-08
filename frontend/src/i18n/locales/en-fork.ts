@@ -267,10 +267,46 @@ export default {
     consumers: 'Consumers',
     teamAnalytics: 'Team Analytics',
     teamSettings: 'Team Settings',
+    teamReviews: 'Reviews',
     tickets: 'My Tickets',
     ticketManagement: 'Ticket Management',
     governance: 'AI Governance',
     batchImage: 'Batch Image'
+  },
+  review: {
+    pageTitle: 'Review',
+    shots: '{count} shots',
+    statusReady: 'Ready',
+    statusPending: 'Preparing',
+    downloadNotes: 'Download notes JSON',
+    loadFailed: 'Could not load this review. The link may be missing or expired.',
+    videoFailed: 'Video failed to load: the link may have expired or the network dropped.',
+    subtitleTrack: 'Chinese subtitles',
+    seekShot: 'Jump to shot {index} · {time}',
+    currentShot: 'Current shot {index}',
+    betweenShots: 'Between shots',
+    wholeTimeline: 'Whole timeline',
+    shot: 'Shot {index}',
+    shotDeleted: 'Shot removed',
+    footer: 'Anyone with the link can watch and comment. The author can mark comments as resolved in the local review panel.',
+    form: {
+      title: 'Leave a comment',
+      anchor: 'Anchor',
+      author: 'Name (optional)',
+      authorPlaceholder: 'Anonymous',
+      body: 'Comment',
+      bodyPlaceholder: 'What is wrong and how should it change? Be specific.',
+      submit: 'Submit',
+      submitting: 'Submitting…',
+      refresh: 'Refresh',
+      noNotes: 'No comments yet',
+      noteCount: '{count}',
+      noNotesHint: 'No comments yet. Click a tick on the progress bar to jump to a shot.',
+      emptyBody: 'Comment cannot be empty.',
+      submitFailed: 'Submission failed: network error. Your text is still here, please retry.',
+      refreshFailed: 'Could not refresh: network error.',
+      resolved: 'Resolved'
+    }
   },
   tickets: {
     fields: {
@@ -392,6 +428,34 @@ export default {
       }
     },
     team: {
+      reviews: {
+        title: 'Team Reviews',
+        subtitle: 'Review videos uploaded by your team, share links and manage comments',
+        columns: {
+          name: 'Project / Timeline',
+          team: 'Team',
+          status: 'Status',
+          notes: 'Comments',
+          createdAt: 'Created',
+          expiresAt: 'Expires',
+          actions: 'Actions'
+        },
+        status: {
+          ready: 'Ready',
+          pending: 'Preparing'
+        },
+        actions: {
+          open: 'Open',
+          copy: 'Copy link',
+          delete: 'Delete'
+        },
+        refresh: 'Refresh',
+        empty: 'No reviews for this team yet. Upload one from the local plugin to see it here.',
+        loadFailed: 'Could not load the review list.',
+        deleteFailed: 'Delete failed: team admin permission is required, or the network dropped.',
+        copyFailed: 'Copy failed: the browser denied clipboard access.',
+        confirmDelete: 'Delete review "{name}"? Comments and media will be removed permanently.'
+      },
       members: {
         title: 'Team Members',
         subtitle: 'Manage team member information, roles and permissions',

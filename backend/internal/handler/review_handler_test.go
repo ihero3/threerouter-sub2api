@@ -221,7 +221,13 @@ func TestReviewRoutes_CreateAndFinalize(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detail))
 	require.Contains(t, detail.Media["proxyUrl"], "X-Amz-Signature=fake")
-	require.Contains(t, detail.Media["vttUrl"], "X-Amz-Signature=fake")
+	require.Equal(t, "https://www.threevideo.com/api/v1/reviews/"+created.ReviewID+"/subtitle.vtt", detail.Media["vttUrl"])
+
+	// 字幕走同源 Go 中转，不走 presigned GET（浏览器 <track> 会撞 S3 CORS）
+	w = doRequest(router, http.MethodGet, "/v1/reviews/"+created.ReviewID+"/subtitle.vtt", "", "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Contains(t, w.Header().Get("Content-Type"), "text/vtt")
+	require.Equal(t, vtt, w.Body.String())
 }
 
 func TestReviewRoutes_ValidationAndNotes(t *testing.T) {
@@ -302,4 +308,88 @@ func TestReviewError_As(t *testing.T) {
 	var reviewErr *service.ReviewError
 	require.True(t, errors.As(err, &reviewErr))
 	require.Equal(t, "NO_PROXY", reviewErr.Code)
+}
+
+// 面板用例：只覆盖本轮新增的列表与删除，其余方法用嵌入接口顶住，避免假实现膨胀。
+type fakeReviewTeamService struct {
+	service.TeamService
+	teams []*service.Team
+}
+
+func (f *fakeReviewTeamService) ListTeams(context.Context, int64) ([]*service.Team, error) {
+	return f.teams, nil
+}
+
+type fakeReviewTeamMemberRepo struct {
+	service.TeamMemberRepository
+	role string
+}
+
+func (f *fakeReviewTeamMemberRepo) GetByTeamAndUser(context.Context, int64, int64) (*service.TeamMember, error) {
+	return &service.TeamMember{Status: "active", Role: f.role}, nil
+}
+
+func newPanelTestRouter(role string) (*gin.Engine, *fakeReviewRepo) {
+	repo, blob := newFakeReviewRepo(), newFakeReviewBlob()
+	svc := service.NewReviewService(repo, blob, "https://www.threevideo.com/api", "https://www.threevideo.com", 2*time.Hour)
+	teams := &fakeReviewTeamService{teams: []*service.Team{{ID: 7, Name: "制作组"}}}
+	h := handler.NewReviewHandler(svc, teams)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 42})
+		c.Next()
+	})
+	routes.RegisterReviewPanelRoutes(router.Group("/api/v1"), h, func(c *gin.Context) { c.Next() },
+		&fakeReviewTeamMemberRepo{role: role})
+	return router, repo
+}
+
+func TestReviewPanel_ListAndDelete(t *testing.T) {
+	router, repo := newPanelTestRouter("admin")
+	review := &service.Review{
+		ID: domain.NewReviewID(), ProjectName: "测试项目", TimelineName: "第一集",
+		Status: domain.ReviewStatusReady, TeamID: 7, OwnerUserID: 42,
+		CreatedAt: time.Now().Add(-time.Hour), ExpiresAt: time.Now().Add(time.Hour),
+	}
+	require.NoError(t, repo.Create(context.Background(), review))
+
+	w := doRequest(router, http.MethodGet, "/api/v1/team/reviews", "", "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var listed struct {
+		Data struct {
+			Items []struct {
+				ReviewID  string `json:"reviewId"`
+				TeamID    int64  `json:"teamId"`
+				NoteCount int    `json:"noteCount"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listed))
+	require.Len(t, listed.Data.Items, 1)
+	require.Equal(t, review.ID, listed.Data.Items[0].ReviewID)
+	require.Equal(t, int64(7), listed.Data.Items[0].TeamID)
+
+	// 非本团队 team_id → 拒绝，审片还在
+	w = doRequest(router, http.MethodDelete, "/api/v1/team/reviews/"+review.ID+"?team_id=8", "", "")
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	require.Contains(t, repo.reviews, review.ID)
+
+	// 团队管理员 + 正确 team_id → 删除
+	w = doRequest(router, http.MethodDelete, "/api/v1/team/reviews/"+review.ID+"?team_id=7", "", "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.NotContains(t, repo.reviews, review.ID)
+}
+
+func TestReviewPanel_DeleteRequiresAdmin(t *testing.T) {
+	router, repo := newPanelTestRouter("member")
+	review := &service.Review{
+		ID: domain.NewReviewID(), ProjectName: "测试项目", TimelineName: "第一集",
+		Status: domain.ReviewStatusReady, TeamID: 7,
+		CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
+	}
+	require.NoError(t, repo.Create(context.Background(), review))
+
+	w := doRequest(router, http.MethodDelete, "/api/v1/team/reviews/"+review.ID+"?team_id=7", "", "")
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	require.Contains(t, repo.reviews, review.ID)
 }

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -138,12 +140,9 @@ func (h *ReviewHandler) Get(c *gin.Context) {
 		media["proxyUrl"] = url
 	}
 	if review.VttKey != nil && *review.VttKey != "" {
-		url, err := h.reviewService.PresignProxyDownload(c.Request.Context(), *review.VttKey)
-		if err != nil {
-			writeReviewError(c, err)
-			return
-		}
-		media["vttUrl"] = url
+		// 字幕走同源 Go 中转，不用 presigned GET：<track> 是浏览器跨域 fetch，
+		// S3 桶上没配 CORS 时会静默失败，字幕就是不出来。
+		media["vttUrl"] = h.reviewService.VTTURL(review.ID)
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"reviewId":     review.ID,
@@ -157,6 +156,34 @@ func (h *ReviewHandler) Get(c *gin.Context) {
 		"notes":        reviewNoteViews(notes),
 		"media":        media,
 	})
+}
+
+// GetVTT 把已转好的 WebVTT 从对象存储读出来同源返回。
+// GET /v1/reviews/:id/subtitle.vtt（公开，链接即凭证）
+func (h *ReviewHandler) GetVTT(c *gin.Context) {
+	review, ok := h.load(c)
+	if !ok {
+		return
+	}
+	if review.VttKey == nil || *review.VttKey == "" {
+		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{
+			"code": "REVIEW_SUBTITLE_NOT_FOUND", "message": "这条审片没有字幕",
+		}})
+		return
+	}
+	data, err := h.reviewService.GetVTT(c.Request.Context(), *review.VttKey)
+	if err != nil {
+		if errors.Is(err, service.ErrReviewObjectNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{
+				"code": "REVIEW_SUBTITLE_NOT_FOUND", "message": "字幕文件不存在",
+			}})
+			return
+		}
+		writeReviewError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=3600")
+	c.Data(http.StatusOK, "text/vtt; charset=utf-8", data)
 }
 
 // ListNotes 供评论回收。GET /v1/reviews/:id/notes.json
@@ -309,6 +336,69 @@ func (h *ReviewHandler) Delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// PanelList 团队面板列出当前用户所有团队下的审片。
+// GET /api/v1/team/reviews（jwtAuth），返回与面板其他端点一致的标准 envelope。
+func (h *ReviewHandler) PanelList(c *gin.Context) {
+	subject, ok := middleware.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 || h.teamService == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"code": "UNAUTHORIZED", "message": "需要先登录"})
+		return
+	}
+	teams, err := h.teamService.ListTeams(c.Request.Context(), subject.UserID)
+	if err != nil {
+		writeReviewError(c, err)
+		return
+	}
+	items := make([]gin.H, 0)
+	for _, team := range teams {
+		reviews, err := h.reviewService.ListByTeam(c.Request.Context(), team.ID, 100)
+		if err != nil {
+			writeReviewError(c, err)
+			return
+		}
+		for _, review := range reviews {
+			notes, err := h.reviewService.CountReviewNotes(c.Request.Context(), review.ID)
+			if err != nil {
+				writeReviewError(c, err)
+				return
+			}
+			items = append(items, gin.H{
+				"reviewId":     review.ID,
+				"projectName":  review.ProjectName,
+				"timelineName": review.TimelineName,
+				"teamId":       team.ID,
+				"teamName":     team.Name,
+				"status":       review.Status,
+				"noteCount":    notes,
+				"durationMs":   review.DurationMs,
+				"createdAt":    review.CreatedAt.UTC().Format(time.RFC3339),
+				"expiresAt":    review.ExpiresAt.UTC().Format(time.RFC3339),
+				"reviewUrl":    h.reviewService.ReviewURL(review.ID),
+			})
+		}
+	}
+	response.Success(c, gin.H{"items": items})
+}
+
+// PanelDelete 团队面板删审片：团队管理员及以上，且 team_id 必须与审片归属一致。
+// DELETE /api/v1/team/reviews/:id?team_id=<id>
+func (h *ReviewHandler) PanelDelete(c *gin.Context) {
+	review, ok := h.load(c)
+	if !ok {
+		return
+	}
+	teamID, err := strconv.ParseInt(c.Query("team_id"), 10, 64)
+	if err != nil || teamID <= 0 || teamID != review.TeamID {
+		c.JSON(http.StatusForbidden, gin.H{"code": "FORBIDDEN", "message": "只能删除本团队的审片"})
+		return
+	}
+	if err := h.reviewService.Delete(c.Request.Context(), review); err != nil {
+		writeReviewError(c, err)
+		return
+	}
+	response.Success(c, nil)
 }
 
 func reviewNoteView(note *service.ReviewNote) gin.H {

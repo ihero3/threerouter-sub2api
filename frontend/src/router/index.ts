@@ -210,6 +210,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // 公开评审页：链接即凭证，无账号也能看片留言。
+    path: '/review/:id',
+    name: 'Review',
+    component: () => import('@/views/ReviewView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Review',
+      titleKey: 'review.pageTitle'
+    }
+  },
+  {
     path: '/compliance',
     name: 'Compliance',
     component: () => import('@/views/ComplianceView.vue'),
@@ -926,6 +937,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/team/reviews',
+    name: 'TeamReviews',
+    component: () => import('@/views/admin/team/TeamReviewsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Team Reviews',
+      titleKey: 'admin.team.reviews.title',
+      descriptionKey: 'admin.team.reviews.subtitle'
+    }
+  },
+  {
     path: '/team/analytics',
     name: 'TeamAnalytics',
     component: () => import('@/views/admin/team/TeamAnalyticsView.vue'),
@@ -1038,7 +1061,7 @@ let authInitialized = false
 const navigationLoading = useNavigationLoadingState()
 // 延迟初始化预加载，传入 router 实例
 let routePrefetch: ReturnType<typeof useRoutePrefetch> | null = null
-const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/home', '/admin/models', '/enterprise']
+const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/home', '/admin/models', '/enterprise', '/review']
 const BACKEND_MODE_CALLBACK_PATHS = [
   '/auth/callback',
   '/auth/linuxdo/callback',

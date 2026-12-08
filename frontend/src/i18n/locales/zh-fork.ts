@@ -268,10 +268,46 @@ export default {
     consumers: '消费者管理',
     teamAnalytics: '团队统计',
     teamSettings: '团队设置',
+    teamReviews: '审片',
     tickets: '我的工单',
     ticketManagement: '工单管理',
     governance: 'AI 治理与合规',
     promptAudit: 'Prompt 审核'
+  },
+  review: {
+    pageTitle: '审片',
+    shots: '{count} 个镜头',
+    statusReady: '已就绪',
+    statusPending: '准备中',
+    downloadNotes: '下载评论 JSON',
+    loadFailed: '审片加载失败，链接可能不存在或已过期。',
+    videoFailed: '视频加载失败：链接可能已过期，或网络中断。',
+    subtitleTrack: '中文字幕',
+    seekShot: '跳到镜头 {index} · {time}',
+    currentShot: '当前镜头 {index}',
+    betweenShots: '两镜之间',
+    wholeTimeline: '整条时间轴',
+    shot: '镜头 {index}',
+    shotDeleted: '镜头已删除',
+    footer: '链接即凭据，别人拿到链接就能看片留言；作者可在本地「审片意见」面板标记已处理。',
+    form: {
+      title: '留一条意见',
+      anchor: '锚点',
+      author: '名字（可空）',
+      authorPlaceholder: '匿名',
+      body: '正文',
+      bodyPlaceholder: '哪里不对、怎么改，写具体一点',
+      submit: '提交',
+      submitting: '提交中…',
+      refresh: '刷新列表',
+      noNotes: '还没有意见',
+      noteCount: '{count} 条',
+      noNotesHint: '还没有评论。点进度条上的刻度可以跳到某个镜头。',
+      emptyBody: '正文不能为空。',
+      submitFailed: '提交失败：网络中断。内容还在，可以稍后重试。',
+      refreshFailed: '读取失败：网络中断。',
+      resolved: '已处理'
+    }
   },
   tickets: {
     fields: {
@@ -397,6 +433,34 @@ export default {
       }
     },
     team: {
+      reviews: {
+        title: '团队审片',
+        subtitle: '查看团队成员上传的审片、分享链接与管理评论',
+        columns: {
+          name: '项目 / 时间轴',
+          team: '团队',
+          status: '状态',
+          notes: '评论数',
+          createdAt: '创建时间',
+          expiresAt: '过期时间',
+          actions: '操作'
+        },
+        status: {
+          ready: '已就绪',
+          pending: '准备中'
+        },
+        actions: {
+          open: '打开',
+          copy: '复制链接',
+          delete: '删除'
+        },
+        refresh: '刷新',
+        empty: '本团队还没有审片。用本地插件上传后会出现在这里。',
+        loadFailed: '审片列表加载失败。',
+        deleteFailed: '删除失败：需要团队管理员权限，或网络中断。',
+        copyFailed: '复制失败：浏览器拒绝了剪贴板访问。',
+        confirmDelete: '确认删除审片「{name}」？评论与媒体文件会一并删除，无法恢复。'
+      },
       members: {
         title: '团队成员',
         subtitle: '管理团队成员信息、角色和权限',

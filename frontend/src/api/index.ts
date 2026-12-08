@@ -31,5 +31,9 @@ export { adminAPI } from './admin'
 // Team APIs
 export { teamAPI } from './team'
 
+// Review APIs
+export { reviewAPI, reviewErrorMessage, notesDownloadUrl } from './review'
+export type { ReviewDetail, ReviewNote, ReviewTarget, TeamReviewItem } from './review'
+
 // Default export
 export { default } from './client'

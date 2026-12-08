@@ -153,6 +153,7 @@ func registerRoutes(
 
 	// 审片端点挂在 /v1/reviews（网关 /v1 下是精确路由，不冲突）；建包走登录态。
 	routes.RegisterReviewRoutes(r, reviewHandler, jwtAuth)
+	routes.RegisterReviewPanelRoutes(v1, reviewHandler, jwtAuth, teamMemberRepo)
 
 	handler.RegisterPageRoutes(v1, cfg.Pricing.DataDir, gin.HandlerFunc(jwtAuth), gin.HandlerFunc(adminAuth), settingService)
 

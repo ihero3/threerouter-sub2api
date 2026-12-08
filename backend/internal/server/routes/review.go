@@ -3,6 +3,7 @@ package routes
 import (
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -22,6 +23,7 @@ func RegisterReviewRoutes(r *gin.Engine, reviewHandler *handler.ReviewHandler, j
 
 	g.POST("", gin.HandlerFunc(jwtAuth), reviewHandler.Create)
 	g.GET("/:id", reviewHandler.Get)
+	g.GET("/:id/subtitle.vtt", reviewHandler.GetVTT)
 	g.GET("/:id/notes.json", reviewHandler.ListNotes)
 	g.POST("/:id/notes", reviewHandler.PostNote)
 
@@ -29,4 +31,18 @@ func RegisterReviewRoutes(r *gin.Engine, reviewHandler *handler.ReviewHandler, j
 	g.POST("/:id/notes:import", reviewHandler.ImportNotes)
 	g.POST("/:id/finalize", reviewHandler.Finalize)
 	g.DELETE("/:id", reviewHandler.Delete)
+}
+
+// RegisterReviewPanelRoutes 注册 www 面板里的团队审片端点。
+// 列表只按当前用户的团队过滤；删除要求团队 admin+，且审片归属必须与 team_id 一致。
+func RegisterReviewPanelRoutes(
+	v1 *gin.RouterGroup,
+	reviewHandler *handler.ReviewHandler,
+	jwtAuth middleware2.JWTAuthMiddleware,
+	teamMemberRepo service.TeamMemberRepository,
+) {
+	teamPerm := middleware2.NewTeamPermissionMiddlewareFromRepo(teamMemberRepo)
+	panel := v1.Group("/team/reviews", gin.HandlerFunc(jwtAuth))
+	panel.GET("", reviewHandler.PanelList)
+	panel.DELETE("/:id", teamPerm.RequireAdminOrAbove(), reviewHandler.PanelDelete)
 }

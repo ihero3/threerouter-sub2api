@@ -910,6 +910,7 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
       children: [
         { path: '/team/departments', label: t('nav.departments'), icon: FolderIcon },
         { path: '/team/consumers', label: t('nav.consumers'), icon: UserIcon },
+        { path: '/team/reviews', label: t('nav.teamReviews'), icon: FolderIcon },
         { path: '/team/analytics', label: t('nav.teamAnalytics'), icon: ChartIcon },
         { path: '/team/settings', label: t('nav.teamSettings'), icon: CogIcon },
       ],

@@ -386,6 +386,27 @@ func (s *ReviewService) PresignProxyDownload(ctx context.Context, key string) (s
 	return s.blob.PresignProxyDownload(ctx, key, 0)
 }
 
+// VTTURL 返回评审页字幕地址。字幕由 Go 现读现出（小文件、同源），
+// 不走 presigned GET：浏览器 <track> 跨域取字幕会撞 S3 的 CORS。
+func (s *ReviewService) VTTURL(reviewID string) string {
+	return s.apiBase + "/v1/reviews/" + reviewID + "/subtitle.vtt"
+}
+
+// GetVTT 取已转好的 WebVTT 正文，供 GET /v1/reviews/:id/subtitle.vtt 使用。
+func (s *ReviewService) GetVTT(ctx context.Context, key string) ([]byte, error) {
+	return s.blob.GetSubtitle(ctx, key)
+}
+
+// ListByTeam 供团队面板列出本团队审片（最多 limit 条，0 表示不限）。
+func (s *ReviewService) ListByTeam(ctx context.Context, teamID int64, limit int) ([]*Review, error) {
+	return s.repo.ListByTeam(ctx, teamID, limit)
+}
+
+// CountReviewNotes 供团队面板展示评论数，不把评论正文拉出来。
+func (s *ReviewService) CountReviewNotes(ctx context.Context, reviewID string) (int, error) {
+	return s.repo.CountNotes(ctx, reviewID)
+}
+
 // VerifyManageToken 校验作者侧写凭证。
 func (s *ReviewService) VerifyManageToken(review *Review, token string) error {
 	if !domain.ReviewManageTokenMatches(token, review.ManageTokenHash) {
