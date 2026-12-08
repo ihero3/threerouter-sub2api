@@ -36,6 +36,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/review"
+	"github.com/Wei-Shaw/sub2api/ent/reviewnote"
+	"github.com/Wei-Shaw/sub2api/ent/reviewtarget"
 	"github.com/Wei-Shaw/sub2api/ent/schema"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
@@ -2118,6 +2121,212 @@ func init() {
 	redeemcodeDescValidityDays := redeemcodeFields[10].Descriptor()
 	// redeemcode.DefaultValidityDays holds the default value on creation for the validity_days field.
 	redeemcode.DefaultValidityDays = redeemcodeDescValidityDays.Default.(int)
+	reviewFields := schema.Review{}.Fields()
+	_ = reviewFields
+	// reviewDescProjectName is the schema descriptor for project_name field.
+	reviewDescProjectName := reviewFields[1].Descriptor()
+	// review.ProjectNameValidator is a validator for the "project_name" field. It is called by the builders before save.
+	review.ProjectNameValidator = reviewDescProjectName.Validators[0].(func(string) error)
+	// reviewDescTimelineID is the schema descriptor for timeline_id field.
+	reviewDescTimelineID := reviewFields[2].Descriptor()
+	// review.TimelineIDValidator is a validator for the "timeline_id" field. It is called by the builders before save.
+	review.TimelineIDValidator = reviewDescTimelineID.Validators[0].(func(string) error)
+	// reviewDescTimelineName is the schema descriptor for timeline_name field.
+	reviewDescTimelineName := reviewFields[3].Descriptor()
+	// review.TimelineNameValidator is a validator for the "timeline_name" field. It is called by the builders before save.
+	review.TimelineNameValidator = reviewDescTimelineName.Validators[0].(func(string) error)
+	// reviewDescDurationMs is the schema descriptor for duration_ms field.
+	reviewDescDurationMs := reviewFields[4].Descriptor()
+	// review.DurationMsValidator is a validator for the "duration_ms" field. It is called by the builders before save.
+	review.DurationMsValidator = reviewDescDurationMs.Validators[0].(func(int64) error)
+	// reviewDescFrameRate is the schema descriptor for frame_rate field.
+	reviewDescFrameRate := reviewFields[5].Descriptor()
+	// review.FrameRateValidator is a validator for the "frame_rate" field. It is called by the builders before save.
+	review.FrameRateValidator = reviewDescFrameRate.Validators[0].(func(int) error)
+	// reviewDescProxyWidth is the schema descriptor for proxy_width field.
+	reviewDescProxyWidth := reviewFields[6].Descriptor()
+	// review.ProxyWidthValidator is a validator for the "proxy_width" field. It is called by the builders before save.
+	review.ProxyWidthValidator = reviewDescProxyWidth.Validators[0].(func(int) error)
+	// reviewDescProxyHeight is the schema descriptor for proxy_height field.
+	reviewDescProxyHeight := reviewFields[7].Descriptor()
+	// review.ProxyHeightValidator is a validator for the "proxy_height" field. It is called by the builders before save.
+	review.ProxyHeightValidator = reviewDescProxyHeight.Validators[0].(func(int) error)
+	// reviewDescProxyBitrateKbps is the schema descriptor for proxy_bitrate_kbps field.
+	reviewDescProxyBitrateKbps := reviewFields[8].Descriptor()
+	// review.ProxyBitrateKbpsValidator is a validator for the "proxy_bitrate_kbps" field. It is called by the builders before save.
+	review.ProxyBitrateKbpsValidator = reviewDescProxyBitrateKbps.Validators[0].(func(int) error)
+	// reviewDescBytes is the schema descriptor for bytes field.
+	reviewDescBytes := reviewFields[12].Descriptor()
+	// review.DefaultBytes holds the default value on creation for the bytes field.
+	review.DefaultBytes = reviewDescBytes.Default.(int64)
+	// review.BytesValidator is a validator for the "bytes" field. It is called by the builders before save.
+	review.BytesValidator = reviewDescBytes.Validators[0].(func(int64) error)
+	// reviewDescStatus is the schema descriptor for status field.
+	reviewDescStatus := reviewFields[13].Descriptor()
+	// review.DefaultStatus holds the default value on creation for the status field.
+	review.DefaultStatus = reviewDescStatus.Default.(string)
+	// review.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	review.StatusValidator = reviewDescStatus.Validators[0].(func(string) error)
+	// reviewDescCreatedAt is the schema descriptor for created_at field.
+	reviewDescCreatedAt := reviewFields[14].Descriptor()
+	// review.DefaultCreatedAt holds the default value on creation for the created_at field.
+	review.DefaultCreatedAt = reviewDescCreatedAt.Default.(func() time.Time)
+	// reviewDescManageTokenHash is the schema descriptor for manage_token_hash field.
+	reviewDescManageTokenHash := reviewFields[16].Descriptor()
+	// review.ManageTokenHashValidator is a validator for the "manage_token_hash" field. It is called by the builders before save.
+	review.ManageTokenHashValidator = reviewDescManageTokenHash.Validators[0].(func(string) error)
+	// reviewDescID is the schema descriptor for id field.
+	reviewDescID := reviewFields[0].Descriptor()
+	// review.DefaultID holds the default value on creation for the id field.
+	review.DefaultID = reviewDescID.Default.(func() string)
+	// review.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	review.IDValidator = func() func(string) error {
+		validators := reviewDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	reviewnoteFields := schema.ReviewNote{}.Fields()
+	_ = reviewnoteFields
+	// reviewnoteDescReviewID is the schema descriptor for review_id field.
+	reviewnoteDescReviewID := reviewnoteFields[1].Descriptor()
+	// reviewnote.ReviewIDValidator is a validator for the "review_id" field. It is called by the builders before save.
+	reviewnote.ReviewIDValidator = reviewnoteDescReviewID.Validators[0].(func(string) error)
+	// reviewnoteDescTargetKind is the schema descriptor for target_kind field.
+	reviewnoteDescTargetKind := reviewnoteFields[2].Descriptor()
+	// reviewnote.TargetKindValidator is a validator for the "target_kind" field. It is called by the builders before save.
+	reviewnote.TargetKindValidator = func() func(string) error {
+		validators := reviewnoteDescTargetKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(target_kind string) error {
+			for _, fn := range fns {
+				if err := fn(target_kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// reviewnoteDescTargetID is the schema descriptor for target_id field.
+	reviewnoteDescTargetID := reviewnoteFields[3].Descriptor()
+	// reviewnote.TargetIDValidator is a validator for the "target_id" field. It is called by the builders before save.
+	reviewnote.TargetIDValidator = reviewnoteDescTargetID.Validators[0].(func(string) error)
+	// reviewnoteDescAtMs is the schema descriptor for at_ms field.
+	reviewnoteDescAtMs := reviewnoteFields[4].Descriptor()
+	// reviewnote.AtMsValidator is a validator for the "at_ms" field. It is called by the builders before save.
+	reviewnote.AtMsValidator = reviewnoteDescAtMs.Validators[0].(func(int64) error)
+	// reviewnoteDescAuthor is the schema descriptor for author field.
+	reviewnoteDescAuthor := reviewnoteFields[5].Descriptor()
+	// reviewnote.AuthorValidator is a validator for the "author" field. It is called by the builders before save.
+	reviewnote.AuthorValidator = func() func(string) error {
+		validators := reviewnoteDescAuthor.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(author string) error {
+			for _, fn := range fns {
+				if err := fn(author); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// reviewnoteDescBody is the schema descriptor for body field.
+	reviewnoteDescBody := reviewnoteFields[6].Descriptor()
+	// reviewnote.BodyValidator is a validator for the "body" field. It is called by the builders before save.
+	reviewnote.BodyValidator = reviewnoteDescBody.Validators[0].(func(string) error)
+	// reviewnoteDescCreatedAt is the schema descriptor for created_at field.
+	reviewnoteDescCreatedAt := reviewnoteFields[7].Descriptor()
+	// reviewnote.DefaultCreatedAt holds the default value on creation for the created_at field.
+	reviewnote.DefaultCreatedAt = reviewnoteDescCreatedAt.Default.(func() time.Time)
+	// reviewnoteDescResolved is the schema descriptor for resolved field.
+	reviewnoteDescResolved := reviewnoteFields[8].Descriptor()
+	// reviewnote.DefaultResolved holds the default value on creation for the resolved field.
+	reviewnote.DefaultResolved = reviewnoteDescResolved.Default.(bool)
+	// reviewnoteDescSource is the schema descriptor for source field.
+	reviewnoteDescSource := reviewnoteFields[9].Descriptor()
+	// reviewnote.DefaultSource holds the default value on creation for the source field.
+	reviewnote.DefaultSource = reviewnoteDescSource.Default.(string)
+	// reviewnote.SourceValidator is a validator for the "source" field. It is called by the builders before save.
+	reviewnote.SourceValidator = reviewnoteDescSource.Validators[0].(func(string) error)
+	// reviewnoteDescID is the schema descriptor for id field.
+	reviewnoteDescID := reviewnoteFields[0].Descriptor()
+	// reviewnote.DefaultID holds the default value on creation for the id field.
+	reviewnote.DefaultID = reviewnoteDescID.Default.(func() string)
+	// reviewnote.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	reviewnote.IDValidator = func() func(string) error {
+		validators := reviewnoteDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	reviewtargetFields := schema.ReviewTarget{}.Fields()
+	_ = reviewtargetFields
+	// reviewtargetDescReviewID is the schema descriptor for review_id field.
+	reviewtargetDescReviewID := reviewtargetFields[1].Descriptor()
+	// reviewtarget.ReviewIDValidator is a validator for the "review_id" field. It is called by the builders before save.
+	reviewtarget.ReviewIDValidator = reviewtargetDescReviewID.Validators[0].(func(string) error)
+	// reviewtargetDescTargetKind is the schema descriptor for target_kind field.
+	reviewtargetDescTargetKind := reviewtargetFields[2].Descriptor()
+	// reviewtarget.TargetKindValidator is a validator for the "target_kind" field. It is called by the builders before save.
+	reviewtarget.TargetKindValidator = func() func(string) error {
+		validators := reviewtargetDescTargetKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(target_kind string) error {
+			for _, fn := range fns {
+				if err := fn(target_kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// reviewtargetDescTargetID is the schema descriptor for target_id field.
+	reviewtargetDescTargetID := reviewtargetFields[3].Descriptor()
+	// reviewtarget.TargetIDValidator is a validator for the "target_id" field. It is called by the builders before save.
+	reviewtarget.TargetIDValidator = reviewtargetDescTargetID.Validators[0].(func(string) error)
+	// reviewtargetDescIdx is the schema descriptor for idx field.
+	reviewtargetDescIdx := reviewtargetFields[4].Descriptor()
+	// reviewtarget.IdxValidator is a validator for the "idx" field. It is called by the builders before save.
+	reviewtarget.IdxValidator = reviewtargetDescIdx.Validators[0].(func(int) error)
+	// reviewtargetDescStartMs is the schema descriptor for start_ms field.
+	reviewtargetDescStartMs := reviewtargetFields[5].Descriptor()
+	// reviewtarget.StartMsValidator is a validator for the "start_ms" field. It is called by the builders before save.
+	reviewtarget.StartMsValidator = reviewtargetDescStartMs.Validators[0].(func(int64) error)
+	// reviewtargetDescEndMs is the schema descriptor for end_ms field.
+	reviewtargetDescEndMs := reviewtargetFields[6].Descriptor()
+	// reviewtarget.EndMsValidator is a validator for the "end_ms" field. It is called by the builders before save.
+	reviewtarget.EndMsValidator = reviewtargetDescEndMs.Validators[0].(func(int64) error)
+	// reviewtargetDescID is the schema descriptor for id field.
+	reviewtargetDescID := reviewtargetFields[0].Descriptor()
+	// reviewtarget.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	reviewtarget.IDValidator = reviewtargetDescID.Validators[0].(func(string) error)
 	securitysecretMixin := schema.SecuritySecret{}.Mixin()
 	securitysecretMixinFields0 := securitysecretMixin[0].Fields()
 	_ = securitysecretMixinFields0

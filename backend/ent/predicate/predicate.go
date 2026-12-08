@@ -99,6 +99,15 @@ type Proxy func(*sql.Selector)
 // RedeemCode is the predicate function for redeemcode builders.
 type RedeemCode func(*sql.Selector)
 
+// Review is the predicate function for review builders.
+type Review func(*sql.Selector)
+
+// ReviewNote is the predicate function for reviewnote builders.
+type ReviewNote func(*sql.Selector)
+
+// ReviewTarget is the predicate function for reviewtarget builders.
+type ReviewTarget func(*sql.Selector)
+
 // SecuritySecret is the predicate function for securitysecret builders.
 type SecuritySecret func(*sql.Selector)
 

@@ -1758,6 +1758,106 @@ var (
 			},
 		},
 	}
+	// ReviewsColumns holds the columns for the "reviews" table.
+	ReviewsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 32},
+		{Name: "project_name", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "timeline_id", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "timeline_name", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "duration_ms", Type: field.TypeInt64},
+		{Name: "frame_rate", Type: field.TypeInt},
+		{Name: "proxy_width", Type: field.TypeInt},
+		{Name: "proxy_height", Type: field.TypeInt},
+		{Name: "proxy_bitrate_kbps", Type: field.TypeInt},
+		{Name: "proxy_key", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "subtitle_key", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "vtt_key", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "bytes", Type: field.TypeInt64, Default: 0},
+		{Name: "status", Type: field.TypeString, Size: 20, Default: "pending"},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "expires_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "manage_token_hash", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "team_id", Type: field.TypeInt64},
+		{Name: "owner_user_id", Type: field.TypeInt64},
+	}
+	// ReviewsTable holds the schema information for the "reviews" table.
+	ReviewsTable = &schema.Table{
+		Name:       "reviews",
+		Columns:    ReviewsColumns,
+		PrimaryKey: []*schema.Column{ReviewsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "review_team_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{ReviewsColumns[17], ReviewsColumns[14]},
+			},
+			{
+				Name:    "review_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{ReviewsColumns[15]},
+			},
+		},
+	}
+	// ReviewNotesColumns holds the columns for the "review_notes" table.
+	ReviewNotesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 48},
+		{Name: "review_id", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "target_kind", Type: field.TypeString, Size: 20},
+		{Name: "target_id", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "at_ms", Type: field.TypeInt64, Nullable: true},
+		{Name: "author", Type: field.TypeString, Size: 60},
+		{Name: "body", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "resolved", Type: field.TypeBool, Default: false},
+		{Name: "source", Type: field.TypeString, Size: 20, Default: "web"},
+		{Name: "team_id", Type: field.TypeInt64},
+	}
+	// ReviewNotesTable holds the schema information for the "review_notes" table.
+	ReviewNotesTable = &schema.Table{
+		Name:       "review_notes",
+		Columns:    ReviewNotesColumns,
+		PrimaryKey: []*schema.Column{ReviewNotesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "reviewnote_review_id_at_ms",
+				Unique:  false,
+				Columns: []*schema.Column{ReviewNotesColumns[1], ReviewNotesColumns[4]},
+			},
+			{
+				Name:    "reviewnote_team_id",
+				Unique:  false,
+				Columns: []*schema.Column{ReviewNotesColumns[10]},
+			},
+		},
+	}
+	// ReviewTargetsColumns holds the columns for the "review_targets" table.
+	ReviewTargetsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "review_id", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "target_kind", Type: field.TypeString, Size: 20},
+		{Name: "target_id", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "idx", Type: field.TypeInt},
+		{Name: "start_ms", Type: field.TypeInt64},
+		{Name: "end_ms", Type: field.TypeInt64},
+	}
+	// ReviewTargetsTable holds the schema information for the "review_targets" table.
+	ReviewTargetsTable = &schema.Table{
+		Name:       "review_targets",
+		Columns:    ReviewTargetsColumns,
+		PrimaryKey: []*schema.Column{ReviewTargetsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "reviewtarget_review_id_target_kind_target_id",
+				Unique:  true,
+				Columns: []*schema.Column{ReviewTargetsColumns[1], ReviewTargetsColumns[2], ReviewTargetsColumns[3]},
+			},
+			{
+				Name:    "reviewtarget_review_id",
+				Unique:  false,
+				Columns: []*schema.Column{ReviewTargetsColumns[1]},
+			},
+		},
+	}
 	// SecuritySecretsColumns holds the columns for the "security_secrets" table.
 	SecuritySecretsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -2883,6 +2983,9 @@ var (
 		PromoCodeUsagesTable,
 		ProxiesTable,
 		RedeemCodesTable,
+		ReviewsTable,
+		ReviewNotesTable,
+		ReviewTargetsTable,
 		SecuritySecretsTable,
 		SettingsTable,
 		SubscriptionPlansTable,
@@ -3030,6 +3133,15 @@ func init() {
 	RedeemCodesTable.ForeignKeys[1].RefTable = UsersTable
 	RedeemCodesTable.Annotation = &entsql.Annotation{
 		Table: "redeem_codes",
+	}
+	ReviewsTable.Annotation = &entsql.Annotation{
+		Table: "reviews",
+	}
+	ReviewNotesTable.Annotation = &entsql.Annotation{
+		Table: "review_notes",
+	}
+	ReviewTargetsTable.Annotation = &entsql.Annotation{
+		Table: "review_targets",
 	}
 	SecuritySecretsTable.Annotation = &entsql.Annotation{
 		Table: "security_secrets",

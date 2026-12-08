@@ -46,6 +46,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/review"
+	"github.com/Wei-Shaw/sub2api/ent/reviewnote"
+	"github.com/Wei-Shaw/sub2api/ent/reviewtarget"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
@@ -139,6 +142,12 @@ type Client struct {
 	Proxy *ProxyClient
 	// RedeemCode is the client for interacting with the RedeemCode builders.
 	RedeemCode *RedeemCodeClient
+	// Review is the client for interacting with the Review builders.
+	Review *ReviewClient
+	// ReviewNote is the client for interacting with the ReviewNote builders.
+	ReviewNote *ReviewNoteClient
+	// ReviewTarget is the client for interacting with the ReviewTarget builders.
+	ReviewTarget *ReviewTargetClient
 	// SecuritySecret is the client for interacting with the SecuritySecret builders.
 	SecuritySecret *SecuritySecretClient
 	// Setting is the client for interacting with the Setting builders.
@@ -225,6 +234,9 @@ func (c *Client) init() {
 	c.PromoCodeUsage = NewPromoCodeUsageClient(c.config)
 	c.Proxy = NewProxyClient(c.config)
 	c.RedeemCode = NewRedeemCodeClient(c.config)
+	c.Review = NewReviewClient(c.config)
+	c.ReviewNote = NewReviewNoteClient(c.config)
+	c.ReviewTarget = NewReviewTargetClient(c.config)
 	c.SecuritySecret = NewSecuritySecretClient(c.config)
 	c.Setting = NewSettingClient(c.config)
 	c.SubscriptionPlan = NewSubscriptionPlanClient(c.config)
@@ -370,6 +382,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PromoCodeUsage:                NewPromoCodeUsageClient(cfg),
 		Proxy:                         NewProxyClient(cfg),
 		RedeemCode:                    NewRedeemCodeClient(cfg),
+		Review:                        NewReviewClient(cfg),
+		ReviewNote:                    NewReviewNoteClient(cfg),
+		ReviewTarget:                  NewReviewTargetClient(cfg),
 		SecuritySecret:                NewSecuritySecretClient(cfg),
 		Setting:                       NewSettingClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
@@ -442,6 +457,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PromoCodeUsage:                NewPromoCodeUsageClient(cfg),
 		Proxy:                         NewProxyClient(cfg),
 		RedeemCode:                    NewRedeemCodeClient(cfg),
+		Review:                        NewReviewClient(cfg),
+		ReviewNote:                    NewReviewNoteClient(cfg),
+		ReviewTarget:                  NewReviewTargetClient(cfg),
 		SecuritySecret:                NewSecuritySecretClient(cfg),
 		Setting:                       NewSettingClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
@@ -501,10 +519,11 @@ func (c *Client) Use(hooks ...Hook) {
 		c.Group, c.IdempotencyRecord, c.IdentityAdoptionDecision, c.MediaTask,
 		c.PaymentAuditLog, c.PaymentOrder, c.PaymentProviderInstance,
 		c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
-		c.SecuritySecret, c.Setting, c.SubscriptionPlan, c.TLSFingerprintProfile,
-		c.Team, c.TeamAuditLog, c.TeamMember, c.TeamUsageConsumerDaily,
-		c.TeamUsageDeptDaily, c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket,
-		c.TicketMessage, c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
+		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
+		c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team, c.TeamAuditLog,
+		c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
+		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
+		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
 		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
 		c.UserSubscription, c.VideoTask,
 	} {
@@ -524,10 +543,11 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.Group, c.IdempotencyRecord, c.IdentityAdoptionDecision, c.MediaTask,
 		c.PaymentAuditLog, c.PaymentOrder, c.PaymentProviderInstance,
 		c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
-		c.SecuritySecret, c.Setting, c.SubscriptionPlan, c.TLSFingerprintProfile,
-		c.Team, c.TeamAuditLog, c.TeamMember, c.TeamUsageConsumerDaily,
-		c.TeamUsageDeptDaily, c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket,
-		c.TicketMessage, c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
+		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
+		c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team, c.TeamAuditLog,
+		c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
+		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
+		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
 		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
 		c.UserSubscription, c.VideoTask,
 	} {
@@ -600,6 +620,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Proxy.mutate(ctx, m)
 	case *RedeemCodeMutation:
 		return c.RedeemCode.mutate(ctx, m)
+	case *ReviewMutation:
+		return c.Review.mutate(ctx, m)
+	case *ReviewNoteMutation:
+		return c.ReviewNote.mutate(ctx, m)
+	case *ReviewTargetMutation:
+		return c.ReviewTarget.mutate(ctx, m)
 	case *SecuritySecretMutation:
 		return c.SecuritySecret.mutate(ctx, m)
 	case *SettingMutation:
@@ -5681,6 +5707,405 @@ func (c *RedeemCodeClient) mutate(ctx context.Context, m *RedeemCodeMutation) (V
 	}
 }
 
+// ReviewClient is a client for the Review schema.
+type ReviewClient struct {
+	config
+}
+
+// NewReviewClient returns a client for the Review from the given config.
+func NewReviewClient(c config) *ReviewClient {
+	return &ReviewClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `review.Hooks(f(g(h())))`.
+func (c *ReviewClient) Use(hooks ...Hook) {
+	c.hooks.Review = append(c.hooks.Review, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `review.Intercept(f(g(h())))`.
+func (c *ReviewClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Review = append(c.inters.Review, interceptors...)
+}
+
+// Create returns a builder for creating a Review entity.
+func (c *ReviewClient) Create() *ReviewCreate {
+	mutation := newReviewMutation(c.config, OpCreate)
+	return &ReviewCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Review entities.
+func (c *ReviewClient) CreateBulk(builders ...*ReviewCreate) *ReviewCreateBulk {
+	return &ReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ReviewClient) MapCreateBulk(slice any, setFunc func(*ReviewCreate, int)) *ReviewCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ReviewCreateBulk{err: fmt.Errorf("calling to ReviewClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ReviewCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Review.
+func (c *ReviewClient) Update() *ReviewUpdate {
+	mutation := newReviewMutation(c.config, OpUpdate)
+	return &ReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ReviewClient) UpdateOne(_m *Review) *ReviewUpdateOne {
+	mutation := newReviewMutation(c.config, OpUpdateOne, withReview(_m))
+	return &ReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ReviewClient) UpdateOneID(id string) *ReviewUpdateOne {
+	mutation := newReviewMutation(c.config, OpUpdateOne, withReviewID(id))
+	return &ReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Review.
+func (c *ReviewClient) Delete() *ReviewDelete {
+	mutation := newReviewMutation(c.config, OpDelete)
+	return &ReviewDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ReviewClient) DeleteOne(_m *Review) *ReviewDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ReviewClient) DeleteOneID(id string) *ReviewDeleteOne {
+	builder := c.Delete().Where(review.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ReviewDeleteOne{builder}
+}
+
+// Query returns a query builder for Review.
+func (c *ReviewClient) Query() *ReviewQuery {
+	return &ReviewQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeReview},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Review entity by its id.
+func (c *ReviewClient) Get(ctx context.Context, id string) (*Review, error) {
+	return c.Query().Where(review.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ReviewClient) GetX(ctx context.Context, id string) *Review {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ReviewClient) Hooks() []Hook {
+	return c.hooks.Review
+}
+
+// Interceptors returns the client interceptors.
+func (c *ReviewClient) Interceptors() []Interceptor {
+	return c.inters.Review
+}
+
+func (c *ReviewClient) mutate(ctx context.Context, m *ReviewMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ReviewCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ReviewDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Review mutation op: %q", m.Op())
+	}
+}
+
+// ReviewNoteClient is a client for the ReviewNote schema.
+type ReviewNoteClient struct {
+	config
+}
+
+// NewReviewNoteClient returns a client for the ReviewNote from the given config.
+func NewReviewNoteClient(c config) *ReviewNoteClient {
+	return &ReviewNoteClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `reviewnote.Hooks(f(g(h())))`.
+func (c *ReviewNoteClient) Use(hooks ...Hook) {
+	c.hooks.ReviewNote = append(c.hooks.ReviewNote, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `reviewnote.Intercept(f(g(h())))`.
+func (c *ReviewNoteClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ReviewNote = append(c.inters.ReviewNote, interceptors...)
+}
+
+// Create returns a builder for creating a ReviewNote entity.
+func (c *ReviewNoteClient) Create() *ReviewNoteCreate {
+	mutation := newReviewNoteMutation(c.config, OpCreate)
+	return &ReviewNoteCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ReviewNote entities.
+func (c *ReviewNoteClient) CreateBulk(builders ...*ReviewNoteCreate) *ReviewNoteCreateBulk {
+	return &ReviewNoteCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ReviewNoteClient) MapCreateBulk(slice any, setFunc func(*ReviewNoteCreate, int)) *ReviewNoteCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ReviewNoteCreateBulk{err: fmt.Errorf("calling to ReviewNoteClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ReviewNoteCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ReviewNoteCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ReviewNote.
+func (c *ReviewNoteClient) Update() *ReviewNoteUpdate {
+	mutation := newReviewNoteMutation(c.config, OpUpdate)
+	return &ReviewNoteUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ReviewNoteClient) UpdateOne(_m *ReviewNote) *ReviewNoteUpdateOne {
+	mutation := newReviewNoteMutation(c.config, OpUpdateOne, withReviewNote(_m))
+	return &ReviewNoteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ReviewNoteClient) UpdateOneID(id string) *ReviewNoteUpdateOne {
+	mutation := newReviewNoteMutation(c.config, OpUpdateOne, withReviewNoteID(id))
+	return &ReviewNoteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ReviewNote.
+func (c *ReviewNoteClient) Delete() *ReviewNoteDelete {
+	mutation := newReviewNoteMutation(c.config, OpDelete)
+	return &ReviewNoteDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ReviewNoteClient) DeleteOne(_m *ReviewNote) *ReviewNoteDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ReviewNoteClient) DeleteOneID(id string) *ReviewNoteDeleteOne {
+	builder := c.Delete().Where(reviewnote.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ReviewNoteDeleteOne{builder}
+}
+
+// Query returns a query builder for ReviewNote.
+func (c *ReviewNoteClient) Query() *ReviewNoteQuery {
+	return &ReviewNoteQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeReviewNote},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ReviewNote entity by its id.
+func (c *ReviewNoteClient) Get(ctx context.Context, id string) (*ReviewNote, error) {
+	return c.Query().Where(reviewnote.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ReviewNoteClient) GetX(ctx context.Context, id string) *ReviewNote {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ReviewNoteClient) Hooks() []Hook {
+	return c.hooks.ReviewNote
+}
+
+// Interceptors returns the client interceptors.
+func (c *ReviewNoteClient) Interceptors() []Interceptor {
+	return c.inters.ReviewNote
+}
+
+func (c *ReviewNoteClient) mutate(ctx context.Context, m *ReviewNoteMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ReviewNoteCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ReviewNoteUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ReviewNoteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ReviewNoteDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ReviewNote mutation op: %q", m.Op())
+	}
+}
+
+// ReviewTargetClient is a client for the ReviewTarget schema.
+type ReviewTargetClient struct {
+	config
+}
+
+// NewReviewTargetClient returns a client for the ReviewTarget from the given config.
+func NewReviewTargetClient(c config) *ReviewTargetClient {
+	return &ReviewTargetClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `reviewtarget.Hooks(f(g(h())))`.
+func (c *ReviewTargetClient) Use(hooks ...Hook) {
+	c.hooks.ReviewTarget = append(c.hooks.ReviewTarget, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `reviewtarget.Intercept(f(g(h())))`.
+func (c *ReviewTargetClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ReviewTarget = append(c.inters.ReviewTarget, interceptors...)
+}
+
+// Create returns a builder for creating a ReviewTarget entity.
+func (c *ReviewTargetClient) Create() *ReviewTargetCreate {
+	mutation := newReviewTargetMutation(c.config, OpCreate)
+	return &ReviewTargetCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ReviewTarget entities.
+func (c *ReviewTargetClient) CreateBulk(builders ...*ReviewTargetCreate) *ReviewTargetCreateBulk {
+	return &ReviewTargetCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ReviewTargetClient) MapCreateBulk(slice any, setFunc func(*ReviewTargetCreate, int)) *ReviewTargetCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ReviewTargetCreateBulk{err: fmt.Errorf("calling to ReviewTargetClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ReviewTargetCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ReviewTargetCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ReviewTarget.
+func (c *ReviewTargetClient) Update() *ReviewTargetUpdate {
+	mutation := newReviewTargetMutation(c.config, OpUpdate)
+	return &ReviewTargetUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ReviewTargetClient) UpdateOne(_m *ReviewTarget) *ReviewTargetUpdateOne {
+	mutation := newReviewTargetMutation(c.config, OpUpdateOne, withReviewTarget(_m))
+	return &ReviewTargetUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ReviewTargetClient) UpdateOneID(id string) *ReviewTargetUpdateOne {
+	mutation := newReviewTargetMutation(c.config, OpUpdateOne, withReviewTargetID(id))
+	return &ReviewTargetUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ReviewTarget.
+func (c *ReviewTargetClient) Delete() *ReviewTargetDelete {
+	mutation := newReviewTargetMutation(c.config, OpDelete)
+	return &ReviewTargetDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ReviewTargetClient) DeleteOne(_m *ReviewTarget) *ReviewTargetDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ReviewTargetClient) DeleteOneID(id string) *ReviewTargetDeleteOne {
+	builder := c.Delete().Where(reviewtarget.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ReviewTargetDeleteOne{builder}
+}
+
+// Query returns a query builder for ReviewTarget.
+func (c *ReviewTargetClient) Query() *ReviewTargetQuery {
+	return &ReviewTargetQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeReviewTarget},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ReviewTarget entity by its id.
+func (c *ReviewTargetClient) Get(ctx context.Context, id string) (*ReviewTarget, error) {
+	return c.Query().Where(reviewtarget.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ReviewTargetClient) GetX(ctx context.Context, id string) *ReviewTarget {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ReviewTargetClient) Hooks() []Hook {
+	return c.hooks.ReviewTarget
+}
+
+// Interceptors returns the client interceptors.
+func (c *ReviewTargetClient) Interceptors() []Interceptor {
+	return c.inters.ReviewTarget
+}
+
+func (c *ReviewTargetClient) mutate(ctx context.Context, m *ReviewTargetMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ReviewTargetCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ReviewTargetUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ReviewTargetUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ReviewTargetDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ReviewTarget mutation op: %q", m.Op())
+	}
+}
+
 // SecuritySecretClient is a client for the SecuritySecret schema.
 type SecuritySecretClient struct {
 	config
@@ -9521,12 +9946,13 @@ type (
 		ChannelMonitorRequestTemplate, CompositeModelRoute, Consumer, Department,
 		ErrorPassthroughRule, Group, IdempotencyRecord, IdentityAdoptionDecision,
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
-		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode,
-		SecuritySecret, Setting, SubscriptionPlan, TLSFingerprintProfile, Team,
-		TeamAuditLog, TeamMember, TeamUsageConsumerDaily, TeamUsageDeptDaily,
-		TeamUsageModelDaily, TeamUsageTeamDaily, Ticket, TicketMessage,
-		UsageCleanupTask, UsageLog, User, UserAllowedGroup, UserAttributeDefinition,
-		UserAttributeValue, UserPlatformQuota, UserSubscription, VideoTask []ent.Hook
+		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review,
+		ReviewNote, ReviewTarget, SecuritySecret, Setting, SubscriptionPlan,
+		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
+		TeamUsageDeptDaily, TeamUsageModelDaily, TeamUsageTeamDaily, Ticket,
+		TicketMessage, UsageCleanupTask, UsageLog, User, UserAllowedGroup,
+		UserAttributeDefinition, UserAttributeValue, UserPlatformQuota,
+		UserSubscription, VideoTask []ent.Hook
 	}
 	inters struct {
 		APIKey, Account, AccountGroup, Announcement, AnnouncementRead, AuthIdentity,
@@ -9535,13 +9961,13 @@ type (
 		ChannelMonitorRequestTemplate, CompositeModelRoute, Consumer, Department,
 		ErrorPassthroughRule, Group, IdempotencyRecord, IdentityAdoptionDecision,
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
-		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode,
-		SecuritySecret, Setting, SubscriptionPlan, TLSFingerprintProfile, Team,
-		TeamAuditLog, TeamMember, TeamUsageConsumerDaily, TeamUsageDeptDaily,
-		TeamUsageModelDaily, TeamUsageTeamDaily, Ticket, TicketMessage,
-		UsageCleanupTask, UsageLog, User, UserAllowedGroup, UserAttributeDefinition,
-		UserAttributeValue, UserPlatformQuota, UserSubscription,
-		VideoTask []ent.Interceptor
+		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review,
+		ReviewNote, ReviewTarget, SecuritySecret, Setting, SubscriptionPlan,
+		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
+		TeamUsageDeptDaily, TeamUsageModelDaily, TeamUsageTeamDaily, Ticket,
+		TicketMessage, UsageCleanupTask, UsageLog, User, UserAllowedGroup,
+		UserAttributeDefinition, UserAttributeValue, UserPlatformQuota,
+		UserSubscription, VideoTask []ent.Interceptor
 	}
 )
 

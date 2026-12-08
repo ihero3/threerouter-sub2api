@@ -76,6 +76,12 @@ type Tx struct {
 	Proxy *ProxyClient
 	// RedeemCode is the client for interacting with the RedeemCode builders.
 	RedeemCode *RedeemCodeClient
+	// Review is the client for interacting with the Review builders.
+	Review *ReviewClient
+	// ReviewNote is the client for interacting with the ReviewNote builders.
+	ReviewNote *ReviewNoteClient
+	// ReviewTarget is the client for interacting with the ReviewTarget builders.
+	ReviewTarget *ReviewTargetClient
 	// SecuritySecret is the client for interacting with the SecuritySecret builders.
 	SecuritySecret *SecuritySecretClient
 	// Setting is the client for interacting with the Setting builders.
@@ -282,6 +288,9 @@ func (tx *Tx) init() {
 	tx.PromoCodeUsage = NewPromoCodeUsageClient(tx.config)
 	tx.Proxy = NewProxyClient(tx.config)
 	tx.RedeemCode = NewRedeemCodeClient(tx.config)
+	tx.Review = NewReviewClient(tx.config)
+	tx.ReviewNote = NewReviewNoteClient(tx.config)
+	tx.ReviewTarget = NewReviewTargetClient(tx.config)
 	tx.SecuritySecret = NewSecuritySecretClient(tx.config)
 	tx.Setting = NewSettingClient(tx.config)
 	tx.SubscriptionPlan = NewSubscriptionPlanClient(tx.config)

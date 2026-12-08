@@ -44,6 +44,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/review"
+	"github.com/Wei-Shaw/sub2api/ent/reviewnote"
+	"github.com/Wei-Shaw/sub2api/ent/reviewtarget"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
@@ -109,6 +112,9 @@ const (
 	TypePromoCodeUsage                = "PromoCodeUsage"
 	TypeProxy                         = "Proxy"
 	TypeRedeemCode                    = "RedeemCode"
+	TypeReview                        = "Review"
+	TypeReviewNote                    = "ReviewNote"
+	TypeReviewTarget                  = "ReviewTarget"
 	TypeSecuritySecret                = "SecuritySecret"
 	TypeSetting                       = "Setting"
 	TypeSubscriptionPlan              = "SubscriptionPlan"
@@ -46769,6 +46775,3197 @@ func (m *RedeemCodeMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown RedeemCode edge %s", name)
+}
+
+// ReviewMutation represents an operation that mutates the Review nodes in the graph.
+type ReviewMutation struct {
+	config
+	op                    Op
+	typ                   string
+	id                    *string
+	project_name          *string
+	timeline_id           *string
+	timeline_name         *string
+	duration_ms           *int64
+	addduration_ms        *int64
+	frame_rate            *int
+	addframe_rate         *int
+	proxy_width           *int
+	addproxy_width        *int
+	proxy_height          *int
+	addproxy_height       *int
+	proxy_bitrate_kbps    *int
+	addproxy_bitrate_kbps *int
+	proxy_key             *string
+	subtitle_key          *string
+	vtt_key               *string
+	bytes                 *int64
+	addbytes              *int64
+	status                *string
+	created_at            *time.Time
+	expires_at            *time.Time
+	manage_token_hash     *string
+	team_id               *int64
+	addteam_id            *int64
+	owner_user_id         *int64
+	addowner_user_id      *int64
+	clearedFields         map[string]struct{}
+	done                  bool
+	oldValue              func(context.Context) (*Review, error)
+	predicates            []predicate.Review
+}
+
+var _ ent.Mutation = (*ReviewMutation)(nil)
+
+// reviewOption allows management of the mutation configuration using functional options.
+type reviewOption func(*ReviewMutation)
+
+// newReviewMutation creates new mutation for the Review entity.
+func newReviewMutation(c config, op Op, opts ...reviewOption) *ReviewMutation {
+	m := &ReviewMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeReview,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withReviewID sets the ID field of the mutation.
+func withReviewID(id string) reviewOption {
+	return func(m *ReviewMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *Review
+		)
+		m.oldValue = func(ctx context.Context) (*Review, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().Review.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withReview sets the old Review of the mutation.
+func withReview(node *Review) reviewOption {
+	return func(m *ReviewMutation) {
+		m.oldValue = func(context.Context) (*Review, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ReviewMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ReviewMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of Review entities.
+func (m *ReviewMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ReviewMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ReviewMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().Review.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetProjectName sets the "project_name" field.
+func (m *ReviewMutation) SetProjectName(s string) {
+	m.project_name = &s
+}
+
+// ProjectName returns the value of the "project_name" field in the mutation.
+func (m *ReviewMutation) ProjectName() (r string, exists bool) {
+	v := m.project_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProjectName returns the old "project_name" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldProjectName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProjectName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProjectName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProjectName: %w", err)
+	}
+	return oldValue.ProjectName, nil
+}
+
+// ResetProjectName resets all changes to the "project_name" field.
+func (m *ReviewMutation) ResetProjectName() {
+	m.project_name = nil
+}
+
+// SetTimelineID sets the "timeline_id" field.
+func (m *ReviewMutation) SetTimelineID(s string) {
+	m.timeline_id = &s
+}
+
+// TimelineID returns the value of the "timeline_id" field in the mutation.
+func (m *ReviewMutation) TimelineID() (r string, exists bool) {
+	v := m.timeline_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTimelineID returns the old "timeline_id" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldTimelineID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTimelineID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTimelineID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTimelineID: %w", err)
+	}
+	return oldValue.TimelineID, nil
+}
+
+// ResetTimelineID resets all changes to the "timeline_id" field.
+func (m *ReviewMutation) ResetTimelineID() {
+	m.timeline_id = nil
+}
+
+// SetTimelineName sets the "timeline_name" field.
+func (m *ReviewMutation) SetTimelineName(s string) {
+	m.timeline_name = &s
+}
+
+// TimelineName returns the value of the "timeline_name" field in the mutation.
+func (m *ReviewMutation) TimelineName() (r string, exists bool) {
+	v := m.timeline_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTimelineName returns the old "timeline_name" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldTimelineName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTimelineName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTimelineName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTimelineName: %w", err)
+	}
+	return oldValue.TimelineName, nil
+}
+
+// ResetTimelineName resets all changes to the "timeline_name" field.
+func (m *ReviewMutation) ResetTimelineName() {
+	m.timeline_name = nil
+}
+
+// SetDurationMs sets the "duration_ms" field.
+func (m *ReviewMutation) SetDurationMs(i int64) {
+	m.duration_ms = &i
+	m.addduration_ms = nil
+}
+
+// DurationMs returns the value of the "duration_ms" field in the mutation.
+func (m *ReviewMutation) DurationMs() (r int64, exists bool) {
+	v := m.duration_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDurationMs returns the old "duration_ms" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldDurationMs(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDurationMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDurationMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDurationMs: %w", err)
+	}
+	return oldValue.DurationMs, nil
+}
+
+// AddDurationMs adds i to the "duration_ms" field.
+func (m *ReviewMutation) AddDurationMs(i int64) {
+	if m.addduration_ms != nil {
+		*m.addduration_ms += i
+	} else {
+		m.addduration_ms = &i
+	}
+}
+
+// AddedDurationMs returns the value that was added to the "duration_ms" field in this mutation.
+func (m *ReviewMutation) AddedDurationMs() (r int64, exists bool) {
+	v := m.addduration_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDurationMs resets all changes to the "duration_ms" field.
+func (m *ReviewMutation) ResetDurationMs() {
+	m.duration_ms = nil
+	m.addduration_ms = nil
+}
+
+// SetFrameRate sets the "frame_rate" field.
+func (m *ReviewMutation) SetFrameRate(i int) {
+	m.frame_rate = &i
+	m.addframe_rate = nil
+}
+
+// FrameRate returns the value of the "frame_rate" field in the mutation.
+func (m *ReviewMutation) FrameRate() (r int, exists bool) {
+	v := m.frame_rate
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFrameRate returns the old "frame_rate" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldFrameRate(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFrameRate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFrameRate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFrameRate: %w", err)
+	}
+	return oldValue.FrameRate, nil
+}
+
+// AddFrameRate adds i to the "frame_rate" field.
+func (m *ReviewMutation) AddFrameRate(i int) {
+	if m.addframe_rate != nil {
+		*m.addframe_rate += i
+	} else {
+		m.addframe_rate = &i
+	}
+}
+
+// AddedFrameRate returns the value that was added to the "frame_rate" field in this mutation.
+func (m *ReviewMutation) AddedFrameRate() (r int, exists bool) {
+	v := m.addframe_rate
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFrameRate resets all changes to the "frame_rate" field.
+func (m *ReviewMutation) ResetFrameRate() {
+	m.frame_rate = nil
+	m.addframe_rate = nil
+}
+
+// SetProxyWidth sets the "proxy_width" field.
+func (m *ReviewMutation) SetProxyWidth(i int) {
+	m.proxy_width = &i
+	m.addproxy_width = nil
+}
+
+// ProxyWidth returns the value of the "proxy_width" field in the mutation.
+func (m *ReviewMutation) ProxyWidth() (r int, exists bool) {
+	v := m.proxy_width
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProxyWidth returns the old "proxy_width" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldProxyWidth(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProxyWidth is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProxyWidth requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProxyWidth: %w", err)
+	}
+	return oldValue.ProxyWidth, nil
+}
+
+// AddProxyWidth adds i to the "proxy_width" field.
+func (m *ReviewMutation) AddProxyWidth(i int) {
+	if m.addproxy_width != nil {
+		*m.addproxy_width += i
+	} else {
+		m.addproxy_width = &i
+	}
+}
+
+// AddedProxyWidth returns the value that was added to the "proxy_width" field in this mutation.
+func (m *ReviewMutation) AddedProxyWidth() (r int, exists bool) {
+	v := m.addproxy_width
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetProxyWidth resets all changes to the "proxy_width" field.
+func (m *ReviewMutation) ResetProxyWidth() {
+	m.proxy_width = nil
+	m.addproxy_width = nil
+}
+
+// SetProxyHeight sets the "proxy_height" field.
+func (m *ReviewMutation) SetProxyHeight(i int) {
+	m.proxy_height = &i
+	m.addproxy_height = nil
+}
+
+// ProxyHeight returns the value of the "proxy_height" field in the mutation.
+func (m *ReviewMutation) ProxyHeight() (r int, exists bool) {
+	v := m.proxy_height
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProxyHeight returns the old "proxy_height" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldProxyHeight(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProxyHeight is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProxyHeight requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProxyHeight: %w", err)
+	}
+	return oldValue.ProxyHeight, nil
+}
+
+// AddProxyHeight adds i to the "proxy_height" field.
+func (m *ReviewMutation) AddProxyHeight(i int) {
+	if m.addproxy_height != nil {
+		*m.addproxy_height += i
+	} else {
+		m.addproxy_height = &i
+	}
+}
+
+// AddedProxyHeight returns the value that was added to the "proxy_height" field in this mutation.
+func (m *ReviewMutation) AddedProxyHeight() (r int, exists bool) {
+	v := m.addproxy_height
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetProxyHeight resets all changes to the "proxy_height" field.
+func (m *ReviewMutation) ResetProxyHeight() {
+	m.proxy_height = nil
+	m.addproxy_height = nil
+}
+
+// SetProxyBitrateKbps sets the "proxy_bitrate_kbps" field.
+func (m *ReviewMutation) SetProxyBitrateKbps(i int) {
+	m.proxy_bitrate_kbps = &i
+	m.addproxy_bitrate_kbps = nil
+}
+
+// ProxyBitrateKbps returns the value of the "proxy_bitrate_kbps" field in the mutation.
+func (m *ReviewMutation) ProxyBitrateKbps() (r int, exists bool) {
+	v := m.proxy_bitrate_kbps
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProxyBitrateKbps returns the old "proxy_bitrate_kbps" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldProxyBitrateKbps(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProxyBitrateKbps is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProxyBitrateKbps requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProxyBitrateKbps: %w", err)
+	}
+	return oldValue.ProxyBitrateKbps, nil
+}
+
+// AddProxyBitrateKbps adds i to the "proxy_bitrate_kbps" field.
+func (m *ReviewMutation) AddProxyBitrateKbps(i int) {
+	if m.addproxy_bitrate_kbps != nil {
+		*m.addproxy_bitrate_kbps += i
+	} else {
+		m.addproxy_bitrate_kbps = &i
+	}
+}
+
+// AddedProxyBitrateKbps returns the value that was added to the "proxy_bitrate_kbps" field in this mutation.
+func (m *ReviewMutation) AddedProxyBitrateKbps() (r int, exists bool) {
+	v := m.addproxy_bitrate_kbps
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetProxyBitrateKbps resets all changes to the "proxy_bitrate_kbps" field.
+func (m *ReviewMutation) ResetProxyBitrateKbps() {
+	m.proxy_bitrate_kbps = nil
+	m.addproxy_bitrate_kbps = nil
+}
+
+// SetProxyKey sets the "proxy_key" field.
+func (m *ReviewMutation) SetProxyKey(s string) {
+	m.proxy_key = &s
+}
+
+// ProxyKey returns the value of the "proxy_key" field in the mutation.
+func (m *ReviewMutation) ProxyKey() (r string, exists bool) {
+	v := m.proxy_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProxyKey returns the old "proxy_key" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldProxyKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProxyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProxyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProxyKey: %w", err)
+	}
+	return oldValue.ProxyKey, nil
+}
+
+// ClearProxyKey clears the value of the "proxy_key" field.
+func (m *ReviewMutation) ClearProxyKey() {
+	m.proxy_key = nil
+	m.clearedFields[review.FieldProxyKey] = struct{}{}
+}
+
+// ProxyKeyCleared returns if the "proxy_key" field was cleared in this mutation.
+func (m *ReviewMutation) ProxyKeyCleared() bool {
+	_, ok := m.clearedFields[review.FieldProxyKey]
+	return ok
+}
+
+// ResetProxyKey resets all changes to the "proxy_key" field.
+func (m *ReviewMutation) ResetProxyKey() {
+	m.proxy_key = nil
+	delete(m.clearedFields, review.FieldProxyKey)
+}
+
+// SetSubtitleKey sets the "subtitle_key" field.
+func (m *ReviewMutation) SetSubtitleKey(s string) {
+	m.subtitle_key = &s
+}
+
+// SubtitleKey returns the value of the "subtitle_key" field in the mutation.
+func (m *ReviewMutation) SubtitleKey() (r string, exists bool) {
+	v := m.subtitle_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubtitleKey returns the old "subtitle_key" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldSubtitleKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubtitleKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubtitleKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubtitleKey: %w", err)
+	}
+	return oldValue.SubtitleKey, nil
+}
+
+// ClearSubtitleKey clears the value of the "subtitle_key" field.
+func (m *ReviewMutation) ClearSubtitleKey() {
+	m.subtitle_key = nil
+	m.clearedFields[review.FieldSubtitleKey] = struct{}{}
+}
+
+// SubtitleKeyCleared returns if the "subtitle_key" field was cleared in this mutation.
+func (m *ReviewMutation) SubtitleKeyCleared() bool {
+	_, ok := m.clearedFields[review.FieldSubtitleKey]
+	return ok
+}
+
+// ResetSubtitleKey resets all changes to the "subtitle_key" field.
+func (m *ReviewMutation) ResetSubtitleKey() {
+	m.subtitle_key = nil
+	delete(m.clearedFields, review.FieldSubtitleKey)
+}
+
+// SetVttKey sets the "vtt_key" field.
+func (m *ReviewMutation) SetVttKey(s string) {
+	m.vtt_key = &s
+}
+
+// VttKey returns the value of the "vtt_key" field in the mutation.
+func (m *ReviewMutation) VttKey() (r string, exists bool) {
+	v := m.vtt_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVttKey returns the old "vtt_key" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldVttKey(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVttKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVttKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVttKey: %w", err)
+	}
+	return oldValue.VttKey, nil
+}
+
+// ClearVttKey clears the value of the "vtt_key" field.
+func (m *ReviewMutation) ClearVttKey() {
+	m.vtt_key = nil
+	m.clearedFields[review.FieldVttKey] = struct{}{}
+}
+
+// VttKeyCleared returns if the "vtt_key" field was cleared in this mutation.
+func (m *ReviewMutation) VttKeyCleared() bool {
+	_, ok := m.clearedFields[review.FieldVttKey]
+	return ok
+}
+
+// ResetVttKey resets all changes to the "vtt_key" field.
+func (m *ReviewMutation) ResetVttKey() {
+	m.vtt_key = nil
+	delete(m.clearedFields, review.FieldVttKey)
+}
+
+// SetBytes sets the "bytes" field.
+func (m *ReviewMutation) SetBytes(i int64) {
+	m.bytes = &i
+	m.addbytes = nil
+}
+
+// Bytes returns the value of the "bytes" field in the mutation.
+func (m *ReviewMutation) Bytes() (r int64, exists bool) {
+	v := m.bytes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBytes returns the old "bytes" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldBytes(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBytes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBytes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBytes: %w", err)
+	}
+	return oldValue.Bytes, nil
+}
+
+// AddBytes adds i to the "bytes" field.
+func (m *ReviewMutation) AddBytes(i int64) {
+	if m.addbytes != nil {
+		*m.addbytes += i
+	} else {
+		m.addbytes = &i
+	}
+}
+
+// AddedBytes returns the value that was added to the "bytes" field in this mutation.
+func (m *ReviewMutation) AddedBytes() (r int64, exists bool) {
+	v := m.addbytes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBytes resets all changes to the "bytes" field.
+func (m *ReviewMutation) ResetBytes() {
+	m.bytes = nil
+	m.addbytes = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *ReviewMutation) SetStatus(s string) {
+	m.status = &s
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *ReviewMutation) Status() (r string, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *ReviewMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ReviewMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ReviewMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ReviewMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *ReviewMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *ReviewMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *ReviewMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// SetManageTokenHash sets the "manage_token_hash" field.
+func (m *ReviewMutation) SetManageTokenHash(s string) {
+	m.manage_token_hash = &s
+}
+
+// ManageTokenHash returns the value of the "manage_token_hash" field in the mutation.
+func (m *ReviewMutation) ManageTokenHash() (r string, exists bool) {
+	v := m.manage_token_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldManageTokenHash returns the old "manage_token_hash" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldManageTokenHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldManageTokenHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldManageTokenHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldManageTokenHash: %w", err)
+	}
+	return oldValue.ManageTokenHash, nil
+}
+
+// ResetManageTokenHash resets all changes to the "manage_token_hash" field.
+func (m *ReviewMutation) ResetManageTokenHash() {
+	m.manage_token_hash = nil
+}
+
+// SetTeamID sets the "team_id" field.
+func (m *ReviewMutation) SetTeamID(i int64) {
+	m.team_id = &i
+	m.addteam_id = nil
+}
+
+// TeamID returns the value of the "team_id" field in the mutation.
+func (m *ReviewMutation) TeamID() (r int64, exists bool) {
+	v := m.team_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTeamID returns the old "team_id" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldTeamID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTeamID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTeamID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTeamID: %w", err)
+	}
+	return oldValue.TeamID, nil
+}
+
+// AddTeamID adds i to the "team_id" field.
+func (m *ReviewMutation) AddTeamID(i int64) {
+	if m.addteam_id != nil {
+		*m.addteam_id += i
+	} else {
+		m.addteam_id = &i
+	}
+}
+
+// AddedTeamID returns the value that was added to the "team_id" field in this mutation.
+func (m *ReviewMutation) AddedTeamID() (r int64, exists bool) {
+	v := m.addteam_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTeamID resets all changes to the "team_id" field.
+func (m *ReviewMutation) ResetTeamID() {
+	m.team_id = nil
+	m.addteam_id = nil
+}
+
+// SetOwnerUserID sets the "owner_user_id" field.
+func (m *ReviewMutation) SetOwnerUserID(i int64) {
+	m.owner_user_id = &i
+	m.addowner_user_id = nil
+}
+
+// OwnerUserID returns the value of the "owner_user_id" field in the mutation.
+func (m *ReviewMutation) OwnerUserID() (r int64, exists bool) {
+	v := m.owner_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerUserID returns the old "owner_user_id" field's value of the Review entity.
+// If the Review object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewMutation) OldOwnerUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerUserID: %w", err)
+	}
+	return oldValue.OwnerUserID, nil
+}
+
+// AddOwnerUserID adds i to the "owner_user_id" field.
+func (m *ReviewMutation) AddOwnerUserID(i int64) {
+	if m.addowner_user_id != nil {
+		*m.addowner_user_id += i
+	} else {
+		m.addowner_user_id = &i
+	}
+}
+
+// AddedOwnerUserID returns the value that was added to the "owner_user_id" field in this mutation.
+func (m *ReviewMutation) AddedOwnerUserID() (r int64, exists bool) {
+	v := m.addowner_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOwnerUserID resets all changes to the "owner_user_id" field.
+func (m *ReviewMutation) ResetOwnerUserID() {
+	m.owner_user_id = nil
+	m.addowner_user_id = nil
+}
+
+// Where appends a list predicates to the ReviewMutation builder.
+func (m *ReviewMutation) Where(ps ...predicate.Review) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ReviewMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ReviewMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.Review, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ReviewMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ReviewMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (Review).
+func (m *ReviewMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ReviewMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.project_name != nil {
+		fields = append(fields, review.FieldProjectName)
+	}
+	if m.timeline_id != nil {
+		fields = append(fields, review.FieldTimelineID)
+	}
+	if m.timeline_name != nil {
+		fields = append(fields, review.FieldTimelineName)
+	}
+	if m.duration_ms != nil {
+		fields = append(fields, review.FieldDurationMs)
+	}
+	if m.frame_rate != nil {
+		fields = append(fields, review.FieldFrameRate)
+	}
+	if m.proxy_width != nil {
+		fields = append(fields, review.FieldProxyWidth)
+	}
+	if m.proxy_height != nil {
+		fields = append(fields, review.FieldProxyHeight)
+	}
+	if m.proxy_bitrate_kbps != nil {
+		fields = append(fields, review.FieldProxyBitrateKbps)
+	}
+	if m.proxy_key != nil {
+		fields = append(fields, review.FieldProxyKey)
+	}
+	if m.subtitle_key != nil {
+		fields = append(fields, review.FieldSubtitleKey)
+	}
+	if m.vtt_key != nil {
+		fields = append(fields, review.FieldVttKey)
+	}
+	if m.bytes != nil {
+		fields = append(fields, review.FieldBytes)
+	}
+	if m.status != nil {
+		fields = append(fields, review.FieldStatus)
+	}
+	if m.created_at != nil {
+		fields = append(fields, review.FieldCreatedAt)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, review.FieldExpiresAt)
+	}
+	if m.manage_token_hash != nil {
+		fields = append(fields, review.FieldManageTokenHash)
+	}
+	if m.team_id != nil {
+		fields = append(fields, review.FieldTeamID)
+	}
+	if m.owner_user_id != nil {
+		fields = append(fields, review.FieldOwnerUserID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ReviewMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case review.FieldProjectName:
+		return m.ProjectName()
+	case review.FieldTimelineID:
+		return m.TimelineID()
+	case review.FieldTimelineName:
+		return m.TimelineName()
+	case review.FieldDurationMs:
+		return m.DurationMs()
+	case review.FieldFrameRate:
+		return m.FrameRate()
+	case review.FieldProxyWidth:
+		return m.ProxyWidth()
+	case review.FieldProxyHeight:
+		return m.ProxyHeight()
+	case review.FieldProxyBitrateKbps:
+		return m.ProxyBitrateKbps()
+	case review.FieldProxyKey:
+		return m.ProxyKey()
+	case review.FieldSubtitleKey:
+		return m.SubtitleKey()
+	case review.FieldVttKey:
+		return m.VttKey()
+	case review.FieldBytes:
+		return m.Bytes()
+	case review.FieldStatus:
+		return m.Status()
+	case review.FieldCreatedAt:
+		return m.CreatedAt()
+	case review.FieldExpiresAt:
+		return m.ExpiresAt()
+	case review.FieldManageTokenHash:
+		return m.ManageTokenHash()
+	case review.FieldTeamID:
+		return m.TeamID()
+	case review.FieldOwnerUserID:
+		return m.OwnerUserID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ReviewMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case review.FieldProjectName:
+		return m.OldProjectName(ctx)
+	case review.FieldTimelineID:
+		return m.OldTimelineID(ctx)
+	case review.FieldTimelineName:
+		return m.OldTimelineName(ctx)
+	case review.FieldDurationMs:
+		return m.OldDurationMs(ctx)
+	case review.FieldFrameRate:
+		return m.OldFrameRate(ctx)
+	case review.FieldProxyWidth:
+		return m.OldProxyWidth(ctx)
+	case review.FieldProxyHeight:
+		return m.OldProxyHeight(ctx)
+	case review.FieldProxyBitrateKbps:
+		return m.OldProxyBitrateKbps(ctx)
+	case review.FieldProxyKey:
+		return m.OldProxyKey(ctx)
+	case review.FieldSubtitleKey:
+		return m.OldSubtitleKey(ctx)
+	case review.FieldVttKey:
+		return m.OldVttKey(ctx)
+	case review.FieldBytes:
+		return m.OldBytes(ctx)
+	case review.FieldStatus:
+		return m.OldStatus(ctx)
+	case review.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case review.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case review.FieldManageTokenHash:
+		return m.OldManageTokenHash(ctx)
+	case review.FieldTeamID:
+		return m.OldTeamID(ctx)
+	case review.FieldOwnerUserID:
+		return m.OldOwnerUserID(ctx)
+	}
+	return nil, fmt.Errorf("unknown Review field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ReviewMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case review.FieldProjectName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProjectName(v)
+		return nil
+	case review.FieldTimelineID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTimelineID(v)
+		return nil
+	case review.FieldTimelineName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTimelineName(v)
+		return nil
+	case review.FieldDurationMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDurationMs(v)
+		return nil
+	case review.FieldFrameRate:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFrameRate(v)
+		return nil
+	case review.FieldProxyWidth:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProxyWidth(v)
+		return nil
+	case review.FieldProxyHeight:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProxyHeight(v)
+		return nil
+	case review.FieldProxyBitrateKbps:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProxyBitrateKbps(v)
+		return nil
+	case review.FieldProxyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProxyKey(v)
+		return nil
+	case review.FieldSubtitleKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubtitleKey(v)
+		return nil
+	case review.FieldVttKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVttKey(v)
+		return nil
+	case review.FieldBytes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBytes(v)
+		return nil
+	case review.FieldStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case review.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case review.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case review.FieldManageTokenHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetManageTokenHash(v)
+		return nil
+	case review.FieldTeamID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTeamID(v)
+		return nil
+	case review.FieldOwnerUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerUserID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Review field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ReviewMutation) AddedFields() []string {
+	var fields []string
+	if m.addduration_ms != nil {
+		fields = append(fields, review.FieldDurationMs)
+	}
+	if m.addframe_rate != nil {
+		fields = append(fields, review.FieldFrameRate)
+	}
+	if m.addproxy_width != nil {
+		fields = append(fields, review.FieldProxyWidth)
+	}
+	if m.addproxy_height != nil {
+		fields = append(fields, review.FieldProxyHeight)
+	}
+	if m.addproxy_bitrate_kbps != nil {
+		fields = append(fields, review.FieldProxyBitrateKbps)
+	}
+	if m.addbytes != nil {
+		fields = append(fields, review.FieldBytes)
+	}
+	if m.addteam_id != nil {
+		fields = append(fields, review.FieldTeamID)
+	}
+	if m.addowner_user_id != nil {
+		fields = append(fields, review.FieldOwnerUserID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ReviewMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case review.FieldDurationMs:
+		return m.AddedDurationMs()
+	case review.FieldFrameRate:
+		return m.AddedFrameRate()
+	case review.FieldProxyWidth:
+		return m.AddedProxyWidth()
+	case review.FieldProxyHeight:
+		return m.AddedProxyHeight()
+	case review.FieldProxyBitrateKbps:
+		return m.AddedProxyBitrateKbps()
+	case review.FieldBytes:
+		return m.AddedBytes()
+	case review.FieldTeamID:
+		return m.AddedTeamID()
+	case review.FieldOwnerUserID:
+		return m.AddedOwnerUserID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ReviewMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case review.FieldDurationMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDurationMs(v)
+		return nil
+	case review.FieldFrameRate:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFrameRate(v)
+		return nil
+	case review.FieldProxyWidth:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProxyWidth(v)
+		return nil
+	case review.FieldProxyHeight:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProxyHeight(v)
+		return nil
+	case review.FieldProxyBitrateKbps:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProxyBitrateKbps(v)
+		return nil
+	case review.FieldBytes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBytes(v)
+		return nil
+	case review.FieldTeamID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTeamID(v)
+		return nil
+	case review.FieldOwnerUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOwnerUserID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Review numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ReviewMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(review.FieldProxyKey) {
+		fields = append(fields, review.FieldProxyKey)
+	}
+	if m.FieldCleared(review.FieldSubtitleKey) {
+		fields = append(fields, review.FieldSubtitleKey)
+	}
+	if m.FieldCleared(review.FieldVttKey) {
+		fields = append(fields, review.FieldVttKey)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ReviewMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ReviewMutation) ClearField(name string) error {
+	switch name {
+	case review.FieldProxyKey:
+		m.ClearProxyKey()
+		return nil
+	case review.FieldSubtitleKey:
+		m.ClearSubtitleKey()
+		return nil
+	case review.FieldVttKey:
+		m.ClearVttKey()
+		return nil
+	}
+	return fmt.Errorf("unknown Review nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ReviewMutation) ResetField(name string) error {
+	switch name {
+	case review.FieldProjectName:
+		m.ResetProjectName()
+		return nil
+	case review.FieldTimelineID:
+		m.ResetTimelineID()
+		return nil
+	case review.FieldTimelineName:
+		m.ResetTimelineName()
+		return nil
+	case review.FieldDurationMs:
+		m.ResetDurationMs()
+		return nil
+	case review.FieldFrameRate:
+		m.ResetFrameRate()
+		return nil
+	case review.FieldProxyWidth:
+		m.ResetProxyWidth()
+		return nil
+	case review.FieldProxyHeight:
+		m.ResetProxyHeight()
+		return nil
+	case review.FieldProxyBitrateKbps:
+		m.ResetProxyBitrateKbps()
+		return nil
+	case review.FieldProxyKey:
+		m.ResetProxyKey()
+		return nil
+	case review.FieldSubtitleKey:
+		m.ResetSubtitleKey()
+		return nil
+	case review.FieldVttKey:
+		m.ResetVttKey()
+		return nil
+	case review.FieldBytes:
+		m.ResetBytes()
+		return nil
+	case review.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case review.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case review.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case review.FieldManageTokenHash:
+		m.ResetManageTokenHash()
+		return nil
+	case review.FieldTeamID:
+		m.ResetTeamID()
+		return nil
+	case review.FieldOwnerUserID:
+		m.ResetOwnerUserID()
+		return nil
+	}
+	return fmt.Errorf("unknown Review field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ReviewMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ReviewMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ReviewMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ReviewMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ReviewMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ReviewMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ReviewMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown Review unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ReviewMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown Review edge %s", name)
+}
+
+// ReviewNoteMutation represents an operation that mutates the ReviewNote nodes in the graph.
+type ReviewNoteMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *string
+	review_id     *string
+	target_kind   *string
+	target_id     *string
+	at_ms         *int64
+	addat_ms      *int64
+	author        *string
+	body          *string
+	created_at    *time.Time
+	resolved      *bool
+	source        *string
+	team_id       *int64
+	addteam_id    *int64
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*ReviewNote, error)
+	predicates    []predicate.ReviewNote
+}
+
+var _ ent.Mutation = (*ReviewNoteMutation)(nil)
+
+// reviewnoteOption allows management of the mutation configuration using functional options.
+type reviewnoteOption func(*ReviewNoteMutation)
+
+// newReviewNoteMutation creates new mutation for the ReviewNote entity.
+func newReviewNoteMutation(c config, op Op, opts ...reviewnoteOption) *ReviewNoteMutation {
+	m := &ReviewNoteMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeReviewNote,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withReviewNoteID sets the ID field of the mutation.
+func withReviewNoteID(id string) reviewnoteOption {
+	return func(m *ReviewNoteMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ReviewNote
+		)
+		m.oldValue = func(ctx context.Context) (*ReviewNote, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ReviewNote.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withReviewNote sets the old ReviewNote of the mutation.
+func withReviewNote(node *ReviewNote) reviewnoteOption {
+	return func(m *ReviewNoteMutation) {
+		m.oldValue = func(context.Context) (*ReviewNote, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ReviewNoteMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ReviewNoteMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ReviewNote entities.
+func (m *ReviewNoteMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ReviewNoteMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ReviewNoteMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ReviewNote.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetReviewID sets the "review_id" field.
+func (m *ReviewNoteMutation) SetReviewID(s string) {
+	m.review_id = &s
+}
+
+// ReviewID returns the value of the "review_id" field in the mutation.
+func (m *ReviewNoteMutation) ReviewID() (r string, exists bool) {
+	v := m.review_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReviewID returns the old "review_id" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldReviewID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReviewID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReviewID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReviewID: %w", err)
+	}
+	return oldValue.ReviewID, nil
+}
+
+// ResetReviewID resets all changes to the "review_id" field.
+func (m *ReviewNoteMutation) ResetReviewID() {
+	m.review_id = nil
+}
+
+// SetTargetKind sets the "target_kind" field.
+func (m *ReviewNoteMutation) SetTargetKind(s string) {
+	m.target_kind = &s
+}
+
+// TargetKind returns the value of the "target_kind" field in the mutation.
+func (m *ReviewNoteMutation) TargetKind() (r string, exists bool) {
+	v := m.target_kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetKind returns the old "target_kind" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldTargetKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetKind: %w", err)
+	}
+	return oldValue.TargetKind, nil
+}
+
+// ResetTargetKind resets all changes to the "target_kind" field.
+func (m *ReviewNoteMutation) ResetTargetKind() {
+	m.target_kind = nil
+}
+
+// SetTargetID sets the "target_id" field.
+func (m *ReviewNoteMutation) SetTargetID(s string) {
+	m.target_id = &s
+}
+
+// TargetID returns the value of the "target_id" field in the mutation.
+func (m *ReviewNoteMutation) TargetID() (r string, exists bool) {
+	v := m.target_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetID returns the old "target_id" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldTargetID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetID: %w", err)
+	}
+	return oldValue.TargetID, nil
+}
+
+// ResetTargetID resets all changes to the "target_id" field.
+func (m *ReviewNoteMutation) ResetTargetID() {
+	m.target_id = nil
+}
+
+// SetAtMs sets the "at_ms" field.
+func (m *ReviewNoteMutation) SetAtMs(i int64) {
+	m.at_ms = &i
+	m.addat_ms = nil
+}
+
+// AtMs returns the value of the "at_ms" field in the mutation.
+func (m *ReviewNoteMutation) AtMs() (r int64, exists bool) {
+	v := m.at_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAtMs returns the old "at_ms" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldAtMs(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAtMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAtMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAtMs: %w", err)
+	}
+	return oldValue.AtMs, nil
+}
+
+// AddAtMs adds i to the "at_ms" field.
+func (m *ReviewNoteMutation) AddAtMs(i int64) {
+	if m.addat_ms != nil {
+		*m.addat_ms += i
+	} else {
+		m.addat_ms = &i
+	}
+}
+
+// AddedAtMs returns the value that was added to the "at_ms" field in this mutation.
+func (m *ReviewNoteMutation) AddedAtMs() (r int64, exists bool) {
+	v := m.addat_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearAtMs clears the value of the "at_ms" field.
+func (m *ReviewNoteMutation) ClearAtMs() {
+	m.at_ms = nil
+	m.addat_ms = nil
+	m.clearedFields[reviewnote.FieldAtMs] = struct{}{}
+}
+
+// AtMsCleared returns if the "at_ms" field was cleared in this mutation.
+func (m *ReviewNoteMutation) AtMsCleared() bool {
+	_, ok := m.clearedFields[reviewnote.FieldAtMs]
+	return ok
+}
+
+// ResetAtMs resets all changes to the "at_ms" field.
+func (m *ReviewNoteMutation) ResetAtMs() {
+	m.at_ms = nil
+	m.addat_ms = nil
+	delete(m.clearedFields, reviewnote.FieldAtMs)
+}
+
+// SetAuthor sets the "author" field.
+func (m *ReviewNoteMutation) SetAuthor(s string) {
+	m.author = &s
+}
+
+// Author returns the value of the "author" field in the mutation.
+func (m *ReviewNoteMutation) Author() (r string, exists bool) {
+	v := m.author
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAuthor returns the old "author" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldAuthor(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAuthor is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAuthor requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAuthor: %w", err)
+	}
+	return oldValue.Author, nil
+}
+
+// ResetAuthor resets all changes to the "author" field.
+func (m *ReviewNoteMutation) ResetAuthor() {
+	m.author = nil
+}
+
+// SetBody sets the "body" field.
+func (m *ReviewNoteMutation) SetBody(s string) {
+	m.body = &s
+}
+
+// Body returns the value of the "body" field in the mutation.
+func (m *ReviewNoteMutation) Body() (r string, exists bool) {
+	v := m.body
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBody returns the old "body" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldBody(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBody is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBody requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBody: %w", err)
+	}
+	return oldValue.Body, nil
+}
+
+// ResetBody resets all changes to the "body" field.
+func (m *ReviewNoteMutation) ResetBody() {
+	m.body = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ReviewNoteMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ReviewNoteMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ReviewNoteMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetResolved sets the "resolved" field.
+func (m *ReviewNoteMutation) SetResolved(b bool) {
+	m.resolved = &b
+}
+
+// Resolved returns the value of the "resolved" field in the mutation.
+func (m *ReviewNoteMutation) Resolved() (r bool, exists bool) {
+	v := m.resolved
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldResolved returns the old "resolved" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldResolved(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldResolved is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldResolved requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldResolved: %w", err)
+	}
+	return oldValue.Resolved, nil
+}
+
+// ResetResolved resets all changes to the "resolved" field.
+func (m *ReviewNoteMutation) ResetResolved() {
+	m.resolved = nil
+}
+
+// SetSource sets the "source" field.
+func (m *ReviewNoteMutation) SetSource(s string) {
+	m.source = &s
+}
+
+// Source returns the value of the "source" field in the mutation.
+func (m *ReviewNoteMutation) Source() (r string, exists bool) {
+	v := m.source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSource returns the old "source" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldSource(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSource: %w", err)
+	}
+	return oldValue.Source, nil
+}
+
+// ResetSource resets all changes to the "source" field.
+func (m *ReviewNoteMutation) ResetSource() {
+	m.source = nil
+}
+
+// SetTeamID sets the "team_id" field.
+func (m *ReviewNoteMutation) SetTeamID(i int64) {
+	m.team_id = &i
+	m.addteam_id = nil
+}
+
+// TeamID returns the value of the "team_id" field in the mutation.
+func (m *ReviewNoteMutation) TeamID() (r int64, exists bool) {
+	v := m.team_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTeamID returns the old "team_id" field's value of the ReviewNote entity.
+// If the ReviewNote object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewNoteMutation) OldTeamID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTeamID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTeamID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTeamID: %w", err)
+	}
+	return oldValue.TeamID, nil
+}
+
+// AddTeamID adds i to the "team_id" field.
+func (m *ReviewNoteMutation) AddTeamID(i int64) {
+	if m.addteam_id != nil {
+		*m.addteam_id += i
+	} else {
+		m.addteam_id = &i
+	}
+}
+
+// AddedTeamID returns the value that was added to the "team_id" field in this mutation.
+func (m *ReviewNoteMutation) AddedTeamID() (r int64, exists bool) {
+	v := m.addteam_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTeamID resets all changes to the "team_id" field.
+func (m *ReviewNoteMutation) ResetTeamID() {
+	m.team_id = nil
+	m.addteam_id = nil
+}
+
+// Where appends a list predicates to the ReviewNoteMutation builder.
+func (m *ReviewNoteMutation) Where(ps ...predicate.ReviewNote) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ReviewNoteMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ReviewNoteMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ReviewNote, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ReviewNoteMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ReviewNoteMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ReviewNote).
+func (m *ReviewNoteMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ReviewNoteMutation) Fields() []string {
+	fields := make([]string, 0, 10)
+	if m.review_id != nil {
+		fields = append(fields, reviewnote.FieldReviewID)
+	}
+	if m.target_kind != nil {
+		fields = append(fields, reviewnote.FieldTargetKind)
+	}
+	if m.target_id != nil {
+		fields = append(fields, reviewnote.FieldTargetID)
+	}
+	if m.at_ms != nil {
+		fields = append(fields, reviewnote.FieldAtMs)
+	}
+	if m.author != nil {
+		fields = append(fields, reviewnote.FieldAuthor)
+	}
+	if m.body != nil {
+		fields = append(fields, reviewnote.FieldBody)
+	}
+	if m.created_at != nil {
+		fields = append(fields, reviewnote.FieldCreatedAt)
+	}
+	if m.resolved != nil {
+		fields = append(fields, reviewnote.FieldResolved)
+	}
+	if m.source != nil {
+		fields = append(fields, reviewnote.FieldSource)
+	}
+	if m.team_id != nil {
+		fields = append(fields, reviewnote.FieldTeamID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ReviewNoteMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case reviewnote.FieldReviewID:
+		return m.ReviewID()
+	case reviewnote.FieldTargetKind:
+		return m.TargetKind()
+	case reviewnote.FieldTargetID:
+		return m.TargetID()
+	case reviewnote.FieldAtMs:
+		return m.AtMs()
+	case reviewnote.FieldAuthor:
+		return m.Author()
+	case reviewnote.FieldBody:
+		return m.Body()
+	case reviewnote.FieldCreatedAt:
+		return m.CreatedAt()
+	case reviewnote.FieldResolved:
+		return m.Resolved()
+	case reviewnote.FieldSource:
+		return m.Source()
+	case reviewnote.FieldTeamID:
+		return m.TeamID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ReviewNoteMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case reviewnote.FieldReviewID:
+		return m.OldReviewID(ctx)
+	case reviewnote.FieldTargetKind:
+		return m.OldTargetKind(ctx)
+	case reviewnote.FieldTargetID:
+		return m.OldTargetID(ctx)
+	case reviewnote.FieldAtMs:
+		return m.OldAtMs(ctx)
+	case reviewnote.FieldAuthor:
+		return m.OldAuthor(ctx)
+	case reviewnote.FieldBody:
+		return m.OldBody(ctx)
+	case reviewnote.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case reviewnote.FieldResolved:
+		return m.OldResolved(ctx)
+	case reviewnote.FieldSource:
+		return m.OldSource(ctx)
+	case reviewnote.FieldTeamID:
+		return m.OldTeamID(ctx)
+	}
+	return nil, fmt.Errorf("unknown ReviewNote field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ReviewNoteMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case reviewnote.FieldReviewID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReviewID(v)
+		return nil
+	case reviewnote.FieldTargetKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetKind(v)
+		return nil
+	case reviewnote.FieldTargetID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetID(v)
+		return nil
+	case reviewnote.FieldAtMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAtMs(v)
+		return nil
+	case reviewnote.FieldAuthor:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAuthor(v)
+		return nil
+	case reviewnote.FieldBody:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBody(v)
+		return nil
+	case reviewnote.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case reviewnote.FieldResolved:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetResolved(v)
+		return nil
+	case reviewnote.FieldSource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSource(v)
+		return nil
+	case reviewnote.FieldTeamID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTeamID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewNote field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ReviewNoteMutation) AddedFields() []string {
+	var fields []string
+	if m.addat_ms != nil {
+		fields = append(fields, reviewnote.FieldAtMs)
+	}
+	if m.addteam_id != nil {
+		fields = append(fields, reviewnote.FieldTeamID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ReviewNoteMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case reviewnote.FieldAtMs:
+		return m.AddedAtMs()
+	case reviewnote.FieldTeamID:
+		return m.AddedTeamID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ReviewNoteMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case reviewnote.FieldAtMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAtMs(v)
+		return nil
+	case reviewnote.FieldTeamID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTeamID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewNote numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ReviewNoteMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(reviewnote.FieldAtMs) {
+		fields = append(fields, reviewnote.FieldAtMs)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ReviewNoteMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ReviewNoteMutation) ClearField(name string) error {
+	switch name {
+	case reviewnote.FieldAtMs:
+		m.ClearAtMs()
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewNote nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ReviewNoteMutation) ResetField(name string) error {
+	switch name {
+	case reviewnote.FieldReviewID:
+		m.ResetReviewID()
+		return nil
+	case reviewnote.FieldTargetKind:
+		m.ResetTargetKind()
+		return nil
+	case reviewnote.FieldTargetID:
+		m.ResetTargetID()
+		return nil
+	case reviewnote.FieldAtMs:
+		m.ResetAtMs()
+		return nil
+	case reviewnote.FieldAuthor:
+		m.ResetAuthor()
+		return nil
+	case reviewnote.FieldBody:
+		m.ResetBody()
+		return nil
+	case reviewnote.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case reviewnote.FieldResolved:
+		m.ResetResolved()
+		return nil
+	case reviewnote.FieldSource:
+		m.ResetSource()
+		return nil
+	case reviewnote.FieldTeamID:
+		m.ResetTeamID()
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewNote field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ReviewNoteMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ReviewNoteMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ReviewNoteMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ReviewNoteMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ReviewNoteMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ReviewNoteMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ReviewNoteMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown ReviewNote unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ReviewNoteMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown ReviewNote edge %s", name)
+}
+
+// ReviewTargetMutation represents an operation that mutates the ReviewTarget nodes in the graph.
+type ReviewTargetMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *string
+	review_id     *string
+	target_kind   *string
+	target_id     *string
+	idx           *int
+	addidx        *int
+	start_ms      *int64
+	addstart_ms   *int64
+	end_ms        *int64
+	addend_ms     *int64
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*ReviewTarget, error)
+	predicates    []predicate.ReviewTarget
+}
+
+var _ ent.Mutation = (*ReviewTargetMutation)(nil)
+
+// reviewtargetOption allows management of the mutation configuration using functional options.
+type reviewtargetOption func(*ReviewTargetMutation)
+
+// newReviewTargetMutation creates new mutation for the ReviewTarget entity.
+func newReviewTargetMutation(c config, op Op, opts ...reviewtargetOption) *ReviewTargetMutation {
+	m := &ReviewTargetMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeReviewTarget,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withReviewTargetID sets the ID field of the mutation.
+func withReviewTargetID(id string) reviewtargetOption {
+	return func(m *ReviewTargetMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ReviewTarget
+		)
+		m.oldValue = func(ctx context.Context) (*ReviewTarget, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ReviewTarget.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withReviewTarget sets the old ReviewTarget of the mutation.
+func withReviewTarget(node *ReviewTarget) reviewtargetOption {
+	return func(m *ReviewTargetMutation) {
+		m.oldValue = func(context.Context) (*ReviewTarget, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ReviewTargetMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ReviewTargetMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ReviewTarget entities.
+func (m *ReviewTargetMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ReviewTargetMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ReviewTargetMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ReviewTarget.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetReviewID sets the "review_id" field.
+func (m *ReviewTargetMutation) SetReviewID(s string) {
+	m.review_id = &s
+}
+
+// ReviewID returns the value of the "review_id" field in the mutation.
+func (m *ReviewTargetMutation) ReviewID() (r string, exists bool) {
+	v := m.review_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReviewID returns the old "review_id" field's value of the ReviewTarget entity.
+// If the ReviewTarget object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewTargetMutation) OldReviewID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReviewID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReviewID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReviewID: %w", err)
+	}
+	return oldValue.ReviewID, nil
+}
+
+// ResetReviewID resets all changes to the "review_id" field.
+func (m *ReviewTargetMutation) ResetReviewID() {
+	m.review_id = nil
+}
+
+// SetTargetKind sets the "target_kind" field.
+func (m *ReviewTargetMutation) SetTargetKind(s string) {
+	m.target_kind = &s
+}
+
+// TargetKind returns the value of the "target_kind" field in the mutation.
+func (m *ReviewTargetMutation) TargetKind() (r string, exists bool) {
+	v := m.target_kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetKind returns the old "target_kind" field's value of the ReviewTarget entity.
+// If the ReviewTarget object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewTargetMutation) OldTargetKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetKind: %w", err)
+	}
+	return oldValue.TargetKind, nil
+}
+
+// ResetTargetKind resets all changes to the "target_kind" field.
+func (m *ReviewTargetMutation) ResetTargetKind() {
+	m.target_kind = nil
+}
+
+// SetTargetID sets the "target_id" field.
+func (m *ReviewTargetMutation) SetTargetID(s string) {
+	m.target_id = &s
+}
+
+// TargetID returns the value of the "target_id" field in the mutation.
+func (m *ReviewTargetMutation) TargetID() (r string, exists bool) {
+	v := m.target_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetID returns the old "target_id" field's value of the ReviewTarget entity.
+// If the ReviewTarget object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewTargetMutation) OldTargetID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetID: %w", err)
+	}
+	return oldValue.TargetID, nil
+}
+
+// ResetTargetID resets all changes to the "target_id" field.
+func (m *ReviewTargetMutation) ResetTargetID() {
+	m.target_id = nil
+}
+
+// SetIdx sets the "idx" field.
+func (m *ReviewTargetMutation) SetIdx(i int) {
+	m.idx = &i
+	m.addidx = nil
+}
+
+// Idx returns the value of the "idx" field in the mutation.
+func (m *ReviewTargetMutation) Idx() (r int, exists bool) {
+	v := m.idx
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIdx returns the old "idx" field's value of the ReviewTarget entity.
+// If the ReviewTarget object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewTargetMutation) OldIdx(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIdx is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIdx requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIdx: %w", err)
+	}
+	return oldValue.Idx, nil
+}
+
+// AddIdx adds i to the "idx" field.
+func (m *ReviewTargetMutation) AddIdx(i int) {
+	if m.addidx != nil {
+		*m.addidx += i
+	} else {
+		m.addidx = &i
+	}
+}
+
+// AddedIdx returns the value that was added to the "idx" field in this mutation.
+func (m *ReviewTargetMutation) AddedIdx() (r int, exists bool) {
+	v := m.addidx
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetIdx resets all changes to the "idx" field.
+func (m *ReviewTargetMutation) ResetIdx() {
+	m.idx = nil
+	m.addidx = nil
+}
+
+// SetStartMs sets the "start_ms" field.
+func (m *ReviewTargetMutation) SetStartMs(i int64) {
+	m.start_ms = &i
+	m.addstart_ms = nil
+}
+
+// StartMs returns the value of the "start_ms" field in the mutation.
+func (m *ReviewTargetMutation) StartMs() (r int64, exists bool) {
+	v := m.start_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStartMs returns the old "start_ms" field's value of the ReviewTarget entity.
+// If the ReviewTarget object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewTargetMutation) OldStartMs(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStartMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStartMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStartMs: %w", err)
+	}
+	return oldValue.StartMs, nil
+}
+
+// AddStartMs adds i to the "start_ms" field.
+func (m *ReviewTargetMutation) AddStartMs(i int64) {
+	if m.addstart_ms != nil {
+		*m.addstart_ms += i
+	} else {
+		m.addstart_ms = &i
+	}
+}
+
+// AddedStartMs returns the value that was added to the "start_ms" field in this mutation.
+func (m *ReviewTargetMutation) AddedStartMs() (r int64, exists bool) {
+	v := m.addstart_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetStartMs resets all changes to the "start_ms" field.
+func (m *ReviewTargetMutation) ResetStartMs() {
+	m.start_ms = nil
+	m.addstart_ms = nil
+}
+
+// SetEndMs sets the "end_ms" field.
+func (m *ReviewTargetMutation) SetEndMs(i int64) {
+	m.end_ms = &i
+	m.addend_ms = nil
+}
+
+// EndMs returns the value of the "end_ms" field in the mutation.
+func (m *ReviewTargetMutation) EndMs() (r int64, exists bool) {
+	v := m.end_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEndMs returns the old "end_ms" field's value of the ReviewTarget entity.
+// If the ReviewTarget object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReviewTargetMutation) OldEndMs(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEndMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEndMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEndMs: %w", err)
+	}
+	return oldValue.EndMs, nil
+}
+
+// AddEndMs adds i to the "end_ms" field.
+func (m *ReviewTargetMutation) AddEndMs(i int64) {
+	if m.addend_ms != nil {
+		*m.addend_ms += i
+	} else {
+		m.addend_ms = &i
+	}
+}
+
+// AddedEndMs returns the value that was added to the "end_ms" field in this mutation.
+func (m *ReviewTargetMutation) AddedEndMs() (r int64, exists bool) {
+	v := m.addend_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetEndMs resets all changes to the "end_ms" field.
+func (m *ReviewTargetMutation) ResetEndMs() {
+	m.end_ms = nil
+	m.addend_ms = nil
+}
+
+// Where appends a list predicates to the ReviewTargetMutation builder.
+func (m *ReviewTargetMutation) Where(ps ...predicate.ReviewTarget) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ReviewTargetMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ReviewTargetMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ReviewTarget, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ReviewTargetMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ReviewTargetMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ReviewTarget).
+func (m *ReviewTargetMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ReviewTargetMutation) Fields() []string {
+	fields := make([]string, 0, 6)
+	if m.review_id != nil {
+		fields = append(fields, reviewtarget.FieldReviewID)
+	}
+	if m.target_kind != nil {
+		fields = append(fields, reviewtarget.FieldTargetKind)
+	}
+	if m.target_id != nil {
+		fields = append(fields, reviewtarget.FieldTargetID)
+	}
+	if m.idx != nil {
+		fields = append(fields, reviewtarget.FieldIdx)
+	}
+	if m.start_ms != nil {
+		fields = append(fields, reviewtarget.FieldStartMs)
+	}
+	if m.end_ms != nil {
+		fields = append(fields, reviewtarget.FieldEndMs)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ReviewTargetMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case reviewtarget.FieldReviewID:
+		return m.ReviewID()
+	case reviewtarget.FieldTargetKind:
+		return m.TargetKind()
+	case reviewtarget.FieldTargetID:
+		return m.TargetID()
+	case reviewtarget.FieldIdx:
+		return m.Idx()
+	case reviewtarget.FieldStartMs:
+		return m.StartMs()
+	case reviewtarget.FieldEndMs:
+		return m.EndMs()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ReviewTargetMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case reviewtarget.FieldReviewID:
+		return m.OldReviewID(ctx)
+	case reviewtarget.FieldTargetKind:
+		return m.OldTargetKind(ctx)
+	case reviewtarget.FieldTargetID:
+		return m.OldTargetID(ctx)
+	case reviewtarget.FieldIdx:
+		return m.OldIdx(ctx)
+	case reviewtarget.FieldStartMs:
+		return m.OldStartMs(ctx)
+	case reviewtarget.FieldEndMs:
+		return m.OldEndMs(ctx)
+	}
+	return nil, fmt.Errorf("unknown ReviewTarget field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ReviewTargetMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case reviewtarget.FieldReviewID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReviewID(v)
+		return nil
+	case reviewtarget.FieldTargetKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetKind(v)
+		return nil
+	case reviewtarget.FieldTargetID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetID(v)
+		return nil
+	case reviewtarget.FieldIdx:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIdx(v)
+		return nil
+	case reviewtarget.FieldStartMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStartMs(v)
+		return nil
+	case reviewtarget.FieldEndMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEndMs(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewTarget field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ReviewTargetMutation) AddedFields() []string {
+	var fields []string
+	if m.addidx != nil {
+		fields = append(fields, reviewtarget.FieldIdx)
+	}
+	if m.addstart_ms != nil {
+		fields = append(fields, reviewtarget.FieldStartMs)
+	}
+	if m.addend_ms != nil {
+		fields = append(fields, reviewtarget.FieldEndMs)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ReviewTargetMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case reviewtarget.FieldIdx:
+		return m.AddedIdx()
+	case reviewtarget.FieldStartMs:
+		return m.AddedStartMs()
+	case reviewtarget.FieldEndMs:
+		return m.AddedEndMs()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ReviewTargetMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case reviewtarget.FieldIdx:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIdx(v)
+		return nil
+	case reviewtarget.FieldStartMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddStartMs(v)
+		return nil
+	case reviewtarget.FieldEndMs:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddEndMs(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewTarget numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ReviewTargetMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ReviewTargetMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ReviewTargetMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown ReviewTarget nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ReviewTargetMutation) ResetField(name string) error {
+	switch name {
+	case reviewtarget.FieldReviewID:
+		m.ResetReviewID()
+		return nil
+	case reviewtarget.FieldTargetKind:
+		m.ResetTargetKind()
+		return nil
+	case reviewtarget.FieldTargetID:
+		m.ResetTargetID()
+		return nil
+	case reviewtarget.FieldIdx:
+		m.ResetIdx()
+		return nil
+	case reviewtarget.FieldStartMs:
+		m.ResetStartMs()
+		return nil
+	case reviewtarget.FieldEndMs:
+		m.ResetEndMs()
+		return nil
+	}
+	return fmt.Errorf("unknown ReviewTarget field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ReviewTargetMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ReviewTargetMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ReviewTargetMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ReviewTargetMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ReviewTargetMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ReviewTargetMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ReviewTargetMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown ReviewTarget unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ReviewTargetMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown ReviewTarget edge %s", name)
 }
 
 // SecuritySecretMutation represents an operation that mutates the SecuritySecret nodes in the graph.
