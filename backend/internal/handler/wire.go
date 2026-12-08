@@ -231,6 +231,7 @@ func ProvideHandlers(
 	batchImageHandler *BatchImageHandler,
 	videoGatewayHandler *VideoGatewayHandler,
 	mediaGatewayHandler *MediaGatewayHandler,
+	reviewHandler *ReviewHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -270,6 +271,7 @@ func ProvideHandlers(
 		BatchImage:               batchImageHandler,
 		VideoGateway:             videoGatewayHandler,
 		MediaGateway:             mediaGatewayHandler,
+		Review:                   reviewHandler,
 	}
 }
 
@@ -309,6 +311,7 @@ var ProviderSet = wire.NewSet(
 	ProvideBatchImageHandler,
 	NewVideoGatewayHandler,
 	NewMediaGatewayHandler,
+	NewReviewHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,

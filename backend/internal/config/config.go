@@ -108,6 +108,7 @@ type Config struct {
 	Idempotency             IdempotencyConfig             `mapstructure:"idempotency"`
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
+	ReviewStorage           ReviewStorageConfig           `mapstructure:"review_storage"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
 	Compliance              ComplianceConfig              `mapstructure:"compliance"`
 
@@ -348,6 +349,28 @@ type ImageStorageConfig struct {
 // IsConfigured 检查对象存储必要字段是否已配置
 func (c *ImageStorageConfig) IsConfigured() bool {
 	return c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != ""
+}
+
+// ReviewStorageConfig 是审片媒体用的独立 S3 配置。
+// 不复用 image_storage：现网那段是关闭的，且公开基址为空。
+// Endpoint 必须公网可达（插件在本地直传、评审人在浏览器直连）。
+type ReviewStorageConfig struct {
+	Enabled         bool   `mapstructure:"enabled"`
+	Endpoint        string `mapstructure:"endpoint"`
+	Region          string `mapstructure:"region"`
+	Bucket          string `mapstructure:"bucket"`
+	AccessKeyID     string `mapstructure:"access_key_id"`
+	SecretAccessKey string `mapstructure:"secret_access_key"`
+	ForcePathStyle  bool   `mapstructure:"force_path_style"`
+	PresignPutHours int    `mapstructure:"presign_put_hours"`
+	PresignGetHours int    `mapstructure:"presign_get_hours"`
+	APIBaseURL      string `mapstructure:"api_base_url"`
+	SiteBaseURL     string `mapstructure:"site_base_url"`
+}
+
+// IsConfigured 检查最小可用配置，Endpoint 允许为空（AWS 自动选区）。
+func (c *ReviewStorageConfig) IsConfigured() bool {
+	return c != nil && c.Enabled && c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != ""
 }
 
 // Active 返回异步图片任务是否可用：开关打开且凭证齐全

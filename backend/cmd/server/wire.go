@@ -52,6 +52,11 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		// Privacy client factory for OpenAI training opt-out
 		providePrivacyClientFactory,
 
+		// Review (审片) providers
+		repository.NewReviewRepository,
+		provideReviewBlobStore,
+		provideReviewService,
+
 		// BuildInfo provider
 		provideServiceBuildInfo,
 		providePluginHostInfo,
@@ -74,6 +79,41 @@ func provideServiceBuildInfo(buildInfo handler.BuildInfo) service.BuildInfo {
 		Version:   buildInfo.Version,
 		BuildType: buildInfo.BuildType,
 	}
+}
+
+// provideReviewBlobStore 在配置不完整时返回降级实现：审片路由照常注册，
+// 调用时得到明确的 503 REVIEW_STORAGE_UNAVAILABLE，而不是启动失败或 nil panic。
+func provideReviewBlobStore(cfg *config.Config) service.ReviewBlobStore {
+	reviewCfg := cfg.ReviewStorage
+	if !reviewCfg.IsConfigured() {
+		return service.NewUnavailableReviewBlobStore()
+	}
+	store, err := repository.NewS3ReviewBlobStore(context.Background(), &service.ReviewBlobStoreConfig{
+		Endpoint:         reviewCfg.Endpoint,
+		Region:           reviewCfg.Region,
+		Bucket:           reviewCfg.Bucket,
+		AccessKeyID:      reviewCfg.AccessKeyID,
+		SecretAccessKey:  reviewCfg.SecretAccessKey,
+		ForcePathStyle:   reviewCfg.ForcePathStyle,
+		PresignPutExpiry: time.Duration(reviewCfg.PresignPutHours) * time.Hour,
+		PresignGetExpiry: time.Duration(reviewCfg.PresignGetHours) * time.Hour,
+	})
+	if err != nil {
+		return service.NewUnavailableReviewBlobStore()
+	}
+	return store
+}
+
+func provideReviewService(cfg *config.Config, repo service.ReviewRepository, blob service.ReviewBlobStore) *service.ReviewService {
+	apiBase := cfg.ReviewStorage.APIBaseURL
+	if apiBase == "" {
+		apiBase = "https://www.threevideo.com/api"
+	}
+	siteBase := cfg.ReviewStorage.SiteBaseURL
+	if siteBase == "" {
+		siteBase = "https://www.threevideo.com"
+	}
+	return service.NewReviewService(repo, blob, apiBase, siteBase, 2*time.Hour)
 }
 
 func providePluginHostInfo(buildInfo handler.BuildInfo) service.PluginHostInfo {

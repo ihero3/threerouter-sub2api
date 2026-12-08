@@ -37,6 +37,7 @@ func SetupRouter(
 	cfg *config.Config,
 	redisClient *redis.Client,
 	teamMemberRepo service.TeamMemberRepository,
+	reviewHandler *handler.ReviewHandler,
 	ipConsistencyService *service.IPConsistencyService,
 	geoIPService *service.GeoIPService,
 ) *gin.Engine {
@@ -102,7 +103,7 @@ func SetupRouter(
 	}
 
 	// 注册路由
-	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, ipConsistencyService)
+	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, ipConsistencyService)
 
 	return r
 }
@@ -125,6 +126,7 @@ func registerRoutes(
 	cfg *config.Config,
 	redisClient *redis.Client,
 	teamMemberRepo service.TeamMemberRepository,
+	reviewHandler *handler.ReviewHandler,
 	ipConsistencyService *service.IPConsistencyService,
 ) {
 	// 通用路由（健康检查、状态等）
@@ -148,6 +150,9 @@ func registerRoutes(
 	routes.RegisterMCPOAuthRoutes(r, v1, h, redisClient)
 	routes.RegisterGatewayRoutes(r, h, apiKeyAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, gatewayIPRateLimiter, ipConsistencyService)
 	routes.RegisterPaymentRoutes(v1, h.Payment, h.PaymentWebhook, h.Admin.Payment, jwtAuth, adminAuth, auditLog, settingService, panelRateLimiter, redisClient)
+
+	// 审片端点挂在 /v1/reviews（网关 /v1 下是精确路由，不冲突）；建包走登录态。
+	routes.RegisterReviewRoutes(r, reviewHandler, jwtAuth)
 
 	handler.RegisterPageRoutes(v1, cfg.Pricing.DataDir, gin.HandlerFunc(jwtAuth), gin.HandlerFunc(adminAuth), settingService)
 

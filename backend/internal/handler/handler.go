@@ -86,6 +86,7 @@ type Handlers struct {
 	BatchImage               *BatchImageHandler
 	VideoGateway             *VideoGatewayHandler
 	MediaGateway             *MediaGatewayHandler
+	Review                   *ReviewHandler
 }
 
 // BuildInfo contains build-time information

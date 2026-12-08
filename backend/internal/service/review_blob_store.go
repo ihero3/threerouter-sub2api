@@ -78,3 +78,33 @@ func (c *ReviewBlobStoreConfig) GetExpiry() time.Duration {
 	}
 	return c.PresignGetExpiry
 }
+
+// unavailableReviewBlobStore 在配置缺失时顶替真实存储：所有调用都返回 503，
+// 让路由仍能注册、日志有明确报错，而不是 nil pointer panic 或启动失败。
+type unavailableReviewBlobStore struct{}
+
+var errReviewStorageUnavailable = func() error {
+	return NewReviewError(503, "REVIEW_STORAGE_UNAVAILABLE", "审片对象存储未配置（review_storage）")
+}
+
+func NewUnavailableReviewBlobStore() ReviewBlobStore { return unavailableReviewBlobStore{} }
+
+func (unavailableReviewBlobStore) PresignProxyUpload(context.Context, string, time.Duration) (string, error) {
+	return "", errReviewStorageUnavailable()
+}
+
+func (unavailableReviewBlobStore) PresignProxyDownload(context.Context, string, time.Duration) (string, error) {
+	return "", errReviewStorageUnavailable()
+}
+
+func (unavailableReviewBlobStore) PutSubtitle(context.Context, string, []byte) error {
+	return errReviewStorageUnavailable()
+}
+
+func (unavailableReviewBlobStore) GetSubtitle(context.Context, string) ([]byte, error) {
+	return nil, errReviewStorageUnavailable()
+}
+
+func (unavailableReviewBlobStore) Delete(context.Context, string) error {
+	return errReviewStorageUnavailable()
+}

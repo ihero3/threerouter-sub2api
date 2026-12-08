@@ -457,6 +457,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	teamMemberRepository := repository.ProvideTeamMemberRepository(client, db)
 	userLookupRepository := repository.ProvideUserLookupRepository(userRepository)
 	teamService := service.NewTeamService(teamRepository, teamMemberRepository, userLookupRepository, emailService, settingService)
+	reviewRepository := repository.NewReviewRepository(client)
+	reviewBlobStore := provideReviewBlobStore(configConfig)
+	reviewService := provideReviewService(configConfig, reviewRepository, reviewBlobStore)
+	reviewHandler := handler.NewReviewHandler(reviewService, teamService)
 	teamHandler := handler.NewTeamHandler(teamService, userLookupRepository)
 	departmentRepository := repository.ProvideDepartmentRepository(client, db)
 	departmentService := service.NewDepartmentService(departmentRepository)
@@ -486,14 +490,14 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	idempotencyCleanupService := service.ProvideIdempotencyCleanupService(idempotencyRepository, configConfig)
 	openAIQuotaAutoResetService := service.ProvideOpenAIQuotaAutoResetService(accountRepository, openAIQuotaService, rateLimitService, idempotencyCoordinator, auditLogService, settingService, leaderLockCache)
 	blogUploadHandler := handler.ProvideBlogUploadHandler(configConfig)
-	handlers := handler.ProvideHandlers(authHandler, registrationClickCaptchaHandler, userHandler, mcpoAuthHandler, apiKeyHandler, usageHandler, redeemHandler, subscriptionHandler, announcementHandler, blogAPIHandler, blogHandler, blogUploadHandler, channelMonitorUserHandler, channelMonitorV2Handler, adminHandlers, gatewayHandler, openAIGatewayHandler, handlerSettingHandler, totpHandler, passkeyHandler, handlerPaymentHandler, paymentWebhookHandler, availableChannelHandler, handlerTicketHandler, governanceUserHandler, teamHandler, departmentHandler, consumerHandler, teamAnalyticsHandler, modelPlazaHandler, asyncImageHandler, batchImageHandler, videoGatewayHandler, mediaGatewayHandler, idempotencyCoordinator, idempotencyCleanupService, openAIQuotaAutoResetService)
+	handlers := handler.ProvideHandlers(authHandler, registrationClickCaptchaHandler, userHandler, mcpoAuthHandler, apiKeyHandler, usageHandler, redeemHandler, subscriptionHandler, announcementHandler, blogAPIHandler, blogHandler, blogUploadHandler, channelMonitorUserHandler, channelMonitorV2Handler, adminHandlers, gatewayHandler, openAIGatewayHandler, handlerSettingHandler, totpHandler, passkeyHandler, handlerPaymentHandler, paymentWebhookHandler, availableChannelHandler, handlerTicketHandler, governanceUserHandler, teamHandler, departmentHandler, consumerHandler, teamAnalyticsHandler, modelPlazaHandler, asyncImageHandler, batchImageHandler, videoGatewayHandler, mediaGatewayHandler, reviewHandler, idempotencyCoordinator, idempotencyCleanupService, openAIQuotaAutoResetService)
 	jwtAuthMiddleware := middleware.NewJWTAuthMiddleware(authService, userService, settingService, auditLogService, ipConsistencyService)
 	optionalJWTAuthMiddleware := middleware.NewOptionalJWTAuthMiddleware(authService, userService, settingService, auditLogService, ipConsistencyService)
 	adminAuthMiddleware := middleware.NewAdminAuthMiddleware(authService, userService, settingService, auditLogService)
 	apiKeyAuthMiddleware := middleware.NewAPIKeyAuthMiddleware(apiKeyService, subscriptionService, configConfig, ipConsistencyService)
 	auditLogMiddleware := middleware.NewAuditLogMiddleware(auditLogService)
 	stepUpAuthMiddleware := middleware.NewStepUpAuthMiddleware(totpService, userService, settingService)
-	engine := server.ProvideRouter(configConfig, handlers, jwtAuthMiddleware, optionalJWTAuthMiddleware, adminAuthMiddleware, apiKeyAuthMiddleware, auditLogMiddleware, stepUpAuthMiddleware, apiKeyService, subscriptionService, opsService, settingService, compositeRouteResolver, redisClient, teamMemberRepository, ipConsistencyService, geoIPService)
+	engine := server.ProvideRouter(configConfig, handlers, jwtAuthMiddleware, optionalJWTAuthMiddleware, adminAuthMiddleware, apiKeyAuthMiddleware, auditLogMiddleware, stepUpAuthMiddleware, apiKeyService, subscriptionService, opsService, settingService, compositeRouteResolver, redisClient, teamMemberRepository, reviewHandler, ipConsistencyService, geoIPService)
 	httpServer := server.ProvideHTTPServer(configConfig, engine)
 	videoWorker := service.NewVideoWorker(videoTaskService)
 	videoWorker.SetLeaderLock(leaderLockCache)
@@ -544,6 +548,41 @@ type Application struct {
 
 func providePrivacyClientFactory() service.PrivacyClientFactory {
 	return repository.CreatePrivacyReqClient
+}
+
+// provideReviewBlobStore 在配置不完整时返回降级实现：审片路由照常注册，
+// 调用时得到明确的 503 REVIEW_STORAGE_UNAVAILABLE，而不是启动失败或 nil panic。
+func provideReviewBlobStore(cfg *config.Config) service.ReviewBlobStore {
+	reviewCfg := cfg.ReviewStorage
+	if !reviewCfg.IsConfigured() {
+		return service.NewUnavailableReviewBlobStore()
+	}
+	store, err := repository.NewS3ReviewBlobStore(context.Background(), &service.ReviewBlobStoreConfig{
+		Endpoint:         reviewCfg.Endpoint,
+		Region:           reviewCfg.Region,
+		Bucket:           reviewCfg.Bucket,
+		AccessKeyID:      reviewCfg.AccessKeyID,
+		SecretAccessKey:  reviewCfg.SecretAccessKey,
+		ForcePathStyle:   reviewCfg.ForcePathStyle,
+		PresignPutExpiry: time.Duration(reviewCfg.PresignPutHours) * time.Hour,
+		PresignGetExpiry: time.Duration(reviewCfg.PresignGetHours) * time.Hour,
+	})
+	if err != nil {
+		return service.NewUnavailableReviewBlobStore()
+	}
+	return store
+}
+
+func provideReviewService(cfg *config.Config, repo service.ReviewRepository, blob service.ReviewBlobStore) *service.ReviewService {
+	apiBase := cfg.ReviewStorage.APIBaseURL
+	if apiBase == "" {
+		apiBase = "https://www.threevideo.com/api"
+	}
+	siteBase := cfg.ReviewStorage.SiteBaseURL
+	if siteBase == "" {
+		siteBase = "https://www.threevideo.com"
+	}
+	return service.NewReviewService(repo, blob, apiBase, siteBase, 2*time.Hour)
 }
 
 func provideServiceBuildInfo(buildInfo handler.BuildInfo) service.BuildInfo {
