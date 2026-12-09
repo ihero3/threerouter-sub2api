@@ -1,0 +1,136 @@
+{
+  "collectedAt": "2026-12-09T04:52:49.529Z",
+  "api": "https://api.liblib.tv",
+  "requested": 60,
+  "fetched": 60,
+  "accepted": 35,
+  "rejected": 25,
+  "rejections": [
+    {
+      "templateUuid": "8a9e8bac7b0146f3a770749838f94495",
+      "name": "爆款拉片复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c9ccb813007f4470b6bcbf13b8e4a877",
+      "name": "角色三视图设定｜锁定脸部",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6f5f2045aa634dc2899155ea217e83f7",
+      "name": "3D英语喜剧导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2aeaa65c89dc46328ad7dae93c419799",
+      "name": "场景九宫格一键生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "917d51a3226c4da3a58808bf7c7bc545",
+      "name": "AI爆款短剧Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e5d72ad9120e4f99bf0ff8724a580c85",
+      "name": "剧本人物装造提取 & 真人写实三视图生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8e75cd6c7b1b4e77a00cdd39dcb293be",
+      "name": "真人质感的剧本美术资产拆解",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4fc7d93fc08c4b5a96522e636a479acf",
+      "name": "电影级动作与武术戏导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9662f7b185a84ff7a86790b1cb640b6d",
+      "name": "精品女频短剧一键成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "86556cc18ca0486a8490fd363a029dbc",
+      "name": "电影质感画面专业生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0df8fc3871fd4210824f75fc1473ed16",
+      "name": "微表情情绪精控",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ac19f3743fab4b70bde9dc9e66322bc7",
+      "name": "动作导演全能打斗生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "df2a05e988f3485eb88eeaa41393da9a",
+      "name": "野生失真集白模复刻skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d71003b2b22b4db19a702cae1060ebc1",
+      "name": "高燃打斗skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "440140b4dd5c49eca19283868eaad0bf",
+      "name": "AI短剧产线总控",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3ebebbed3322466185c56d0f70aae9b0",
+      "name": "电影运镜设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7b809cd6dd924aba9f8b9dacc0e17f0e",
+      "name": "真人质感表演与画面总控",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4f9e439cecb442e3b638038bf11a42d0",
+      "name": "音乐MV制作全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "741b547fa7df4959888d21c2e31b3c4d",
+      "name": "分镜提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a06b0cfdcd14b23b6ca21d40152b416",
+      "name": "Apple风广告TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8e0bb21d791241e3825dc8da6b3ee972",
+      "name": "东方镜动导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "737a16b7b0494d25b216990bcf409f01",
+      "name": "剧本逻辑和演绎优化SKILL",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "798b45b8982247fb94d94f3140d9a8e1",
+      "name": "BJD半写实女角色四视图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c04b3b7a24264608a32ae4575cf7fa24",
+      "name": "POP MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c3cb8fdf57864aab809a2173392f7968",
+      "name": "FS-Cast 模特抽卡",
+      "reason": "empty_prompt"
+    }
+  ],
+  "errors": []
+}
