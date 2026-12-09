@@ -120,17 +120,20 @@ func (r *usageCleanupRepository) ClaimNextPendingTask(ctx context.Context, stale
 	if staleRunningAfterSeconds <= 0 {
 		staleRunningAfterSeconds = 1800
 	}
+	// 注意：PostgreSQL 不允许在含 UNION/INTERSECT/EXCEPT 的查询上加 FOR UPDATE，
+	// 原先用 UNION ALL 合并「待处理」与「超时运行中」再 FOR UPDATE SKIP LOCKED 会直接报
+	// "FOR UPDATE is not allowed with UNION/INTERSECT/EXCEPT"，导致任务永远无法被领取。
+	// 这里改用单表 OR 条件表达同一语义，保留行锁与 SKIP LOCKED，避免并发工作线程重复领取。
 	query := `
 		WITH next AS (
 			SELECT id
 			FROM usage_cleanup_tasks
 			WHERE status = $1
-			UNION ALL
-			SELECT id
-			FROM usage_cleanup_tasks
-			WHERE status = $2
-				AND started_at IS NOT NULL
-				AND started_at < NOW() - ($3 * interval '1 second')
+				OR (
+					status = $2
+					AND started_at IS NOT NULL
+					AND started_at < NOW() - ($3 * interval '1 second')
+				)
 			ORDER BY id ASC
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
