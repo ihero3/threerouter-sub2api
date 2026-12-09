@@ -73,6 +73,22 @@ func (SkillPack) Fields() []ent.Field {
 			MaxLen(20).
 			Default(domain.SkillOriginUser).
 			Comment("builtin / user / liblib.tv"),
+		field.String("status").
+			MaxLen(20).
+			Default(domain.SkillPackStatusApproved).
+			Comment("pending / approved / rejected（B5 投稿审核）"),
+		field.String("review_note").
+			SchemaType(map[string]string{dialect.Postgres: "text"}).
+			Default("").
+			Comment("审核意见（驳回原因给作者看）"),
+		field.Int64("reviewed_by").
+			Default(0).
+			Comment("审核人 user_id（0 表示没审过）"),
+		field.Time("reviewed_at").
+			Optional().
+			Nillable().
+			SchemaType(map[string]string{dialect.Postgres: "timestamptz"}).
+			Comment("审核时间"),
 		field.JSON("labels", []string{}).
 			Optional().
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
@@ -94,5 +110,7 @@ func (SkillPack) Indexes() []ent.Index {
 		index.Fields("slug", "version").Unique(),
 		index.Fields("visibility", "team_id"),
 		index.Fields("author_user_id"),
+		// 待审区按 (团队, 状态) 翻页；B5 之前没有 status 列，这条索引跟着 282 一起加。
+		index.Fields("status", "team_id"),
 	}
 }

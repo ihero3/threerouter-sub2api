@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -173,6 +174,24 @@ func (f *seedFakeRepo) CreatePack(_ context.Context, in *service.SkillPack) erro
 	f.packs[in.ID] = in
 	return nil
 }
+
+// 以下五个方法是 B5 投稿审核用的，种子路径不会走到；
+// 内嵌接口会让"没实现"变成运行期 panic，所以这里显式给空实现。
+func (f *seedFakeRepo) CountPacksByTeamStatus(context.Context, int64, string) (int, error) {
+	return 0, nil
+}
+func (f *seedFakeRepo) ListPacksByTeamStatuses(context.Context, int64, []string, int) ([]*service.SkillPack, error) {
+	return nil, nil
+}
+func (f *seedFakeRepo) UpdatePackStatus(context.Context, string, string, string, int64, time.Time) error {
+	return nil
+}
+func (f *seedFakeRepo) UpdatePackVisibility(context.Context, string, string, *int64) error {
+	return nil
+}
+func (f *seedFakeRepo) UpdatePackEntryVisibility(context.Context, string, string, *int64) error {
+	return nil
+}
 func (f *seedFakeRepo) UpdatePackMeta(_ context.Context, id, name, description string, labels []string) error {
 	f.metaCalls++
 	entry, ok := f.packs[id]
@@ -329,7 +348,7 @@ func TestApplySeedWritesEverythingAndIsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := newSeedFakeRepo()
-	svc := service.NewSkillLibraryService(repo)
+	svc := service.NewSkillLibraryService(repo, nil)
 	viewer := adminViewer()
 
 	stats, err := applySeed(context.Background(), svc, viewer, seed)
@@ -401,7 +420,7 @@ func TestLiblibSeedAppliesAlongsideBuiltin(t *testing.T) {
 	builtin.Definitions = append(builtin.Definitions, liblib.Definitions...)
 
 	repo := newSeedFakeRepo()
-	svc := service.NewSkillLibraryService(repo)
+	svc := service.NewSkillLibraryService(repo, nil)
 	stats, err := applySeed(context.Background(), svc, adminViewer(), builtin)
 	require.NoError(t, err)
 	require.Equal(t, 907, stats.Definitions)

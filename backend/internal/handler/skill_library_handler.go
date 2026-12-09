@@ -44,6 +44,10 @@ func writeSkillError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
 			"code": "CONFLICT", "message": "同 slug + 版本已存在；覆盖请显式声明 overwrite",
 		}})
+	case errors.Is(err, service.ErrSkillSubmissionNotPending):
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "NOT_PENDING", "message": err.Error()}})
+	case errors.Is(err, service.ErrSkillSubmissionNotTeamPack):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "INVALID_INPUT", "message": err.Error()}})
 	default:
 		// 校验类错误（长度超限、枚举不合法）在 service 里都是 fmt.Errorf，
 		// 这里按 422 返回并把原文带给调用方——插件要能告诉用户"哪一条被拒"。
@@ -194,7 +198,7 @@ func workflowView(entry *service.SkillWorkflow) gin.H {
 }
 
 func packView(entry *service.SkillPack) gin.H {
-	return gin.H{
+	view := gin.H{
 		"id":           entry.ID,
 		"slug":         entry.Slug,
 		"name":         entry.Name,
@@ -207,6 +211,23 @@ func packView(entry *service.SkillPack) gin.H {
 		"authorUserId": entry.AuthorUserID,
 		"updatedAt":    entry.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 	}
+	// 审核字段（B5）。status 一律下发：老客户端不认识就忽略，新客户端靠它区分
+	// "我的待审投稿"与"团队库里的包"。
+	if entry.Status != "" {
+		view["status"] = entry.Status
+	}
+	if entry.ReviewNote != "" {
+		view["reviewNote"] = entry.ReviewNote
+	}
+	if entry.ReviewedBy != 0 {
+		view["reviewedBy"] = entry.ReviewedBy
+		// 自审标记：单人团队只能自己审，把事实标出来，别假装有第三方把关。
+		view["selfReviewed"] = entry.ReviewedBy == entry.AuthorUserID
+	}
+	if entry.ReviewedAt != nil {
+		view["reviewedAt"] = entry.ReviewedAt.UTC().Format("2006-01-02T15:04:05Z07:00")
+	}
+	return view
 }
 
 func derefString(value *string) string {
@@ -323,7 +344,11 @@ func (h *SkillLibraryHandler) GetPack(c *gin.Context) {
 		writeSkillError(c, err)
 		return
 	}
+	writeBundle(c, bundle)
+}
 
+// writeBundle 把一份包按插件拼包所需的形状下发（GetPack 与 GetSubmission 共用）。
+func writeBundle(c *gin.Context, bundle *service.SkillPackBundle) {
 	skills := make([]skillEntryView, 0, len(bundle.Skills))
 	for _, entry := range bundle.Skills {
 		skills = append(skills, definitionView(entry))
@@ -458,4 +483,137 @@ func (h *SkillLibraryHandler) Sync(c *gin.Context) {
 		"unavailable":   result.Unavailable,
 		"total":         len(items),
 	})
+}
+
+// ---- 投稿与审核（B5）--------------------------------------------------------
+
+// Submit 把一份 skill-pack 投进团队待审区。
+//
+// POST /api/v1/skills/submit
+// body: {teamId, name, version, description?, slug?, labels?, skills[], prompts[], workflows[]}
+//
+// 待审期间只有作者能看见（visibility=private）；团队其他成员通过 /submissions
+// 读取全文审核，通过后才翻成团队可见。
+func (h *SkillLibraryHandler) Submit(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	var body service.SubmitPackInput
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "INVALID_INPUT", "message": "请求体需要 JSON：{teamId,name,version,skills,prompts,workflows}",
+		}})
+		return
+	}
+	pack, err := h.library.Submit(c.Request.Context(), viewer, &body)
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{
+		"pack": packView(pack),
+		"counts": gin.H{
+			"skills":    len(body.Skills),
+			"prompts":   len(body.Presets),
+			"workflows": len(body.Workflows),
+		},
+	})
+}
+
+// ListSubmissions 列出某团队的待审 / 已驳回投稿。
+//
+// GET /api/v1/skills/submissions?teamId=7&status=pending&status=rejected
+func (h *SkillLibraryHandler) ListSubmissions(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	teamID, err := strconv.ParseInt(strings.TrimSpace(c.Query("teamId")), 10, 64)
+	if err != nil || teamID <= 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "INVALID_INPUT", "message": "需要 teamId 查询参数",
+		}})
+		return
+	}
+	statuses := c.QueryArray("status")
+	packs, err := h.library.ListSubmissions(c.Request.Context(), viewer, teamID, statuses)
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	items := make([]gin.H, 0, len(packs))
+	for _, pack := range packs {
+		items = append(items, packView(pack))
+	}
+	c.JSON(http.StatusOK, gin.H{"submissions": items, "total": len(items)})
+}
+
+// GetSubmission 取一份投稿的全文供审核。
+//
+// GET /api/v1/skills/submissions/:id
+//
+// 待审 / 驳回的包对团队成员开放全文（条目本身是作者的私有内容，按可见性审核人
+// 看不见，但"审这份投稿"必须能读全文）。已通过的包按正常可见性下发。
+func (h *SkillLibraryHandler) GetSubmission(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	bundle, err := h.library.GetSubmission(c.Request.Context(), viewer, c.Param("id"))
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	writeBundle(c, bundle)
+}
+
+// Review 审核一份投稿（团队成员，member 及以上；观察者只能看）。
+//
+// POST /api/v1/skills/review
+// body: {"packId":"...","decision":"approve|reject","note":"..."}
+func (h *SkillLibraryHandler) Review(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	var body service.ReviewSubmissionInput
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "INVALID_INPUT", "message": "请求体需要 JSON：{packId,decision,note}",
+		}})
+		return
+	}
+	pack, err := h.library.Review(c.Request.Context(), viewer, &body)
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"pack": packView(pack)})
+}
+
+// Promote 把已通过的团队包晋升进官方库（仅平台管理员）。
+//
+// POST /api/v1/skills/promote
+// body: {"packId":"..."}
+func (h *SkillLibraryHandler) Promote(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		PackID string `json:"packId"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "INVALID_INPUT", "message": "请求体需要 JSON：{packId}",
+		}})
+		return
+	}
+	pack, err := h.library.Promote(c.Request.Context(), viewer, body.PackID)
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"pack": packView(pack)})
 }

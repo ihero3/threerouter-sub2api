@@ -52153,6 +52153,11 @@ type SkillPackMutation struct {
 	author_user_id    *int64
 	addauthor_user_id *int64
 	origin            *string
+	status            *string
+	review_note       *string
+	reviewed_by       *int64
+	addreviewed_by    *int64
+	reviewed_at       *time.Time
 	labels            *[]string
 	appendlabels      []string
 	created_at        *time.Time
@@ -52609,6 +52614,183 @@ func (m *SkillPackMutation) ResetOrigin() {
 	m.origin = nil
 }
 
+// SetStatus sets the "status" field.
+func (m *SkillPackMutation) SetStatus(s string) {
+	m.status = &s
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *SkillPackMutation) Status() (r string, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the SkillPack entity.
+// If the SkillPack object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SkillPackMutation) OldStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *SkillPackMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetReviewNote sets the "review_note" field.
+func (m *SkillPackMutation) SetReviewNote(s string) {
+	m.review_note = &s
+}
+
+// ReviewNote returns the value of the "review_note" field in the mutation.
+func (m *SkillPackMutation) ReviewNote() (r string, exists bool) {
+	v := m.review_note
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReviewNote returns the old "review_note" field's value of the SkillPack entity.
+// If the SkillPack object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SkillPackMutation) OldReviewNote(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReviewNote is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReviewNote requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReviewNote: %w", err)
+	}
+	return oldValue.ReviewNote, nil
+}
+
+// ResetReviewNote resets all changes to the "review_note" field.
+func (m *SkillPackMutation) ResetReviewNote() {
+	m.review_note = nil
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (m *SkillPackMutation) SetReviewedBy(i int64) {
+	m.reviewed_by = &i
+	m.addreviewed_by = nil
+}
+
+// ReviewedBy returns the value of the "reviewed_by" field in the mutation.
+func (m *SkillPackMutation) ReviewedBy() (r int64, exists bool) {
+	v := m.reviewed_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReviewedBy returns the old "reviewed_by" field's value of the SkillPack entity.
+// If the SkillPack object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SkillPackMutation) OldReviewedBy(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReviewedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReviewedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReviewedBy: %w", err)
+	}
+	return oldValue.ReviewedBy, nil
+}
+
+// AddReviewedBy adds i to the "reviewed_by" field.
+func (m *SkillPackMutation) AddReviewedBy(i int64) {
+	if m.addreviewed_by != nil {
+		*m.addreviewed_by += i
+	} else {
+		m.addreviewed_by = &i
+	}
+}
+
+// AddedReviewedBy returns the value that was added to the "reviewed_by" field in this mutation.
+func (m *SkillPackMutation) AddedReviewedBy() (r int64, exists bool) {
+	v := m.addreviewed_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetReviewedBy resets all changes to the "reviewed_by" field.
+func (m *SkillPackMutation) ResetReviewedBy() {
+	m.reviewed_by = nil
+	m.addreviewed_by = nil
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (m *SkillPackMutation) SetReviewedAt(t time.Time) {
+	m.reviewed_at = &t
+}
+
+// ReviewedAt returns the value of the "reviewed_at" field in the mutation.
+func (m *SkillPackMutation) ReviewedAt() (r time.Time, exists bool) {
+	v := m.reviewed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReviewedAt returns the old "reviewed_at" field's value of the SkillPack entity.
+// If the SkillPack object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SkillPackMutation) OldReviewedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReviewedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReviewedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReviewedAt: %w", err)
+	}
+	return oldValue.ReviewedAt, nil
+}
+
+// ClearReviewedAt clears the value of the "reviewed_at" field.
+func (m *SkillPackMutation) ClearReviewedAt() {
+	m.reviewed_at = nil
+	m.clearedFields[skillpack.FieldReviewedAt] = struct{}{}
+}
+
+// ReviewedAtCleared returns if the "reviewed_at" field was cleared in this mutation.
+func (m *SkillPackMutation) ReviewedAtCleared() bool {
+	_, ok := m.clearedFields[skillpack.FieldReviewedAt]
+	return ok
+}
+
+// ResetReviewedAt resets all changes to the "reviewed_at" field.
+func (m *SkillPackMutation) ResetReviewedAt() {
+	m.reviewed_at = nil
+	delete(m.clearedFields, skillpack.FieldReviewedAt)
+}
+
 // SetLabels sets the "labels" field.
 func (m *SkillPackMutation) SetLabels(s []string) {
 	m.labels = &s
@@ -52780,7 +52962,7 @@ func (m *SkillPackMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SkillPackMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 15)
 	if m.slug != nil {
 		fields = append(fields, skillpack.FieldSlug)
 	}
@@ -52804,6 +52986,18 @@ func (m *SkillPackMutation) Fields() []string {
 	}
 	if m.origin != nil {
 		fields = append(fields, skillpack.FieldOrigin)
+	}
+	if m.status != nil {
+		fields = append(fields, skillpack.FieldStatus)
+	}
+	if m.review_note != nil {
+		fields = append(fields, skillpack.FieldReviewNote)
+	}
+	if m.reviewed_by != nil {
+		fields = append(fields, skillpack.FieldReviewedBy)
+	}
+	if m.reviewed_at != nil {
+		fields = append(fields, skillpack.FieldReviewedAt)
 	}
 	if m.labels != nil {
 		fields = append(fields, skillpack.FieldLabels)
@@ -52838,6 +53032,14 @@ func (m *SkillPackMutation) Field(name string) (ent.Value, bool) {
 		return m.AuthorUserID()
 	case skillpack.FieldOrigin:
 		return m.Origin()
+	case skillpack.FieldStatus:
+		return m.Status()
+	case skillpack.FieldReviewNote:
+		return m.ReviewNote()
+	case skillpack.FieldReviewedBy:
+		return m.ReviewedBy()
+	case skillpack.FieldReviewedAt:
+		return m.ReviewedAt()
 	case skillpack.FieldLabels:
 		return m.Labels()
 	case skillpack.FieldCreatedAt:
@@ -52869,6 +53071,14 @@ func (m *SkillPackMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldAuthorUserID(ctx)
 	case skillpack.FieldOrigin:
 		return m.OldOrigin(ctx)
+	case skillpack.FieldStatus:
+		return m.OldStatus(ctx)
+	case skillpack.FieldReviewNote:
+		return m.OldReviewNote(ctx)
+	case skillpack.FieldReviewedBy:
+		return m.OldReviewedBy(ctx)
+	case skillpack.FieldReviewedAt:
+		return m.OldReviewedAt(ctx)
 	case skillpack.FieldLabels:
 		return m.OldLabels(ctx)
 	case skillpack.FieldCreatedAt:
@@ -52940,6 +53150,34 @@ func (m *SkillPackMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetOrigin(v)
 		return nil
+	case skillpack.FieldStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case skillpack.FieldReviewNote:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReviewNote(v)
+		return nil
+	case skillpack.FieldReviewedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReviewedBy(v)
+		return nil
+	case skillpack.FieldReviewedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReviewedAt(v)
+		return nil
 	case skillpack.FieldLabels:
 		v, ok := value.([]string)
 		if !ok {
@@ -52975,6 +53213,9 @@ func (m *SkillPackMutation) AddedFields() []string {
 	if m.addauthor_user_id != nil {
 		fields = append(fields, skillpack.FieldAuthorUserID)
 	}
+	if m.addreviewed_by != nil {
+		fields = append(fields, skillpack.FieldReviewedBy)
+	}
 	return fields
 }
 
@@ -52987,6 +53228,8 @@ func (m *SkillPackMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedTeamID()
 	case skillpack.FieldAuthorUserID:
 		return m.AddedAuthorUserID()
+	case skillpack.FieldReviewedBy:
+		return m.AddedReviewedBy()
 	}
 	return nil, false
 }
@@ -53010,6 +53253,13 @@ func (m *SkillPackMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddAuthorUserID(v)
 		return nil
+	case skillpack.FieldReviewedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReviewedBy(v)
+		return nil
 	}
 	return fmt.Errorf("unknown SkillPack numeric field %s", name)
 }
@@ -53020,6 +53270,9 @@ func (m *SkillPackMutation) ClearedFields() []string {
 	var fields []string
 	if m.FieldCleared(skillpack.FieldTeamID) {
 		fields = append(fields, skillpack.FieldTeamID)
+	}
+	if m.FieldCleared(skillpack.FieldReviewedAt) {
+		fields = append(fields, skillpack.FieldReviewedAt)
 	}
 	if m.FieldCleared(skillpack.FieldLabels) {
 		fields = append(fields, skillpack.FieldLabels)
@@ -53040,6 +53293,9 @@ func (m *SkillPackMutation) ClearField(name string) error {
 	switch name {
 	case skillpack.FieldTeamID:
 		m.ClearTeamID()
+		return nil
+	case skillpack.FieldReviewedAt:
+		m.ClearReviewedAt()
 		return nil
 	case skillpack.FieldLabels:
 		m.ClearLabels()
@@ -53075,6 +53331,18 @@ func (m *SkillPackMutation) ResetField(name string) error {
 		return nil
 	case skillpack.FieldOrigin:
 		m.ResetOrigin()
+		return nil
+	case skillpack.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case skillpack.FieldReviewNote:
+		m.ResetReviewNote()
+		return nil
+	case skillpack.FieldReviewedBy:
+		m.ResetReviewedBy()
+		return nil
+	case skillpack.FieldReviewedAt:
+		m.ResetReviewedAt()
 		return nil
 	case skillpack.FieldLabels:
 		m.ResetLabels()

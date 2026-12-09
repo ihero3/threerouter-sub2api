@@ -81,6 +81,71 @@ const (
 	MaxSkillSubscriptions = 200
 )
 
+// 包状态（B5 投稿审核）。只有投稿进待审流，种子与管理员直接写入的包一律 approved。
+//
+// pending 与 rejected 的包在库里都是 visibility=private（仅作者可见），审核通过才翻成
+// team；这样"未过审不出现在列表"不靠列表接口记着过滤，而是可见性本身就不给看。
+const (
+	SkillPackStatusPending  = "pending"
+	SkillPackStatusApproved = "approved"
+	SkillPackStatusRejected = "rejected"
+)
+
+// IsSkillPackStatus 判断包状态取值是否合法。
+func IsSkillPackStatus(value string) bool {
+	switch value {
+	case SkillPackStatusPending, SkillPackStatusApproved, SkillPackStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// 投稿相关上限。
+const (
+	// MaxSkillPendingPerTeam 是单个团队同时挂着的待审投稿数。待审区是给人看的，
+	// 堆到几百条就没人审了，早拦比晚清理便宜。
+	MaxSkillPendingPerTeam = 100
+	// MaxSkillSubmitBytes 是一次投稿三段正文的合计字节上限。单条上限（40k 字符）挡不住
+	// "200 条各 40k" 的合计 8MB，投稿端点必须有总量闸门。
+	MaxSkillSubmitBytes = 2 * 1024 * 1024
+	// MaxSkillReviewNoteLength 是审核意见长度上限（驳回原因要给作者看）。
+	MaxSkillReviewNoteLength = 500
+)
+
+// SkillSubmitSlugPrefix 是投稿条目 slug 的前缀。
+//
+// 为什么投稿条目要带前缀：条目的唯一键是 (kind, slug, version)，而投稿内容来自
+// 不同用户的本地技能库，slug 撞车是常态（两个人都叫 "shot-list"）。带上投稿包的
+// 短 id 做命名空间，两个人各自的投稿互不影响，也不需要让用户改自己的技能 id。
+const SkillSubmitSlugPrefix = "sub-"
+
+// SkillSubmitNamespace 从投稿包 id 派生命名空间（8 位，去掉连字符）。
+func SkillSubmitNamespace(packID string) string {
+	compact := strings.ReplaceAll(packID, "-", "")
+	if len(compact) < 8 {
+		return compact
+	}
+	return compact[:8]
+}
+
+// NamespacedSkillSlug 把投稿内的本地 slug 放进投稿命名空间，并裁到长度上限。
+//
+// 前缀固定 12 字符（`sub-` + 8 位），留给原 slug 的空间是 MaxSkillSlugLength-13。
+func NamespacedSkillSlug(namespace, slug string) string {
+	prefix := SkillSubmitSlugPrefix + namespace + "-"
+	limit := MaxSkillSlugLength - len(prefix)
+	if limit <= 0 {
+		return strings.Trim(prefix, "-_")
+	}
+	runes := []rune(slug)
+	if len(runes) > limit {
+		runes = runes[:limit]
+	}
+	out := prefix + string(runes)
+	return strings.TrimRight(out, "-_")
+}
+
 // skillVersionPattern 与本地 VERSION_PATTERN 一致：`1` / `1.0` / `2026.12.04` / `1.0.0-beta`。
 var skillVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$`)
 

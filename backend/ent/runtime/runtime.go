@@ -2594,12 +2594,26 @@ func init() {
 	skillpack.DefaultOrigin = skillpackDescOrigin.Default.(string)
 	// skillpack.OriginValidator is a validator for the "origin" field. It is called by the builders before save.
 	skillpack.OriginValidator = skillpackDescOrigin.Validators[0].(func(string) error)
+	// skillpackDescStatus is the schema descriptor for status field.
+	skillpackDescStatus := skillpackFields[9].Descriptor()
+	// skillpack.DefaultStatus holds the default value on creation for the status field.
+	skillpack.DefaultStatus = skillpackDescStatus.Default.(string)
+	// skillpack.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	skillpack.StatusValidator = skillpackDescStatus.Validators[0].(func(string) error)
+	// skillpackDescReviewNote is the schema descriptor for review_note field.
+	skillpackDescReviewNote := skillpackFields[10].Descriptor()
+	// skillpack.DefaultReviewNote holds the default value on creation for the review_note field.
+	skillpack.DefaultReviewNote = skillpackDescReviewNote.Default.(string)
+	// skillpackDescReviewedBy is the schema descriptor for reviewed_by field.
+	skillpackDescReviewedBy := skillpackFields[11].Descriptor()
+	// skillpack.DefaultReviewedBy holds the default value on creation for the reviewed_by field.
+	skillpack.DefaultReviewedBy = skillpackDescReviewedBy.Default.(int64)
 	// skillpackDescCreatedAt is the schema descriptor for created_at field.
-	skillpackDescCreatedAt := skillpackFields[10].Descriptor()
+	skillpackDescCreatedAt := skillpackFields[14].Descriptor()
 	// skillpack.DefaultCreatedAt holds the default value on creation for the created_at field.
 	skillpack.DefaultCreatedAt = skillpackDescCreatedAt.Default.(func() time.Time)
 	// skillpackDescUpdatedAt is the schema descriptor for updated_at field.
-	skillpackDescUpdatedAt := skillpackFields[11].Descriptor()
+	skillpackDescUpdatedAt := skillpackFields[15].Descriptor()
 	// skillpack.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	skillpack.DefaultUpdatedAt = skillpackDescUpdatedAt.Default.(func() time.Time)
 	// skillpack.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

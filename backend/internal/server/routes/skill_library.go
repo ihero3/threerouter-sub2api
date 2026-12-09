@@ -7,17 +7,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterSkillLibraryRoutes 注册云端技能库端点（B1 只读 + B4 订阅同步）。
+// RegisterSkillLibraryRoutes 注册云端技能库端点（B1 只读 + B4 订阅同步 + B5 投稿审核）。
 //
 // 挂在面板前缀 /api/v1/skills/*，全部要求登录：技能库是"给已登录用户发条目"，
 // 没有匿名需求，认证也顺便给了可见性过滤所需的身份。
 //
-// 写端点（Save*）本轮先不开放 HTTP 入口：官方库由 B2 的种子程序直接调用 service，
-// 用户投稿要走 B5 的待审流（建包 → 团队审核 → 提升为官方），那套状态机没做之前
-// 挂个裸的"任意写"只会让人把私货塞进官方库。service 层的写入能力已经齐了。
+// 写入口只有投稿与审核两条：
+//   - /submit 写的是**待审包**（visibility=private），投完不等于进团队库；
+//   - /review、/promote 是状态机推进，权限在 service 里按团队角色与平台角色现查。
 //
-// 订阅端点只动"我的订阅关系"（skill_subscriptions 一行），不碰条目本身，
-// 所以可以开放：它写的是调用者自己的数据，越权订阅别人的包会被可见性拦成 404。
+// 没有任何"直接写官方库"的裸端点：官方内容只能由种子程序或管理员 promote 产生。
 func RegisterSkillLibraryRoutes(
 	v1 *gin.RouterGroup,
 	skillLibraryHandler *handler.SkillLibraryHandler,
@@ -31,4 +30,11 @@ func RegisterSkillLibraryRoutes(
 	g.GET("/packs/:id", skillLibraryHandler.GetPack)
 	g.POST("/subscribe", skillLibraryHandler.Subscribe)
 	g.GET("/sync", skillLibraryHandler.Sync)
+
+	// 投稿与审核（B5）。
+	g.POST("/submit", skillLibraryHandler.Submit)
+	g.GET("/submissions", skillLibraryHandler.ListSubmissions)
+	g.GET("/submissions/:id", skillLibraryHandler.GetSubmission)
+	g.POST("/review", skillLibraryHandler.Review)
+	g.POST("/promote", skillLibraryHandler.Promote)
 }

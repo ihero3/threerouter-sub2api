@@ -55,6 +55,9 @@ type TeamService interface {
 	GetTeam(ctx context.Context, teamID int64) (*Team, error)
 	GetTeamByOwner(ctx context.Context, ownerID int64) ([]*Team, error)
 	ListTeams(ctx context.Context, userID int64) ([]*Team, error)
+	// TeamRole 返回用户在团队中的角色；不是成员（或成员已停用）返回空串。
+	// 供云端技能库的投稿审核判断"能不能审"。
+	TeamRole(ctx context.Context, teamID, userID int64) (string, error)
 
 	// Team member management
 	ListMembers(ctx context.Context, teamID int64, p pagination.PaginationParams) ([]*TeamMember, int, error)
@@ -217,6 +220,24 @@ func (s *teamService) GetTeamByOwner(ctx context.Context, ownerID int64) ([]*Tea
 	}
 
 	return teams, nil
+}
+
+// TeamRole 返回用户在团队中的角色；不是成员（或成员已停用）返回空串。
+//
+// 查询失败与"不是成员"都返回空串：技能库审核宁可拒绝，也不因为一次数据库抖动
+// 就把审核权限放出去。
+func (s *teamService) TeamRole(ctx context.Context, teamID, userID int64) (string, error) {
+	if teamID <= 0 || userID <= 0 {
+		return "", nil
+	}
+	member, err := s.memberRepo.GetByTeamAndUser(ctx, teamID, userID)
+	if err != nil || member == nil {
+		return "", nil
+	}
+	if member.Status != "" && member.Status != "active" {
+		return "", nil
+	}
+	return member.Role, nil
 }
 
 // ListTeams 获取用户所属的所有团队列表

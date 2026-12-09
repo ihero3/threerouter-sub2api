@@ -464,7 +464,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	reviewService := provideReviewService(configConfig, reviewRepository, reviewBlobStore)
 	reviewHandler := handler.NewReviewHandler(reviewService, teamService)
 	skillLibraryRepository := repository.NewSkillLibraryRepository(client)
-	skillLibraryService := service.NewSkillLibraryService(skillLibraryRepository)
+	skillLibraryService := service.NewSkillLibraryService(skillLibraryRepository, teamService)
 	skillLibraryHandler := handler.NewSkillLibraryHandler(skillLibraryService, teamService)
 	teamHandler := handler.NewTeamHandler(teamService, userLookupRepository)
 	departmentRepository := repository.ProvideDepartmentRepository(client, db)

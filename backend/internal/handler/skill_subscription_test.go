@@ -133,7 +133,7 @@ func TestSkillSubscribeRejectsInvisiblePack(t *testing.T) {
 func TestSkillSyncReportsOutdatedAndFingerprint(t *testing.T) {
 	repo := newFakeSkillRepo()
 	seedOfficial(repo)
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 	viewer := service.SkillViewer{UserID: 42}
 
 	// 锁定 1.0 订阅。
@@ -178,7 +178,7 @@ func TestSkillSyncReportsOutdatedAndFingerprint(t *testing.T) {
 func TestSkillSyncHidesUnavailableSubscriptions(t *testing.T) {
 	repo := newFakeSkillRepo()
 	seedOfficial(repo)
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 	viewer := service.SkillViewer{UserID: 42}
 
 	_, err := library.Subscribe(context.Background(), viewer, &service.SubscribeInput{PackSlug: "official-basic"})
@@ -200,7 +200,7 @@ func TestSkillSyncHidesUnavailableSubscriptions(t *testing.T) {
 func TestSkillSubscribeEnforcesLimit(t *testing.T) {
 	repo := newFakeSkillRepo()
 	seedOfficial(repo)
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 	viewer := service.SkillViewer{UserID: 42}
 
 	for i := 0; i < domain.MaxSkillSubscriptions; i++ {

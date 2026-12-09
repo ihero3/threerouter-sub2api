@@ -1943,6 +1943,10 @@ var (
 		{Name: "team_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "author_user_id", Type: field.TypeInt64},
 		{Name: "origin", Type: field.TypeString, Size: 20, Default: "user"},
+		{Name: "status", Type: field.TypeString, Size: 20, Default: "approved"},
+		{Name: "review_note", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "reviewed_by", Type: field.TypeInt64, Default: 0},
+		{Name: "reviewed_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "labels", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
@@ -1967,6 +1971,11 @@ var (
 				Name:    "skillpack_author_user_id",
 				Unique:  false,
 				Columns: []*schema.Column{SkillPacksColumns[7]},
+			},
+			{
+				Name:    "skillpack_status_team_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPacksColumns[9], SkillPacksColumns[6]},
 			},
 		},
 	}

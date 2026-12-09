@@ -103,6 +103,62 @@ func (_c *SkillPackCreate) SetNillableOrigin(v *string) *SkillPackCreate {
 	return _c
 }
 
+// SetStatus sets the "status" field.
+func (_c *SkillPackCreate) SetStatus(v string) *SkillPackCreate {
+	_c.mutation.SetStatus(v)
+	return _c
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_c *SkillPackCreate) SetNillableStatus(v *string) *SkillPackCreate {
+	if v != nil {
+		_c.SetStatus(*v)
+	}
+	return _c
+}
+
+// SetReviewNote sets the "review_note" field.
+func (_c *SkillPackCreate) SetReviewNote(v string) *SkillPackCreate {
+	_c.mutation.SetReviewNote(v)
+	return _c
+}
+
+// SetNillableReviewNote sets the "review_note" field if the given value is not nil.
+func (_c *SkillPackCreate) SetNillableReviewNote(v *string) *SkillPackCreate {
+	if v != nil {
+		_c.SetReviewNote(*v)
+	}
+	return _c
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (_c *SkillPackCreate) SetReviewedBy(v int64) *SkillPackCreate {
+	_c.mutation.SetReviewedBy(v)
+	return _c
+}
+
+// SetNillableReviewedBy sets the "reviewed_by" field if the given value is not nil.
+func (_c *SkillPackCreate) SetNillableReviewedBy(v *int64) *SkillPackCreate {
+	if v != nil {
+		_c.SetReviewedBy(*v)
+	}
+	return _c
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (_c *SkillPackCreate) SetReviewedAt(v time.Time) *SkillPackCreate {
+	_c.mutation.SetReviewedAt(v)
+	return _c
+}
+
+// SetNillableReviewedAt sets the "reviewed_at" field if the given value is not nil.
+func (_c *SkillPackCreate) SetNillableReviewedAt(v *time.Time) *SkillPackCreate {
+	if v != nil {
+		_c.SetReviewedAt(*v)
+	}
+	return _c
+}
+
 // SetLabels sets the "labels" field.
 func (_c *SkillPackCreate) SetLabels(v []string) *SkillPackCreate {
 	_c.mutation.SetLabels(v)
@@ -198,6 +254,18 @@ func (_c *SkillPackCreate) defaults() {
 		v := skillpack.DefaultOrigin
 		_c.mutation.SetOrigin(v)
 	}
+	if _, ok := _c.mutation.Status(); !ok {
+		v := skillpack.DefaultStatus
+		_c.mutation.SetStatus(v)
+	}
+	if _, ok := _c.mutation.ReviewNote(); !ok {
+		v := skillpack.DefaultReviewNote
+		_c.mutation.SetReviewNote(v)
+	}
+	if _, ok := _c.mutation.ReviewedBy(); !ok {
+		v := skillpack.DefaultReviewedBy
+		_c.mutation.SetReviewedBy(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := skillpack.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -259,6 +327,20 @@ func (_c *SkillPackCreate) check() error {
 		if err := skillpack.OriginValidator(v); err != nil {
 			return &ValidationError{Name: "origin", err: fmt.Errorf(`ent: validator failed for field "SkillPack.origin": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "SkillPack.status"`)}
+	}
+	if v, ok := _c.mutation.Status(); ok {
+		if err := skillpack.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "SkillPack.status": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.ReviewNote(); !ok {
+		return &ValidationError{Name: "review_note", err: errors.New(`ent: missing required field "SkillPack.review_note"`)}
+	}
+	if _, ok := _c.mutation.ReviewedBy(); !ok {
+		return &ValidationError{Name: "reviewed_by", err: errors.New(`ent: missing required field "SkillPack.reviewed_by"`)}
 	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "SkillPack.created_at"`)}
@@ -338,6 +420,22 @@ func (_c *SkillPackCreate) createSpec() (*SkillPack, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Origin(); ok {
 		_spec.SetField(skillpack.FieldOrigin, field.TypeString, value)
 		_node.Origin = value
+	}
+	if value, ok := _c.mutation.Status(); ok {
+		_spec.SetField(skillpack.FieldStatus, field.TypeString, value)
+		_node.Status = value
+	}
+	if value, ok := _c.mutation.ReviewNote(); ok {
+		_spec.SetField(skillpack.FieldReviewNote, field.TypeString, value)
+		_node.ReviewNote = value
+	}
+	if value, ok := _c.mutation.ReviewedBy(); ok {
+		_spec.SetField(skillpack.FieldReviewedBy, field.TypeInt64, value)
+		_node.ReviewedBy = value
+	}
+	if value, ok := _c.mutation.ReviewedAt(); ok {
+		_spec.SetField(skillpack.FieldReviewedAt, field.TypeTime, value)
+		_node.ReviewedAt = &value
 	}
 	if value, ok := _c.mutation.Labels(); ok {
 		_spec.SetField(skillpack.FieldLabels, field.TypeJSON, value)
@@ -502,6 +600,66 @@ func (u *SkillPackUpsert) SetOrigin(v string) *SkillPackUpsert {
 // UpdateOrigin sets the "origin" field to the value that was provided on create.
 func (u *SkillPackUpsert) UpdateOrigin() *SkillPackUpsert {
 	u.SetExcluded(skillpack.FieldOrigin)
+	return u
+}
+
+// SetStatus sets the "status" field.
+func (u *SkillPackUpsert) SetStatus(v string) *SkillPackUpsert {
+	u.Set(skillpack.FieldStatus, v)
+	return u
+}
+
+// UpdateStatus sets the "status" field to the value that was provided on create.
+func (u *SkillPackUpsert) UpdateStatus() *SkillPackUpsert {
+	u.SetExcluded(skillpack.FieldStatus)
+	return u
+}
+
+// SetReviewNote sets the "review_note" field.
+func (u *SkillPackUpsert) SetReviewNote(v string) *SkillPackUpsert {
+	u.Set(skillpack.FieldReviewNote, v)
+	return u
+}
+
+// UpdateReviewNote sets the "review_note" field to the value that was provided on create.
+func (u *SkillPackUpsert) UpdateReviewNote() *SkillPackUpsert {
+	u.SetExcluded(skillpack.FieldReviewNote)
+	return u
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (u *SkillPackUpsert) SetReviewedBy(v int64) *SkillPackUpsert {
+	u.Set(skillpack.FieldReviewedBy, v)
+	return u
+}
+
+// UpdateReviewedBy sets the "reviewed_by" field to the value that was provided on create.
+func (u *SkillPackUpsert) UpdateReviewedBy() *SkillPackUpsert {
+	u.SetExcluded(skillpack.FieldReviewedBy)
+	return u
+}
+
+// AddReviewedBy adds v to the "reviewed_by" field.
+func (u *SkillPackUpsert) AddReviewedBy(v int64) *SkillPackUpsert {
+	u.Add(skillpack.FieldReviewedBy, v)
+	return u
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (u *SkillPackUpsert) SetReviewedAt(v time.Time) *SkillPackUpsert {
+	u.Set(skillpack.FieldReviewedAt, v)
+	return u
+}
+
+// UpdateReviewedAt sets the "reviewed_at" field to the value that was provided on create.
+func (u *SkillPackUpsert) UpdateReviewedAt() *SkillPackUpsert {
+	u.SetExcluded(skillpack.FieldReviewedAt)
+	return u
+}
+
+// ClearReviewedAt clears the value of the "reviewed_at" field.
+func (u *SkillPackUpsert) ClearReviewedAt() *SkillPackUpsert {
+	u.SetNull(skillpack.FieldReviewedAt)
 	return u
 }
 
@@ -705,6 +863,76 @@ func (u *SkillPackUpsertOne) SetOrigin(v string) *SkillPackUpsertOne {
 func (u *SkillPackUpsertOne) UpdateOrigin() *SkillPackUpsertOne {
 	return u.Update(func(s *SkillPackUpsert) {
 		s.UpdateOrigin()
+	})
+}
+
+// SetStatus sets the "status" field.
+func (u *SkillPackUpsertOne) SetStatus(v string) *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetStatus(v)
+	})
+}
+
+// UpdateStatus sets the "status" field to the value that was provided on create.
+func (u *SkillPackUpsertOne) UpdateStatus() *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateStatus()
+	})
+}
+
+// SetReviewNote sets the "review_note" field.
+func (u *SkillPackUpsertOne) SetReviewNote(v string) *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetReviewNote(v)
+	})
+}
+
+// UpdateReviewNote sets the "review_note" field to the value that was provided on create.
+func (u *SkillPackUpsertOne) UpdateReviewNote() *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateReviewNote()
+	})
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (u *SkillPackUpsertOne) SetReviewedBy(v int64) *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetReviewedBy(v)
+	})
+}
+
+// AddReviewedBy adds v to the "reviewed_by" field.
+func (u *SkillPackUpsertOne) AddReviewedBy(v int64) *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.AddReviewedBy(v)
+	})
+}
+
+// UpdateReviewedBy sets the "reviewed_by" field to the value that was provided on create.
+func (u *SkillPackUpsertOne) UpdateReviewedBy() *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateReviewedBy()
+	})
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (u *SkillPackUpsertOne) SetReviewedAt(v time.Time) *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetReviewedAt(v)
+	})
+}
+
+// UpdateReviewedAt sets the "reviewed_at" field to the value that was provided on create.
+func (u *SkillPackUpsertOne) UpdateReviewedAt() *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateReviewedAt()
+	})
+}
+
+// ClearReviewedAt clears the value of the "reviewed_at" field.
+func (u *SkillPackUpsertOne) ClearReviewedAt() *SkillPackUpsertOne {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.ClearReviewedAt()
 	})
 }
 
@@ -1080,6 +1308,76 @@ func (u *SkillPackUpsertBulk) SetOrigin(v string) *SkillPackUpsertBulk {
 func (u *SkillPackUpsertBulk) UpdateOrigin() *SkillPackUpsertBulk {
 	return u.Update(func(s *SkillPackUpsert) {
 		s.UpdateOrigin()
+	})
+}
+
+// SetStatus sets the "status" field.
+func (u *SkillPackUpsertBulk) SetStatus(v string) *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetStatus(v)
+	})
+}
+
+// UpdateStatus sets the "status" field to the value that was provided on create.
+func (u *SkillPackUpsertBulk) UpdateStatus() *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateStatus()
+	})
+}
+
+// SetReviewNote sets the "review_note" field.
+func (u *SkillPackUpsertBulk) SetReviewNote(v string) *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetReviewNote(v)
+	})
+}
+
+// UpdateReviewNote sets the "review_note" field to the value that was provided on create.
+func (u *SkillPackUpsertBulk) UpdateReviewNote() *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateReviewNote()
+	})
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (u *SkillPackUpsertBulk) SetReviewedBy(v int64) *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetReviewedBy(v)
+	})
+}
+
+// AddReviewedBy adds v to the "reviewed_by" field.
+func (u *SkillPackUpsertBulk) AddReviewedBy(v int64) *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.AddReviewedBy(v)
+	})
+}
+
+// UpdateReviewedBy sets the "reviewed_by" field to the value that was provided on create.
+func (u *SkillPackUpsertBulk) UpdateReviewedBy() *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateReviewedBy()
+	})
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (u *SkillPackUpsertBulk) SetReviewedAt(v time.Time) *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.SetReviewedAt(v)
+	})
+}
+
+// UpdateReviewedAt sets the "reviewed_at" field to the value that was provided on create.
+func (u *SkillPackUpsertBulk) UpdateReviewedAt() *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.UpdateReviewedAt()
+	})
+}
+
+// ClearReviewedAt clears the value of the "reviewed_at" field.
+func (u *SkillPackUpsertBulk) ClearReviewedAt() *SkillPackUpsertBulk {
+	return u.Update(func(s *SkillPackUpsert) {
+		s.ClearReviewedAt()
 	})
 }
 

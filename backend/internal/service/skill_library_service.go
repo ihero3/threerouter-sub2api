@@ -156,8 +156,14 @@ type SkillPack struct {
 	AuthorUserID int64
 	Origin       string
 	Labels       []string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Status 是审核状态（B5）。种子与管理员直接写入的包是 approved，
+	// 投稿进待审流时为 pending；visibility 仍是 private，通过后才翻成 team。
+	Status     string
+	ReviewNote string
+	ReviewedBy int64
+	ReviewedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // SkillPackItem 是包内成员关系。
@@ -227,16 +233,30 @@ type SkillLibraryRepository interface {
 	GetPresetsByIDs(ctx context.Context, ids []string) ([]*SkillPreset, error)
 	GetWorkflowsByIDs(ctx context.Context, ids []string) ([]*SkillWorkflow, error)
 	GetPackItemsByItem(ctx context.Context, itemType, itemID string) ([]string, error)
+
+	// 投稿审核（B5）。
+	// CountPacksByTeamStatus 用于待审数量闸门；ListPacksByTeamStatuses 是待审区列表。
+	CountPacksByTeamStatus(ctx context.Context, teamID int64, status string) (int, error)
+	ListPacksByTeamStatuses(ctx context.Context, teamID int64, statuses []string, limit int) ([]*SkillPack, error)
+	// UpdatePackStatus 只改审核字段，不动可见性——两件事分开做，
+	// 免得"驳回"这条路径一不小心把包翻成了团队可见。
+	UpdatePackStatus(ctx context.Context, id, status, note string, reviewedBy int64, reviewedAt time.Time) error
+	UpdatePackVisibility(ctx context.Context, id, visibility string, teamID *int64) error
+	// UpdatePackEntryVisibility 按包内成员关系批量翻条目可见性（过审 → team，晋升 → official）。
+	UpdatePackEntryVisibility(ctx context.Context, packID, visibility string, teamID *int64) error
 }
 
 // SkillLibraryService 是云端技能库的业务层。
 type SkillLibraryService struct {
 	repo SkillLibraryRepository
+	// teams 提供"某人在某团队的角色"，审核权限靠它判断。
+	// 可以为 nil（只读场景/测试），此时一切审核请求都按"不是成员"处理。
+	teams SkillTeamRoles
 }
 
 // NewSkillLibraryService 构造。
-func NewSkillLibraryService(repo SkillLibraryRepository) *SkillLibraryService {
-	return &SkillLibraryService{repo: repo}
+func NewSkillLibraryService(repo SkillLibraryRepository, teams SkillTeamRoles) *SkillLibraryService {
+	return &SkillLibraryService{repo: repo, teams: teams}
 }
 
 // SaveDefinitionInput 是写入一条技能的入参。
@@ -700,6 +720,8 @@ func (s *SkillLibraryService) SavePack(ctx context.Context, viewer SkillViewer, 
 			AuthorUserID: viewer.UserID,
 			Origin:       origin,
 			Labels:       labels,
+			// 直接写入（种子、管理员）不进待审流：能写 official/team 的人本身就有权限。
+			Status: domain.SkillPackStatusApproved,
 		}
 		if err := s.repo.CreatePack(ctx, pack); err != nil {
 			return nil, err
@@ -800,6 +822,18 @@ func (s *SkillLibraryService) bundleFor(ctx context.Context, viewer SkillViewer,
 	if !viewer.CanRead(pack.Visibility, pack.TeamID, pack.AuthorUserID) {
 		return nil, ErrSkillPackNotFound
 	}
+	// 成员条目本身也做可见性检查：包是 official 但里面塞了别人的 private 条目，
+	// 等于绕过可见性后门。看不见的条目静默剔除（并保持顺序）。
+	return s.loadBundle(ctx, pack, func(visibility string, teamID *int64, authorID int64) bool {
+		return viewer.CanRead(visibility, teamID, authorID)
+	})
+}
+
+// loadBundle 按包装配三段条目。allow 决定某条成员条目是否随包下发。
+//
+// 审核路径传 allowAll：待审包里的条目是投稿人自己的私有条目，审核人按定义看不见，
+// 但"审这份投稿"必须能读全文——否则待审区里只有标题，没法审。
+func (s *SkillLibraryService) loadBundle(ctx context.Context, pack *SkillPack, allow func(visibility string, teamID *int64, authorID int64) bool) (*SkillPackBundle, error) {
 	items, err := s.repo.ListPackItems(ctx, pack.ID)
 	if err != nil {
 		return nil, err
@@ -829,40 +863,38 @@ func (s *SkillLibraryService) bundleFor(ctx context.Context, viewer SkillViewer,
 	if err != nil {
 		return nil, err
 	}
-	// 成员条目本身也做可见性检查：包是 official 但里面塞了别人的 private 条目，
-	// 等于绕过可见性后门。看不见的条目静默剔除（并保持顺序）。
 	return &SkillPackBundle{
 		Pack:      pack,
-		Skills:    filterVisibleDefinitions(viewer, skills),
-		Presets:   filterVisiblePresets(viewer, presets),
-		Workflows: filterVisibleWorkflows(viewer, workflows),
+		Skills:    filterDefinitions(skills, allow),
+		Presets:   filterPresets(presets, allow),
+		Workflows: filterWorkflows(workflows, allow),
 	}, nil
 }
 
-func filterVisibleDefinitions(viewer SkillViewer, in []*SkillDefinition) []*SkillDefinition {
+func filterDefinitions(in []*SkillDefinition, allow func(string, *int64, int64) bool) []*SkillDefinition {
 	out := make([]*SkillDefinition, 0, len(in))
 	for _, entry := range in {
-		if viewer.CanRead(entry.Visibility, entry.TeamID, entry.AuthorUserID) {
+		if allow(entry.Visibility, entry.TeamID, entry.AuthorUserID) {
 			out = append(out, entry)
 		}
 	}
 	return out
 }
 
-func filterVisiblePresets(viewer SkillViewer, in []*SkillPreset) []*SkillPreset {
+func filterPresets(in []*SkillPreset, allow func(string, *int64, int64) bool) []*SkillPreset {
 	out := make([]*SkillPreset, 0, len(in))
 	for _, entry := range in {
-		if viewer.CanRead(entry.Visibility, entry.TeamID, entry.AuthorUserID) {
+		if allow(entry.Visibility, entry.TeamID, entry.AuthorUserID) {
 			out = append(out, entry)
 		}
 	}
 	return out
 }
 
-func filterVisibleWorkflows(viewer SkillViewer, in []*SkillWorkflow) []*SkillWorkflow {
+func filterWorkflows(in []*SkillWorkflow, allow func(string, *int64, int64) bool) []*SkillWorkflow {
 	out := make([]*SkillWorkflow, 0, len(in))
 	for _, entry := range in {
-		if viewer.CanRead(entry.Visibility, entry.TeamID, entry.AuthorUserID) {
+		if allow(entry.Visibility, entry.TeamID, entry.AuthorUserID) {
 			out = append(out, entry)
 		}
 	}

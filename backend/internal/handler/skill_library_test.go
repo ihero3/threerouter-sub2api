@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -378,6 +379,76 @@ func (f *fakeSkillRepo) GetPackItemsByItem(_ context.Context, itemType, itemID s
 	return out, nil
 }
 
+// ---- 投稿审核（B5）替身 -----------------------------------------------------
+
+func (f *fakeSkillRepo) CountPacksByTeamStatus(_ context.Context, teamID int64, status string) (int, error) {
+	count := 0
+	for _, pack := range f.packs {
+		if pack.TeamID != nil && *pack.TeamID == teamID && pack.Status == status {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (f *fakeSkillRepo) ListPacksByTeamStatuses(_ context.Context, teamID int64, statuses []string, limit int) ([]*service.SkillPack, error) {
+	out := []*service.SkillPack{}
+	for _, pack := range f.packs {
+		if pack.TeamID == nil || *pack.TeamID != teamID {
+			continue
+		}
+		for _, status := range statuses {
+			if pack.Status == status {
+				out = append(out, pack)
+				break
+			}
+		}
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeSkillRepo) UpdatePackStatus(_ context.Context, id, status, note string, reviewedBy int64, reviewedAt time.Time) error {
+	pack, ok := f.packs[id]
+	if !ok {
+		return service.ErrSkillPackNotFound
+	}
+	pack.Status, pack.ReviewNote, pack.ReviewedBy = status, note, reviewedBy
+	pack.ReviewedAt = &reviewedAt
+	return nil
+}
+
+func (f *fakeSkillRepo) UpdatePackVisibility(_ context.Context, id, visibility string, teamID *int64) error {
+	pack, ok := f.packs[id]
+	if !ok {
+		return service.ErrSkillPackNotFound
+	}
+	pack.Visibility, pack.TeamID = visibility, teamID
+	return nil
+}
+
+func (f *fakeSkillRepo) UpdatePackEntryVisibility(_ context.Context, packID, visibility string, teamID *int64) error {
+	for _, item := range f.items[packID] {
+		switch item.ItemType {
+		case domain.SkillPackItemSkill:
+			if entry, ok := f.definitions[item.ItemID]; ok {
+				entry.Visibility, entry.TeamID = visibility, teamID
+			}
+		case domain.SkillPackItemPreset:
+			if entry, ok := f.presets[item.ItemID]; ok {
+				entry.Visibility, entry.TeamID = visibility, teamID
+			}
+		case domain.SkillPackItemWorkflow:
+			if entry, ok := f.workflows[item.ItemID]; ok {
+				entry.Visibility, entry.TeamID = visibility, teamID
+			}
+		}
+	}
+	return nil
+}
+
 // seedOfficial 落一条官方技能 + 一份含该技能的官方包，供 handler 用例使用。
 func seedOfficial(repo *fakeSkillRepo) {
 	official := &service.SkillDefinition{
@@ -439,8 +510,27 @@ func seedOfficial(repo *fakeSkillRepo) {
 // authUserID 为 0 时不注入登录态（用于 401 用例）；teams 是当前用户的团队 id。
 func newSkillRouter(t *testing.T, repo service.SkillLibraryRepository, authUserID int64, admin bool, teams []int64) *gin.Engine {
 	t.Helper()
+	roles := make(map[int64]string, len(teams))
+	for _, id := range teams {
+		roles[id] = "member"
+	}
+	return newSkillRouterWithRoles(t, repo, authUserID, admin, teams, roles)
+}
+
+// newSkillRouterWithRoles 允许指定"我在各团队里的角色"（审核权限用例用）。
+// teams 是可见性用的团队 id 列表，roles 是审核权限用的角色表，两者刻意分开：
+// 可见性只看"是不是成员"，审核还看角色。
+func newSkillRouterWithRoles(
+	t *testing.T,
+	repo service.SkillLibraryRepository,
+	authUserID int64,
+	admin bool,
+	teams []int64,
+	roles map[int64]string,
+) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, fakeSkillTeamRoles{roles: roles})
 
 	var teamService service.TeamService
 	if teams != nil {
@@ -475,6 +565,15 @@ type fakeTeamService struct {
 
 func (f *fakeTeamService) ListTeams(context.Context, int64) ([]*service.Team, error) {
 	return f.teams, nil
+}
+
+// fakeSkillTeamRoles 是审核权限用的角色表：teamID → role，缺省表示不是成员。
+type fakeSkillTeamRoles struct {
+	roles map[int64]string
+}
+
+func (f fakeSkillTeamRoles) TeamRole(_ context.Context, teamID, _ int64) (string, error) {
+	return f.roles[teamID], nil
 }
 
 func doSkillRequest(router *gin.Engine, path string) (*httptest.ResponseRecorder, map[string]any) {
@@ -559,7 +658,7 @@ func TestSkillLibraryPackVisibility(t *testing.T) {
 // 同 (kind, slug, version) 再写一次：默认冲突，显式 overwrite 才覆盖正文。
 func TestSkillDefinitionVersionConflictAndOverwrite(t *testing.T) {
 	repo := newFakeSkillRepo()
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 	viewer := service.SkillViewer{UserID: 1, IsAdmin: true}
 
 	first := &service.SaveDefinitionInput{
@@ -596,7 +695,7 @@ func TestSkillDefinitionVersionConflictAndOverwrite(t *testing.T) {
 // 官方库只有管理员能写；团队条目要求成员身份。
 func TestSkillDefinitionWritePermissions(t *testing.T) {
 	repo := newFakeSkillRepo()
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 
 	official := &service.SaveDefinitionInput{
 		Slug: "x", Kind: domain.SkillKindDirector, Name: "x", Prompt: "p",
@@ -620,7 +719,7 @@ func TestSkillDefinitionWritePermissions(t *testing.T) {
 // 上限一律以 domain 常量为准，超了直接拒（否则插件拼包时还会被逐条拒收）。
 func TestSkillDefinitionRejectsOversizeInput(t *testing.T) {
 	repo := newFakeSkillRepo()
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 	viewer := service.SkillViewer{UserID: 1, IsAdmin: true}
 
 	longPrompt := strings.Repeat("啊", domain.MaxSkillPromptLength+1)
@@ -647,7 +746,7 @@ func TestSkillDefinitionRejectsOversizeInput(t *testing.T) {
 // 装配包成员：slug 解析成 id、顺序是"技能 → 提示词 → 工作流"。
 func TestSavePackAssemblesMembersInOrder(t *testing.T) {
 	repo := newFakeSkillRepo()
-	library := service.NewSkillLibraryService(repo)
+	library := service.NewSkillLibraryService(repo, nil)
 	viewer := service.SkillViewer{UserID: 1, IsAdmin: true}
 	ctx := context.Background()
 

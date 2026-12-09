@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
@@ -451,6 +452,10 @@ func (r *skillLibraryRepository) DeleteWorkflow(ctx context.Context, id string) 
 
 func (r *skillLibraryRepository) CreatePack(ctx context.Context, in *service.SkillPack) error {
 	client := clientFromContext(ctx, r.client)
+	status := in.Status
+	if status == "" {
+		status = domain.SkillPackStatusApproved
+	}
 	_, err := client.SkillPack.Create().
 		SetID(in.ID).
 		SetSlug(in.Slug).
@@ -462,6 +467,7 @@ func (r *skillLibraryRepository) CreatePack(ctx context.Context, in *service.Ski
 		SetAuthorUserID(in.AuthorUserID).
 		SetOrigin(in.Origin).
 		SetLabels(in.Labels).
+		SetStatus(status).
 		Save(ctx)
 	return err
 }
@@ -680,6 +686,10 @@ func packFromEnt(entity *dbent.SkillPack) *service.SkillPack {
 		AuthorUserID: entity.AuthorUserID,
 		Origin:       entity.Origin,
 		Labels:       entity.Labels,
+		Status:       entity.Status,
+		ReviewNote:   entity.ReviewNote,
+		ReviewedBy:   entity.ReviewedBy,
+		ReviewedAt:   entity.ReviewedAt,
 		CreatedAt:    entity.CreatedAt,
 		UpdatedAt:    entity.UpdatedAt,
 	}
@@ -776,4 +786,112 @@ func subscriptionFromEnt(entity *dbent.SkillSubscription) *service.SkillSubscrip
 		CreatedAt: entity.CreatedAt,
 		UpdatedAt: entity.UpdatedAt,
 	}
+}
+
+// ---- 投稿审核（B5）----------------------------------------------------------
+
+// CountPacksByTeamStatus 数某团队某状态的包（待审数量闸门用）。
+func (r *skillLibraryRepository) CountPacksByTeamStatus(ctx context.Context, teamID int64, status string) (int, error) {
+	client := clientFromContext(ctx, r.client)
+	return client.SkillPack.Query().
+		Where(skillpack.TeamIDEQ(teamID), skillpack.StatusEQ(status)).
+		Count(ctx)
+}
+
+// ListPacksByTeamStatuses 列某团队指定状态的包（待审区）。
+//
+// 这里**不看可见性**：待审包是 private，可见性过滤会让审核人一条都看不到。
+// 越权由调用方（service）先用团队成员身份挡住，本方法只认 teamID + status。
+func (r *skillLibraryRepository) ListPacksByTeamStatuses(ctx context.Context, teamID int64, statuses []string, limit int) ([]*service.SkillPack, error) {
+	client := clientFromContext(ctx, r.client)
+	query := client.SkillPack.Query().
+		Where(skillpack.TeamIDEQ(teamID), skillpack.StatusIn(statuses...)).
+		Order(dbent.Desc(skillpack.FieldUpdatedAt))
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
+	entities, err := query.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*service.SkillPack, 0, len(entities))
+	for _, entity := range entities {
+		out = append(out, packFromEnt(entity))
+	}
+	return out, nil
+}
+
+// UpdatePackStatus 只写审核字段，不动可见性。
+func (r *skillLibraryRepository) UpdatePackStatus(ctx context.Context, id, status, note string, reviewedBy int64, reviewedAt time.Time) error {
+	client := clientFromContext(ctx, r.client)
+	_, err := client.SkillPack.UpdateOneID(id).
+		SetStatus(status).
+		SetReviewNote(note).
+		SetReviewedBy(reviewedBy).
+		SetReviewedAt(reviewedAt).
+		Save(ctx)
+	return err
+}
+
+// UpdatePackVisibility 改包的可见性与归属团队（过审 → team，晋升 → official）。
+func (r *skillLibraryRepository) UpdatePackVisibility(ctx context.Context, id, visibility string, teamID *int64) error {
+	client := clientFromContext(ctx, r.client)
+	_, err := client.SkillPack.UpdateOneID(id).
+		SetVisibility(visibility).
+		SetNillableTeamID(teamID).
+		Save(ctx)
+	return err
+}
+
+// UpdatePackEntryVisibility 把包内成员条目一起翻可见性。
+//
+// 三类条目分三条 UPDATE（ent 不支持跨表批量），每条只按 ID 集合更新，
+// 不会误伤包里没引用到的条目。
+func (r *skillLibraryRepository) UpdatePackEntryVisibility(ctx context.Context, packID, visibility string, teamID *int64) error {
+	items, err := r.ListPackItems(ctx, packID)
+	if err != nil {
+		return err
+	}
+	skillIDs := make([]string, 0, len(items))
+	presetIDs := make([]string, 0, len(items))
+	workflowIDs := make([]string, 0, len(items))
+	for _, item := range items {
+		switch item.ItemType {
+		case domain.SkillPackItemSkill:
+			skillIDs = append(skillIDs, item.ItemID)
+		case domain.SkillPackItemPreset:
+			presetIDs = append(presetIDs, item.ItemID)
+		case domain.SkillPackItemWorkflow:
+			workflowIDs = append(workflowIDs, item.ItemID)
+		}
+	}
+	client := clientFromContext(ctx, r.client)
+	if len(skillIDs) > 0 {
+		if _, err := client.SkillDefinition.Update().
+			Where(skilldefinition.IDIn(skillIDs...)).
+			SetVisibility(visibility).
+			SetNillableTeamID(teamID).
+			Save(ctx); err != nil {
+			return err
+		}
+	}
+	if len(presetIDs) > 0 {
+		if _, err := client.SkillPreset.Update().
+			Where(skillpreset.IDIn(presetIDs...)).
+			SetVisibility(visibility).
+			SetNillableTeamID(teamID).
+			Save(ctx); err != nil {
+			return err
+		}
+	}
+	if len(workflowIDs) > 0 {
+		if _, err := client.SkillWorkflow.Update().
+			Where(skillworkflow.IDIn(workflowIDs...)).
+			SetVisibility(visibility).
+			SetNillableTeamID(teamID).
+			Save(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }

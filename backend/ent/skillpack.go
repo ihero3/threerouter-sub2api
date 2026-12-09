@@ -35,6 +35,14 @@ type SkillPack struct {
 	AuthorUserID int64 `json:"author_user_id,omitempty"`
 	// builtin / user / liblib.tv
 	Origin string `json:"origin,omitempty"`
+	// pending / approved / rejected（B5 投稿审核）
+	Status string `json:"status,omitempty"`
+	// 审核意见（驳回原因给作者看）
+	ReviewNote string `json:"review_note,omitempty"`
+	// 审核人 user_id（0 表示没审过）
+	ReviewedBy int64 `json:"reviewed_by,omitempty"`
+	// 审核时间
+	ReviewedAt *time.Time `json:"reviewed_at,omitempty"`
 	// 标签（≤ MaxSkillLabels 个）
 	Labels []string `json:"labels,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -51,11 +59,11 @@ func (*SkillPack) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case skillpack.FieldLabels:
 			values[i] = new([]byte)
-		case skillpack.FieldTeamID, skillpack.FieldAuthorUserID:
+		case skillpack.FieldTeamID, skillpack.FieldAuthorUserID, skillpack.FieldReviewedBy:
 			values[i] = new(sql.NullInt64)
-		case skillpack.FieldID, skillpack.FieldSlug, skillpack.FieldName, skillpack.FieldDescription, skillpack.FieldVersion, skillpack.FieldVisibility, skillpack.FieldOrigin:
+		case skillpack.FieldID, skillpack.FieldSlug, skillpack.FieldName, skillpack.FieldDescription, skillpack.FieldVersion, skillpack.FieldVisibility, skillpack.FieldOrigin, skillpack.FieldStatus, skillpack.FieldReviewNote:
 			values[i] = new(sql.NullString)
-		case skillpack.FieldCreatedAt, skillpack.FieldUpdatedAt:
+		case skillpack.FieldReviewedAt, skillpack.FieldCreatedAt, skillpack.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -126,6 +134,31 @@ func (_m *SkillPack) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field origin", values[i])
 			} else if value.Valid {
 				_m.Origin = value.String
+			}
+		case skillpack.FieldStatus:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field status", values[i])
+			} else if value.Valid {
+				_m.Status = value.String
+			}
+		case skillpack.FieldReviewNote:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field review_note", values[i])
+			} else if value.Valid {
+				_m.ReviewNote = value.String
+			}
+		case skillpack.FieldReviewedBy:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field reviewed_by", values[i])
+			} else if value.Valid {
+				_m.ReviewedBy = value.Int64
+			}
+		case skillpack.FieldReviewedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field reviewed_at", values[i])
+			} else if value.Valid {
+				_m.ReviewedAt = new(time.Time)
+				*_m.ReviewedAt = value.Time
 			}
 		case skillpack.FieldLabels:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -208,6 +241,20 @@ func (_m *SkillPack) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("origin=")
 	builder.WriteString(_m.Origin)
+	builder.WriteString(", ")
+	builder.WriteString("status=")
+	builder.WriteString(_m.Status)
+	builder.WriteString(", ")
+	builder.WriteString("review_note=")
+	builder.WriteString(_m.ReviewNote)
+	builder.WriteString(", ")
+	builder.WriteString("reviewed_by=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ReviewedBy))
+	builder.WriteString(", ")
+	if v := _m.ReviewedAt; v != nil {
+		builder.WriteString("reviewed_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("labels=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Labels))

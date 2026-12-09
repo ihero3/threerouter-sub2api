@@ -77,7 +77,8 @@ func run() error {
 	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
 	defer client.Close()
 
-	svc := service.NewSkillLibraryService(repository.NewSkillLibraryRepository(client))
+	// 种子只走 Save*（不需要团队角色），第二个参数传 nil。
+	svc := service.NewSkillLibraryService(repository.NewSkillLibraryRepository(client), nil)
 	viewer := service.SkillViewer{UserID: *adminUserID, IsAdmin: true}
 	stats, err := applySeed(context.Background(), svc, viewer, seed)
 	if err != nil {

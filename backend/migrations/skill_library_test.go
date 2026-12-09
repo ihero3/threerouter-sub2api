@@ -20,10 +20,14 @@ func TestSkillLibraryMigrationsMatchEntSchema(t *testing.T) {
 
 	cases := []struct {
 		fileName string
-		tables   []*schema.Table
+		// extraFiles 是同一批表后续用 ALTER 加列的迁移。280 已经在生产跑过，
+		// 不能回头改它的内容（会触发 checksum mismatch），新列只能另起一个文件。
+		extraFiles []string
+		tables     []*schema.Table
 	}{
 		{
-			fileName: "280_create_skill_library.sql",
+			fileName:   "280_create_skill_library.sql",
+			extraFiles: []string{"282_add_skill_pack_review.sql"},
 			tables: []*schema.Table{
 				migrate.SkillDefinitionsTable,
 				migrate.SkillPresetsTable,
@@ -46,12 +50,21 @@ func TestSkillLibraryMigrationsMatchEntSchema(t *testing.T) {
 			t.Fatalf("read %s: %v", testCase.fileName, err)
 		}
 		sqlText := string(data)
+		for _, extra := range testCase.extraFiles {
+			extraData, err := migrations.FS.ReadFile(extra)
+			if err != nil {
+				t.Fatalf("read %s: %v", extra, err)
+			}
+			sqlText += "\n" + string(extraData)
+		}
 		for _, table := range testCase.tables {
 			if !strings.Contains(sqlText, "CREATE TABLE IF NOT EXISTS "+table.Name) {
 				t.Fatalf("%s: migration does not create table %q", testCase.fileName, table.Name)
 			}
 			for _, column := range table.Columns {
-				pattern := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(column.Name) + `\s`)
+				// 两种写法都认：建表里的 `  col  type`，以及 ALTER 里的
+				// `ADD COLUMN IF NOT EXISTS col type`（282 就是这么加审核字段的）。
+				pattern := regexp.MustCompile(`(?m)^\s*(?:ADD COLUMN IF NOT EXISTS\s+)?` + regexp.QuoteMeta(column.Name) + `\s`)
 				if !pattern.MatchString(sqlText) {
 					t.Fatalf("%s.%s: column missing from migration", table.Name, column.Name)
 				}
@@ -69,7 +82,11 @@ func TestSkillLibraryMigrationsMatchEntSchema(t *testing.T) {
 	}
 
 	// 迁移文件必须是 LF：CRLF 会让启动时的 checksum 校验失败（发版硬坑）。
-	for _, name := range []string{"280_create_skill_library.sql", "281_create_skill_subscriptions.sql"} {
+	for _, name := range []string{
+		"280_create_skill_library.sql",
+		"281_create_skill_subscriptions.sql",
+		"282_add_skill_pack_review.sql",
+	} {
 		data, err := migrations.FS.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)

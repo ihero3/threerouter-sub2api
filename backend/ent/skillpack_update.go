@@ -147,6 +147,75 @@ func (_u *SkillPackUpdate) SetNillableOrigin(v *string) *SkillPackUpdate {
 	return _u
 }
 
+// SetStatus sets the "status" field.
+func (_u *SkillPackUpdate) SetStatus(v string) *SkillPackUpdate {
+	_u.mutation.SetStatus(v)
+	return _u
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_u *SkillPackUpdate) SetNillableStatus(v *string) *SkillPackUpdate {
+	if v != nil {
+		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetReviewNote sets the "review_note" field.
+func (_u *SkillPackUpdate) SetReviewNote(v string) *SkillPackUpdate {
+	_u.mutation.SetReviewNote(v)
+	return _u
+}
+
+// SetNillableReviewNote sets the "review_note" field if the given value is not nil.
+func (_u *SkillPackUpdate) SetNillableReviewNote(v *string) *SkillPackUpdate {
+	if v != nil {
+		_u.SetReviewNote(*v)
+	}
+	return _u
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (_u *SkillPackUpdate) SetReviewedBy(v int64) *SkillPackUpdate {
+	_u.mutation.ResetReviewedBy()
+	_u.mutation.SetReviewedBy(v)
+	return _u
+}
+
+// SetNillableReviewedBy sets the "reviewed_by" field if the given value is not nil.
+func (_u *SkillPackUpdate) SetNillableReviewedBy(v *int64) *SkillPackUpdate {
+	if v != nil {
+		_u.SetReviewedBy(*v)
+	}
+	return _u
+}
+
+// AddReviewedBy adds value to the "reviewed_by" field.
+func (_u *SkillPackUpdate) AddReviewedBy(v int64) *SkillPackUpdate {
+	_u.mutation.AddReviewedBy(v)
+	return _u
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (_u *SkillPackUpdate) SetReviewedAt(v time.Time) *SkillPackUpdate {
+	_u.mutation.SetReviewedAt(v)
+	return _u
+}
+
+// SetNillableReviewedAt sets the "reviewed_at" field if the given value is not nil.
+func (_u *SkillPackUpdate) SetNillableReviewedAt(v *time.Time) *SkillPackUpdate {
+	if v != nil {
+		_u.SetReviewedAt(*v)
+	}
+	return _u
+}
+
+// ClearReviewedAt clears the value of the "reviewed_at" field.
+func (_u *SkillPackUpdate) ClearReviewedAt() *SkillPackUpdate {
+	_u.mutation.ClearReviewedAt()
+	return _u
+}
+
 // SetLabels sets the "labels" field.
 func (_u *SkillPackUpdate) SetLabels(v []string) *SkillPackUpdate {
 	_u.mutation.SetLabels(v)
@@ -234,6 +303,11 @@ func (_u *SkillPackUpdate) check() error {
 			return &ValidationError{Name: "origin", err: fmt.Errorf(`ent: validator failed for field "SkillPack.origin": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Status(); ok {
+		if err := skillpack.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "SkillPack.status": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -278,6 +352,24 @@ func (_u *SkillPackUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Origin(); ok {
 		_spec.SetField(skillpack.FieldOrigin, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Status(); ok {
+		_spec.SetField(skillpack.FieldStatus, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ReviewNote(); ok {
+		_spec.SetField(skillpack.FieldReviewNote, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ReviewedBy(); ok {
+		_spec.SetField(skillpack.FieldReviewedBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedReviewedBy(); ok {
+		_spec.AddField(skillpack.FieldReviewedBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.ReviewedAt(); ok {
+		_spec.SetField(skillpack.FieldReviewedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReviewedAtCleared() {
+		_spec.ClearField(skillpack.FieldReviewedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Labels(); ok {
 		_spec.SetField(skillpack.FieldLabels, field.TypeJSON, value)
@@ -431,6 +523,75 @@ func (_u *SkillPackUpdateOne) SetNillableOrigin(v *string) *SkillPackUpdateOne {
 	return _u
 }
 
+// SetStatus sets the "status" field.
+func (_u *SkillPackUpdateOne) SetStatus(v string) *SkillPackUpdateOne {
+	_u.mutation.SetStatus(v)
+	return _u
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_u *SkillPackUpdateOne) SetNillableStatus(v *string) *SkillPackUpdateOne {
+	if v != nil {
+		_u.SetStatus(*v)
+	}
+	return _u
+}
+
+// SetReviewNote sets the "review_note" field.
+func (_u *SkillPackUpdateOne) SetReviewNote(v string) *SkillPackUpdateOne {
+	_u.mutation.SetReviewNote(v)
+	return _u
+}
+
+// SetNillableReviewNote sets the "review_note" field if the given value is not nil.
+func (_u *SkillPackUpdateOne) SetNillableReviewNote(v *string) *SkillPackUpdateOne {
+	if v != nil {
+		_u.SetReviewNote(*v)
+	}
+	return _u
+}
+
+// SetReviewedBy sets the "reviewed_by" field.
+func (_u *SkillPackUpdateOne) SetReviewedBy(v int64) *SkillPackUpdateOne {
+	_u.mutation.ResetReviewedBy()
+	_u.mutation.SetReviewedBy(v)
+	return _u
+}
+
+// SetNillableReviewedBy sets the "reviewed_by" field if the given value is not nil.
+func (_u *SkillPackUpdateOne) SetNillableReviewedBy(v *int64) *SkillPackUpdateOne {
+	if v != nil {
+		_u.SetReviewedBy(*v)
+	}
+	return _u
+}
+
+// AddReviewedBy adds value to the "reviewed_by" field.
+func (_u *SkillPackUpdateOne) AddReviewedBy(v int64) *SkillPackUpdateOne {
+	_u.mutation.AddReviewedBy(v)
+	return _u
+}
+
+// SetReviewedAt sets the "reviewed_at" field.
+func (_u *SkillPackUpdateOne) SetReviewedAt(v time.Time) *SkillPackUpdateOne {
+	_u.mutation.SetReviewedAt(v)
+	return _u
+}
+
+// SetNillableReviewedAt sets the "reviewed_at" field if the given value is not nil.
+func (_u *SkillPackUpdateOne) SetNillableReviewedAt(v *time.Time) *SkillPackUpdateOne {
+	if v != nil {
+		_u.SetReviewedAt(*v)
+	}
+	return _u
+}
+
+// ClearReviewedAt clears the value of the "reviewed_at" field.
+func (_u *SkillPackUpdateOne) ClearReviewedAt() *SkillPackUpdateOne {
+	_u.mutation.ClearReviewedAt()
+	return _u
+}
+
 // SetLabels sets the "labels" field.
 func (_u *SkillPackUpdateOne) SetLabels(v []string) *SkillPackUpdateOne {
 	_u.mutation.SetLabels(v)
@@ -531,6 +692,11 @@ func (_u *SkillPackUpdateOne) check() error {
 			return &ValidationError{Name: "origin", err: fmt.Errorf(`ent: validator failed for field "SkillPack.origin": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Status(); ok {
+		if err := skillpack.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "SkillPack.status": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -592,6 +758,24 @@ func (_u *SkillPackUpdateOne) sqlSave(ctx context.Context) (_node *SkillPack, er
 	}
 	if value, ok := _u.mutation.Origin(); ok {
 		_spec.SetField(skillpack.FieldOrigin, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Status(); ok {
+		_spec.SetField(skillpack.FieldStatus, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ReviewNote(); ok {
+		_spec.SetField(skillpack.FieldReviewNote, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ReviewedBy(); ok {
+		_spec.SetField(skillpack.FieldReviewedBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedReviewedBy(); ok {
+		_spec.AddField(skillpack.FieldReviewedBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.ReviewedAt(); ok {
+		_spec.SetField(skillpack.FieldReviewedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReviewedAtCleared() {
+		_spec.ClearField(skillpack.FieldReviewedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Labels(); ok {
 		_spec.SetField(skillpack.FieldLabels, field.TypeJSON, value)
