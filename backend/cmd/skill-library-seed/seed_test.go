@@ -341,8 +341,8 @@ func TestLoadSeedLiblibFixture(t *testing.T) {
 	seed, err := loadSeed("seed.liblib.json")
 	require.NoError(t, err)
 	require.Equal(t, "liblib.tv", seed.Source)
-	// 首批 60 条抓取里 35 条有方法论正文，其余 25 条只有案例视频，按质量门禁拒收。
-	require.Len(t, seed.Definitions, 35)
+	// 全量 1774 条里 903 条有方法论正文，871 条按质量门禁拒收（详见 seed.liblib.report.json）。
+	require.Len(t, seed.Definitions, 903)
 	require.Empty(t, seed.Presets)
 	require.Empty(t, seed.Workflows)
 	require.Empty(t, seed.Packs)
@@ -369,15 +369,15 @@ func TestLiblibSeedAppliesAlongsideBuiltin(t *testing.T) {
 	svc := service.NewSkillLibraryService(repo)
 	stats, err := applySeed(context.Background(), svc, adminViewer(), builtin)
 	require.NoError(t, err)
-	require.Equal(t, 39, stats.Definitions)
-	require.Len(t, repo.definitions, 39)
+	require.Equal(t, 907, stats.Definitions)
+	require.Len(t, repo.definitions, 907)
 
 	origins := map[string]int{}
 	for _, entry := range repo.definitions {
 		origins[entry.Origin]++
 	}
 	require.Equal(t, 4, origins[domain.SkillOriginBuiltin])
-	require.Equal(t, 35, origins[domain.SkillOriginLiblibTV])
+	require.Equal(t, 903, origins[domain.SkillOriginLiblibTV])
 }
 
 func TestLoadSeedRejectsNilWorkflowArrays(t *testing.T) {
