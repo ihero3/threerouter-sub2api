@@ -87,6 +87,7 @@ type Handlers struct {
 	VideoGateway             *VideoGatewayHandler
 	MediaGateway             *MediaGatewayHandler
 	Review                   *ReviewHandler
+	SkillLibrary             *SkillLibraryHandler
 }
 
 // BuildInfo contains build-time information

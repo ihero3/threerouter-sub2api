@@ -136,7 +136,7 @@ func (f *fakeReviewBlob) HealthCheck(context.Context) error { return nil }
 
 func newTestRouter() (*gin.Engine, *fakeReviewRepo, *fakeReviewBlob) {
 	repo, blob := newFakeReviewRepo(), newFakeReviewBlob()
-	svc := service.NewReviewService(repo, blob, "https://www.threevideo.com/api", "https://www.threevideo.com", 2*time.Hour)
+	svc := service.NewReviewService(repo, blob, "https://www.threevideo.com", "https://www.threevideo.com", 2*time.Hour)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 42})
@@ -203,8 +203,11 @@ func TestReviewRoutes_CreateAndFinalize(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	require.NotEmpty(t, blob.objects[domain.ReviewSubtitleObjectKey(created.ReviewID)])
 
-	// 建包时没有代理 key：先补上，再 finalize
+	// 建包就该把代理对象 key 落库：finalize 与公开读都靠它定位对象，
+	// 漏写会让收尾永远 409「还没上传代理视频」（真机踩过）。
 	key := domain.ReviewProxyObjectKey(created.ReviewID)
+	require.NotNil(t, repo.reviews[created.ReviewID].ProxyKey, "建包必须写入 proxyKey")
+	require.Equal(t, key, *repo.reviews[created.ReviewID].ProxyKey)
 	require.NoError(t, repo.SetProxy(context.Background(), created.ReviewID, key, 1024))
 	w = doRequest(router, http.MethodPost, "/v1/reviews/"+created.ReviewID+"/finalize", "{}", created.ManageToken)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
@@ -221,7 +224,7 @@ func TestReviewRoutes_CreateAndFinalize(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detail))
 	require.Contains(t, detail.Media["proxyUrl"], "X-Amz-Signature=fake")
-	require.Equal(t, "https://www.threevideo.com/api/v1/reviews/"+created.ReviewID+"/subtitle.vtt", detail.Media["vttUrl"])
+	require.Equal(t, "https://www.threevideo.com/v1/reviews/"+created.ReviewID+"/subtitle.vtt", detail.Media["vttUrl"])
 
 	// 字幕走同源 Go 中转，不走 presigned GET（浏览器 <track> 会撞 S3 CORS）
 	w = doRequest(router, http.MethodGet, "/v1/reviews/"+created.ReviewID+"/subtitle.vtt", "", "")
@@ -331,7 +334,7 @@ func (f *fakeReviewTeamMemberRepo) GetByTeamAndUser(context.Context, int64, int6
 
 func newPanelTestRouter(role string) (*gin.Engine, *fakeReviewRepo) {
 	repo, blob := newFakeReviewRepo(), newFakeReviewBlob()
-	svc := service.NewReviewService(repo, blob, "https://www.threevideo.com/api", "https://www.threevideo.com", 2*time.Hour)
+	svc := service.NewReviewService(repo, blob, "https://www.threevideo.com", "https://www.threevideo.com", 2*time.Hour)
 	teams := &fakeReviewTeamService{teams: []*service.Team{{ID: 7, Name: "制作组"}}}
 	h := handler.NewReviewHandler(svc, teams)
 	router := gin.New()

@@ -232,6 +232,7 @@ func ProvideHandlers(
 	videoGatewayHandler *VideoGatewayHandler,
 	mediaGatewayHandler *MediaGatewayHandler,
 	reviewHandler *ReviewHandler,
+	skillLibraryHandler *SkillLibraryHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -272,6 +273,7 @@ func ProvideHandlers(
 		VideoGateway:             videoGatewayHandler,
 		MediaGateway:             mediaGatewayHandler,
 		Review:                   reviewHandler,
+		SkillLibrary:             skillLibraryHandler,
 	}
 }
 
@@ -312,6 +314,7 @@ var ProviderSet = wire.NewSet(
 	NewVideoGatewayHandler,
 	NewMediaGatewayHandler,
 	NewReviewHandler,
+	NewSkillLibraryHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,

@@ -45,6 +45,12 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/reviewtarget"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
+	"github.com/Wei-Shaw/sub2api/ent/skilldefinition"
+	"github.com/Wei-Shaw/sub2api/ent/skillpack"
+	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
+	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
+	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
 	"github.com/Wei-Shaw/sub2api/ent/teamauditlog"
@@ -1095,6 +1101,168 @@ func (f TraverseSetting) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.SettingQuery", q)
 }
 
+// The SkillDefinitionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillDefinitionFunc func(context.Context, *ent.SkillDefinitionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillDefinitionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillDefinitionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillDefinitionQuery", q)
+}
+
+// The TraverseSkillDefinition type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillDefinition func(context.Context, *ent.SkillDefinitionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillDefinition) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillDefinition) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillDefinitionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillDefinitionQuery", q)
+}
+
+// The SkillPackFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillPackFunc func(context.Context, *ent.SkillPackQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillPackFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillPackQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillPackQuery", q)
+}
+
+// The TraverseSkillPack type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillPack func(context.Context, *ent.SkillPackQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillPack) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillPack) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillPackQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillPackQuery", q)
+}
+
+// The SkillPackItemFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillPackItemFunc func(context.Context, *ent.SkillPackItemQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillPackItemFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillPackItemQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillPackItemQuery", q)
+}
+
+// The TraverseSkillPackItem type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillPackItem func(context.Context, *ent.SkillPackItemQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillPackItem) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillPackItem) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillPackItemQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillPackItemQuery", q)
+}
+
+// The SkillPresetFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillPresetFunc func(context.Context, *ent.SkillPresetQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillPresetFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillPresetQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillPresetQuery", q)
+}
+
+// The TraverseSkillPreset type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillPreset func(context.Context, *ent.SkillPresetQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillPreset) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillPreset) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillPresetQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillPresetQuery", q)
+}
+
+// The SkillSubscriptionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillSubscriptionFunc func(context.Context, *ent.SkillSubscriptionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillSubscriptionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillSubscriptionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillSubscriptionQuery", q)
+}
+
+// The TraverseSkillSubscription type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillSubscription func(context.Context, *ent.SkillSubscriptionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillSubscription) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillSubscription) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillSubscriptionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillSubscriptionQuery", q)
+}
+
+// The SkillWorkflowFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillWorkflowFunc func(context.Context, *ent.SkillWorkflowQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillWorkflowFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillWorkflowQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillWorkflowQuery", q)
+}
+
+// The TraverseSkillWorkflow type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillWorkflow func(context.Context, *ent.SkillWorkflowQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillWorkflow) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillWorkflow) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillWorkflowQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillWorkflowQuery", q)
+}
+
 // The SubscriptionPlanFunc type is an adapter to allow the use of ordinary function as a Querier.
 type SubscriptionPlanFunc func(context.Context, *ent.SubscriptionPlanQuery) (ent.Value, error)
 
@@ -1710,6 +1878,18 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.SecuritySecretQuery, predicate.SecuritySecret, securitysecret.OrderOption]{typ: ent.TypeSecuritySecret, tq: q}, nil
 	case *ent.SettingQuery:
 		return &query[*ent.SettingQuery, predicate.Setting, setting.OrderOption]{typ: ent.TypeSetting, tq: q}, nil
+	case *ent.SkillDefinitionQuery:
+		return &query[*ent.SkillDefinitionQuery, predicate.SkillDefinition, skilldefinition.OrderOption]{typ: ent.TypeSkillDefinition, tq: q}, nil
+	case *ent.SkillPackQuery:
+		return &query[*ent.SkillPackQuery, predicate.SkillPack, skillpack.OrderOption]{typ: ent.TypeSkillPack, tq: q}, nil
+	case *ent.SkillPackItemQuery:
+		return &query[*ent.SkillPackItemQuery, predicate.SkillPackItem, skillpackitem.OrderOption]{typ: ent.TypeSkillPackItem, tq: q}, nil
+	case *ent.SkillPresetQuery:
+		return &query[*ent.SkillPresetQuery, predicate.SkillPreset, skillpreset.OrderOption]{typ: ent.TypeSkillPreset, tq: q}, nil
+	case *ent.SkillSubscriptionQuery:
+		return &query[*ent.SkillSubscriptionQuery, predicate.SkillSubscription, skillsubscription.OrderOption]{typ: ent.TypeSkillSubscription, tq: q}, nil
+	case *ent.SkillWorkflowQuery:
+		return &query[*ent.SkillWorkflowQuery, predicate.SkillWorkflow, skillworkflow.OrderOption]{typ: ent.TypeSkillWorkflow, tq: q}, nil
 	case *ent.SubscriptionPlanQuery:
 		return &query[*ent.SubscriptionPlanQuery, predicate.SubscriptionPlan, subscriptionplan.OrderOption]{typ: ent.TypeSubscriptionPlan, tq: q}, nil
 	case *ent.TLSFingerprintProfileQuery:

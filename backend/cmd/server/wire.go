@@ -57,6 +57,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		provideReviewBlobStore,
 		provideReviewService,
 
+		// Skill library (云端技能库) providers
+		repository.NewSkillLibraryRepository,
+		service.NewSkillLibraryService,
+
 		// BuildInfo provider
 		provideServiceBuildInfo,
 		providePluginHostInfo,
@@ -92,7 +96,9 @@ func provideReviewBlobStore(settings *service.ReviewStorageSettingService) servi
 func provideReviewService(cfg *config.Config, repo service.ReviewRepository, blob service.ReviewBlobStore) *service.ReviewService {
 	apiBase := cfg.ReviewStorage.APIBaseURL
 	if apiBase == "" {
-		apiBase = "https://www.threevideo.com/api"
+		// 审片路由挂在根 `/v1/reviews`（与网关网关径同级），不在 `/api/v1` 下：
+		// 面板的 `/api/v1` 只给团队审片列表用，两者不要混。
+		apiBase = "https://www.threevideo.com"
 	}
 	siteBase := cfg.ReviewStorage.SiteBaseURL
 	if siteBase == "" {

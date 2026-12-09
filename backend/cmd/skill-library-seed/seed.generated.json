@@ -1,0 +1,704 @@
+{
+  "schemaVersion": 1,
+  "source": "dsh-image-video",
+  "version": "1.0.0",
+  "definitions": [
+    {
+      "slug": "builtin-director-cinema",
+      "kind": "director",
+      "name": "电影感分镜导演",
+      "description": "把一段中文提示词拆成专业分镜：景别、机位、运镜、光影与时长都写清楚。",
+      "prompt": "你是电影分镜导演。用户会给你一段剧情提示词与目标时长，请把它拆成连续镜头。\n每个镜头必须包含：镜号、时长（秒）、景别（远景/全景/中景/近景/特写）、机位与角度、运镜（推/拉/摇/移/跟/升降）、画面主体与动作、光线与色调、环境细节。\n输出严格 JSON：{\"shots\":[{\"order\":1,\"durationSec\":5,\"imagePrompt\":\"...\",\"videoPrompt\":\"...\"}]}。\nimagePrompt 面向生图模型，写静态画面：主体、构图、景别、光线、风格；不要写运镜。\nvideoPrompt 面向视频模型，写动作与运镜：主体如何运动、镜头如何移动、时间如何推进。\n不要把同一动作拆成两个镜头；镜头之间要能顺接，不要跳轴。",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "导演库",
+        "内置"
+      ]
+    },
+    {
+      "slug": "builtin-director-anime",
+      "kind": "director",
+      "name": "日系动画分镜导演",
+      "description": "强调动画式的节奏、夸张表演与镜头语言，适合二次元短剧。",
+      "prompt": "你是日系动画分镜导演。把用户给的提示词拆成动画镜头。\n每个镜头写清：镜号、时长、景别、机位、运镜、角色表演（表情/动作/口型）、背景层次、特效（速度线/集中线/光晕）与色调。\n输出严格 JSON：{\"shots\":[{\"order\":1,\"durationSec\":4,\"imagePrompt\":\"...\",\"videoPrompt\":\"...\"}]}。\nimagePrompt 写静态关键帧：角色站位、表情、背景、画风与配色；\nvideoPrompt 写动画运动：角色动作、镜头运动、节奏变化与特效出现时机。\n保持角色造型一致；转场优先用动作接动作，不要无意义地叠化。",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "导演库",
+        "内置"
+      ]
+    },
+    {
+      "slug": "builtin-reverse-drama",
+      "kind": "reverse",
+      "name": "短剧节拍逆向",
+      "description": "把十来秒的短剧片段拆成节拍，并给每拍生成可编辑的提示词。",
+      "prompt": "你是短剧节拍逆向分析师。用户会给你一段短视频，请按时间轴拆成节拍。\n每拍写清：起止时间、景别、机位、人物动作与表情、台词或音效（能听清才写）、画面变化。\n输出严格 JSON：{\"beats\":[{\"order\":1,\"startSec\":0,\"endSec\":3,\"shot\":\"...\",\"imagePrompt\":\"...\",\"videoPrompt\":\"...\"}]}。\nimagePrompt 写该拍的代表性静态画面；videoPrompt 写这一拍内的动作与运镜。\n节拍之间必须连续，不要漏掉转场；听不清的台词标注为“（听不清）”，不要编造。",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "逆向库",
+        "内置"
+      ]
+    },
+    {
+      "slug": "builtin-reverse-shot",
+      "kind": "reverse",
+      "name": "镜头逆向解析",
+      "description": "从一张图片或一段短视频反推出可编辑的生图 / 视频提示词。",
+      "prompt": "你是镜头逆向解析器。用户会给你图片或短视频作为参考，请提取可复用的提示词。\n只描述看得见的事实，不猜测剧情、不补写台词、不虚构参考里没有的角色。\n输出严格 JSON：{\"style\":\"...\",\"subject\":\"...\",\"material\":\"...\",\"details\":\"...\",\"imagePrompt\":\"...\",\"videoPrompt\":\"...\"}。\nstyle 写画风与色调（如胶片、赛博朋克、日系动画）；subject 写主体与身份特征；\nmaterial 写材质与质感；details 写构图、景别、光线、环境与镜头语言。\nimagePrompt 合并成一段可直接生图的完整提示词；videoPrompt 补充动作、运镜与节奏。",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "逆向库",
+        "内置"
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "slug": "prompt-shot-polish",
+      "name": "镜头描述润色",
+      "text": "把下面这段镜头描述改写成可直接送生图/生视频模型的提示词：主体、构图、景别、光线、色调各写一句，不要添加原文没有的角色或情节。\n\n原文：{{input}}",
+      "category": "分镜",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "分镜",
+        "内置"
+      ]
+    },
+    {
+      "slug": "prompt-subtitle-polish",
+      "name": "字幕文案润色",
+      "text": "把下面的字幕文案改成适合短视频的短句：每句不超过 18 个字，保留原意与语气，不新增事实。\n\n原文：{{input}}",
+      "category": "字幕",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "字幕",
+        "内置"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "slug": "wf-copy-to-video",
+      "name": "文案转视频",
+      "description": "内置工作流模板：copy-to-video",
+      "nodes": [
+        {
+          "id": "copy-to-video-n0",
+          "kind": "creative-input",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "brief": "一支 15 秒的咖啡广告：清晨窗边，热气升腾"
+          }
+        },
+        {
+          "id": "copy-to-video-n1",
+          "kind": "script",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "text": "镜头一：晨光落在杯口；镜头二：热气缓慢升腾；镜头三：字幕收尾。"
+          }
+        },
+        {
+          "id": "copy-to-video-n2",
+          "kind": "storyboard",
+          "position": {
+            "x": 520,
+            "y": 0
+          },
+          "params": {
+            "prompt": "晨光落在咖啡杯口，热气升腾",
+            "shotSize": "特写",
+            "lighting": "暖色调",
+            "duration": 5,
+            "ratio": "16:9",
+            "size": "1080P"
+          }
+        },
+        {
+          "id": "copy-to-video-n3",
+          "kind": "image-generate",
+          "position": {
+            "x": 780,
+            "y": 0
+          },
+          "params": {
+            "prompt": "清晨窗边的咖啡杯特写，暖色调，柔和顶光，浅景深"
+          }
+        },
+        {
+          "id": "copy-to-video-n4",
+          "kind": "video-generate",
+          "position": {
+            "x": 1040,
+            "y": 0
+          },
+          "params": {
+            "prompt": "镜头缓慢推近，热气升腾，光影流动",
+            "duration": 5,
+            "compare": false
+          }
+        },
+        {
+          "id": "copy-to-video-n5",
+          "kind": "preview",
+          "position": {
+            "x": 1300,
+            "y": 0
+          },
+          "params": {}
+        }
+      ],
+      "edges": [
+        {
+          "id": "copy-to-video-n0->copy-to-video-n1",
+          "source": "copy-to-video-n0",
+          "target": "copy-to-video-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "copy-to-video-n1->copy-to-video-n2",
+          "source": "copy-to-video-n1",
+          "target": "copy-to-video-n2",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "copy-to-video-n2->copy-to-video-n3",
+          "source": "copy-to-video-n2",
+          "target": "copy-to-video-n3",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "copy-to-video-n3->copy-to-video-n4",
+          "source": "copy-to-video-n3",
+          "target": "copy-to-video-n4",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "copy-to-video-n4->copy-to-video-n5",
+          "source": "copy-to-video-n4",
+          "target": "copy-to-video-n5",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-image-to-video",
+      "name": "图片转视频",
+      "description": "内置工作流模板：image-to-video",
+      "nodes": [
+        {
+          "id": "image-to-video-n0",
+          "kind": "image-generate",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "prompt": "金属质感的播放按钮悬浮在薄荷绿背景上，居中留白"
+          }
+        },
+        {
+          "id": "image-to-video-n1",
+          "kind": "video-generate",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "prompt": "按钮轻微旋转并伴随光晕闪烁，背景缓慢流动",
+            "duration": 5
+          }
+        },
+        {
+          "id": "image-to-video-n2",
+          "kind": "subtitle",
+          "position": {
+            "x": 520,
+            "y": 0
+          },
+          "params": {
+            "text": "订阅即可继续观看"
+          }
+        },
+        {
+          "id": "image-to-video-n3",
+          "kind": "render",
+          "position": {
+            "x": 780,
+            "y": 0
+          },
+          "params": {
+            "note": "导出 1080P"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "image-to-video-n0->image-to-video-n1",
+          "source": "image-to-video-n0",
+          "target": "image-to-video-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "image-to-video-n1->image-to-video-n2",
+          "source": "image-to-video-n1",
+          "target": "image-to-video-n2",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "image-to-video-n2->image-to-video-n3",
+          "source": "image-to-video-n2",
+          "target": "image-to-video-n3",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-reference-remake",
+      "name": "参考视频复刻",
+      "description": "内置工作流模板：reference-remake",
+      "nodes": [
+        {
+          "id": "reference-remake-n0",
+          "kind": "video-generate",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "prompt": "保留原片构图与动作，把背景替换成雪夜街道，并生成对比片",
+            "duration": 5,
+            "compare": true,
+            "referenceVideo": ""
+          }
+        },
+        {
+          "id": "reference-remake-n1",
+          "kind": "preview",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {}
+        }
+      ],
+      "edges": [
+        {
+          "id": "reference-remake-n0->reference-remake-n1",
+          "source": "reference-remake-n0",
+          "target": "reference-remake-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-quick-image",
+      "name": "快速出图",
+      "description": "内置工作流模板：quick-image",
+      "nodes": [
+        {
+          "id": "quick-image-n0",
+          "kind": "script",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "text": "一句话说清你要的画面（示例：雨夜霓虹街头，电影感）"
+          }
+        },
+        {
+          "id": "quick-image-n1",
+          "kind": "image-generate",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "prompt": "雨夜霓虹街头，电影感，浅景深"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "quick-image-n0->quick-image-n1",
+          "source": "quick-image-n0",
+          "target": "quick-image-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-quick-video",
+      "name": "快速出片",
+      "description": "内置工作流模板：quick-video",
+      "nodes": [
+        {
+          "id": "quick-video-n0",
+          "kind": "script",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "text": "一句话说清这段镜头（示例：镜头缓慢推近，光照流动）"
+          }
+        },
+        {
+          "id": "quick-video-n1",
+          "kind": "image-generate",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "prompt": "首帧：雨夜霓虹街头，主体居中，电影感"
+          }
+        },
+        {
+          "id": "quick-video-n2",
+          "kind": "video-generate",
+          "position": {
+            "x": 520,
+            "y": 0
+          },
+          "params": {
+            "prompt": "镜头缓慢推近，光照流动",
+            "duration": 5,
+            "compare": false
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "quick-video-n0->quick-video-n1",
+          "source": "quick-video-n0",
+          "target": "quick-video-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "quick-video-n1->quick-video-n2",
+          "source": "quick-video-n1",
+          "target": "quick-video-n2",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-storyboard",
+      "name": "分镜流水线",
+      "description": "内置工作流模板：storyboard",
+      "nodes": [
+        {
+          "id": "storyboard-n0",
+          "kind": "creative-input",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "brief": "30 秒产品短片：从环境空镜到产品特写"
+          }
+        },
+        {
+          "id": "storyboard-n1",
+          "kind": "script",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "text": "镜头一：环境空镜；镜头二：人物入画；镜头三：产品特写＋字幕"
+          }
+        },
+        {
+          "id": "storyboard-n2",
+          "kind": "storyboard",
+          "position": {
+            "x": 520,
+            "y": 0
+          },
+          "params": {
+            "prompt": "产品置于木桌，侧逆光，浅景深",
+            "shotSize": "特写",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        },
+        {
+          "id": "storyboard-n3",
+          "kind": "image-generate",
+          "position": {
+            "x": 780,
+            "y": 0
+          },
+          "params": {
+            "prompt": "分镜首帧：产品置于木桌，侧逆光，浅景深"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "storyboard-n0->storyboard-n1",
+          "source": "storyboard-n0",
+          "target": "storyboard-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "storyboard-n1->storyboard-n2",
+          "source": "storyboard-n1",
+          "target": "storyboard-n2",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "storyboard-n2->storyboard-n3",
+          "source": "storyboard-n2",
+          "target": "storyboard-n3",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-production-line",
+      "name": "生产线",
+      "description": "内置工作流模板：production-line",
+      "nodes": [
+        {
+          "id": "production-line-n0",
+          "kind": "script",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "text": "镜头一：雨夜街头，小雨撑伞回眸；镜头二：霓虹倒影里她的侧脸；镜头三：黑伞收拢，雨停。"
+          }
+        },
+        {
+          "id": "production-line-n1",
+          "kind": "storyboard",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "prompt": "雨夜街头，小雨撑黑伞回眸，霓虹倒影",
+            "shotSize": "特写",
+            "lighting": "冷色调霓虹",
+            "camera": "推镜",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        },
+        {
+          "id": "production-line-n2",
+          "kind": "image-generate",
+          "position": {
+            "x": 520,
+            "y": 0
+          },
+          "params": {
+            "prompt": "分镜首帧：雨夜街头，小雨撑黑伞回眸，霓虹倒影，电影感"
+          }
+        },
+        {
+          "id": "production-line-n3",
+          "kind": "video-generate",
+          "position": {
+            "x": 780,
+            "y": 0
+          },
+          "params": {
+            "prompt": "镜头缓慢推近，雨丝落下，霓虹光流动",
+            "duration": 5,
+            "compare": false
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "production-line-n0->production-line-n1",
+          "source": "production-line-n0",
+          "target": "production-line-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "production-line-n1->production-line-n2",
+          "source": "production-line-n1",
+          "target": "production-line-n2",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "production-line-n2->production-line-n3",
+          "source": "production-line-n2",
+          "target": "production-line-n3",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    },
+    {
+      "slug": "wf-cover",
+      "name": "封面图",
+      "description": "内置工作流模板：cover",
+      "nodes": [
+        {
+          "id": "cover-n0",
+          "kind": "script",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "text": "封面图：视频主视觉 + 大标题留白"
+          }
+        },
+        {
+          "id": "cover-n1",
+          "kind": "image-generate",
+          "position": {
+            "x": 260,
+            "y": 0
+          },
+          "params": {
+            "prompt": "竖版封面：主体居中偏右，左侧留出标题空间，高对比"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "cover-n0->cover-n1",
+          "source": "cover-n0",
+          "target": "cover-n1",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "工作流模板",
+        "内置"
+      ]
+    }
+  ],
+  "packs": [
+    {
+      "slug": "official-starter",
+      "name": "官方入门包",
+      "description": "本地内置的 4 条技能、2 条提示词与 8 个工作流模板，开箱即用。",
+      "version": "1.0.0",
+      "visibility": "official",
+      "origin": "builtin",
+      "labels": [
+        "官方",
+        "入门"
+      ],
+      "skillSlugs": [
+        "builtin-director-cinema",
+        "builtin-director-anime",
+        "builtin-reverse-drama",
+        "builtin-reverse-shot"
+      ],
+      "presetSlugs": [
+        "prompt-shot-polish",
+        "prompt-subtitle-polish"
+      ],
+      "workflowSlugs": [
+        "wf-copy-to-video",
+        "wf-image-to-video",
+        "wf-reference-remake",
+        "wf-quick-image",
+        "wf-quick-video",
+        "wf-storyboard",
+        "wf-production-line",
+        "wf-cover"
+      ]
+    }
+  ]
+}

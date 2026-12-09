@@ -441,6 +441,78 @@ func (f SettingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, err
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SettingMutation", m)
 }
 
+// The SkillDefinitionFunc type is an adapter to allow the use of ordinary
+// function as SkillDefinition mutator.
+type SkillDefinitionFunc func(context.Context, *ent.SkillDefinitionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SkillDefinitionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SkillDefinitionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SkillDefinitionMutation", m)
+}
+
+// The SkillPackFunc type is an adapter to allow the use of ordinary
+// function as SkillPack mutator.
+type SkillPackFunc func(context.Context, *ent.SkillPackMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SkillPackFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SkillPackMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SkillPackMutation", m)
+}
+
+// The SkillPackItemFunc type is an adapter to allow the use of ordinary
+// function as SkillPackItem mutator.
+type SkillPackItemFunc func(context.Context, *ent.SkillPackItemMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SkillPackItemFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SkillPackItemMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SkillPackItemMutation", m)
+}
+
+// The SkillPresetFunc type is an adapter to allow the use of ordinary
+// function as SkillPreset mutator.
+type SkillPresetFunc func(context.Context, *ent.SkillPresetMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SkillPresetFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SkillPresetMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SkillPresetMutation", m)
+}
+
+// The SkillSubscriptionFunc type is an adapter to allow the use of ordinary
+// function as SkillSubscription mutator.
+type SkillSubscriptionFunc func(context.Context, *ent.SkillSubscriptionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SkillSubscriptionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SkillSubscriptionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SkillSubscriptionMutation", m)
+}
+
+// The SkillWorkflowFunc type is an adapter to allow the use of ordinary
+// function as SkillWorkflow mutator.
+type SkillWorkflowFunc func(context.Context, *ent.SkillWorkflowMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SkillWorkflowFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SkillWorkflowMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SkillWorkflowMutation", m)
+}
+
 // The SubscriptionPlanFunc type is an adapter to allow the use of ordinary
 // function as SubscriptionPlan mutator.
 type SubscriptionPlanFunc func(context.Context, *ent.SubscriptionPlanMutation) (ent.Value, error)

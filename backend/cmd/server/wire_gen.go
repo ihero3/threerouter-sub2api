@@ -463,6 +463,9 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	reviewBlobStore := provideReviewBlobStore(reviewStorageSettingService)
 	reviewService := provideReviewService(configConfig, reviewRepository, reviewBlobStore)
 	reviewHandler := handler.NewReviewHandler(reviewService, teamService)
+	skillLibraryRepository := repository.NewSkillLibraryRepository(client)
+	skillLibraryService := service.NewSkillLibraryService(skillLibraryRepository)
+	skillLibraryHandler := handler.NewSkillLibraryHandler(skillLibraryService, teamService)
 	teamHandler := handler.NewTeamHandler(teamService, userLookupRepository)
 	departmentRepository := repository.ProvideDepartmentRepository(client, db)
 	departmentService := service.NewDepartmentService(departmentRepository)
@@ -492,7 +495,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	idempotencyCleanupService := service.ProvideIdempotencyCleanupService(idempotencyRepository, configConfig)
 	openAIQuotaAutoResetService := service.ProvideOpenAIQuotaAutoResetService(accountRepository, openAIQuotaService, rateLimitService, idempotencyCoordinator, auditLogService, settingService, leaderLockCache)
 	blogUploadHandler := handler.ProvideBlogUploadHandler(configConfig)
-	handlers := handler.ProvideHandlers(authHandler, registrationClickCaptchaHandler, userHandler, mcpoAuthHandler, apiKeyHandler, usageHandler, redeemHandler, subscriptionHandler, announcementHandler, blogAPIHandler, blogHandler, blogUploadHandler, channelMonitorUserHandler, channelMonitorV2Handler, adminHandlers, gatewayHandler, openAIGatewayHandler, handlerSettingHandler, totpHandler, passkeyHandler, handlerPaymentHandler, paymentWebhookHandler, availableChannelHandler, handlerTicketHandler, governanceUserHandler, teamHandler, departmentHandler, consumerHandler, teamAnalyticsHandler, modelPlazaHandler, asyncImageHandler, batchImageHandler, videoGatewayHandler, mediaGatewayHandler, reviewHandler, idempotencyCoordinator, idempotencyCleanupService, openAIQuotaAutoResetService)
+	handlers := handler.ProvideHandlers(authHandler, registrationClickCaptchaHandler, userHandler, mcpoAuthHandler, apiKeyHandler, usageHandler, redeemHandler, subscriptionHandler, announcementHandler, blogAPIHandler, blogHandler, blogUploadHandler, channelMonitorUserHandler, channelMonitorV2Handler, adminHandlers, gatewayHandler, openAIGatewayHandler, handlerSettingHandler, totpHandler, passkeyHandler, handlerPaymentHandler, paymentWebhookHandler, availableChannelHandler, handlerTicketHandler, governanceUserHandler, teamHandler, departmentHandler, consumerHandler, teamAnalyticsHandler, modelPlazaHandler, asyncImageHandler, batchImageHandler, videoGatewayHandler, mediaGatewayHandler, reviewHandler, skillLibraryHandler, idempotencyCoordinator, idempotencyCleanupService, openAIQuotaAutoResetService)
 	jwtAuthMiddleware := middleware.NewJWTAuthMiddleware(authService, userService, settingService, auditLogService, ipConsistencyService)
 	optionalJWTAuthMiddleware := middleware.NewOptionalJWTAuthMiddleware(authService, userService, settingService, auditLogService, ipConsistencyService)
 	adminAuthMiddleware := middleware.NewAdminAuthMiddleware(authService, userService, settingService, auditLogService)
@@ -563,7 +566,9 @@ func provideReviewBlobStore(settings *service.ReviewStorageSettingService) servi
 func provideReviewService(cfg *config.Config, repo service.ReviewRepository, blob service.ReviewBlobStore) *service.ReviewService {
 	apiBase := cfg.ReviewStorage.APIBaseURL
 	if apiBase == "" {
-		apiBase = "https://www.threevideo.com/api"
+		// 审片路由挂在根 `/v1/reviews`（与网关网关径同级），不在 `/api/v1` 下：
+		// 面板的 `/api/v1` 只给团队审片列表用，两者不要混。
+		apiBase = "https://www.threevideo.com"
 	}
 	siteBase := cfg.ReviewStorage.SiteBaseURL
 	if siteBase == "" {

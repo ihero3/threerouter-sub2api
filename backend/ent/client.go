@@ -51,6 +51,12 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/reviewtarget"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
+	"github.com/Wei-Shaw/sub2api/ent/skilldefinition"
+	"github.com/Wei-Shaw/sub2api/ent/skillpack"
+	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
+	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
+	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
 	"github.com/Wei-Shaw/sub2api/ent/teamauditlog"
@@ -152,6 +158,18 @@ type Client struct {
 	SecuritySecret *SecuritySecretClient
 	// Setting is the client for interacting with the Setting builders.
 	Setting *SettingClient
+	// SkillDefinition is the client for interacting with the SkillDefinition builders.
+	SkillDefinition *SkillDefinitionClient
+	// SkillPack is the client for interacting with the SkillPack builders.
+	SkillPack *SkillPackClient
+	// SkillPackItem is the client for interacting with the SkillPackItem builders.
+	SkillPackItem *SkillPackItemClient
+	// SkillPreset is the client for interacting with the SkillPreset builders.
+	SkillPreset *SkillPresetClient
+	// SkillSubscription is the client for interacting with the SkillSubscription builders.
+	SkillSubscription *SkillSubscriptionClient
+	// SkillWorkflow is the client for interacting with the SkillWorkflow builders.
+	SkillWorkflow *SkillWorkflowClient
 	// SubscriptionPlan is the client for interacting with the SubscriptionPlan builders.
 	SubscriptionPlan *SubscriptionPlanClient
 	// TLSFingerprintProfile is the client for interacting with the TLSFingerprintProfile builders.
@@ -239,6 +257,12 @@ func (c *Client) init() {
 	c.ReviewTarget = NewReviewTargetClient(c.config)
 	c.SecuritySecret = NewSecuritySecretClient(c.config)
 	c.Setting = NewSettingClient(c.config)
+	c.SkillDefinition = NewSkillDefinitionClient(c.config)
+	c.SkillPack = NewSkillPackClient(c.config)
+	c.SkillPackItem = NewSkillPackItemClient(c.config)
+	c.SkillPreset = NewSkillPresetClient(c.config)
+	c.SkillSubscription = NewSkillSubscriptionClient(c.config)
+	c.SkillWorkflow = NewSkillWorkflowClient(c.config)
 	c.SubscriptionPlan = NewSubscriptionPlanClient(c.config)
 	c.TLSFingerprintProfile = NewTLSFingerprintProfileClient(c.config)
 	c.Team = NewTeamClient(c.config)
@@ -387,6 +411,12 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ReviewTarget:                  NewReviewTargetClient(cfg),
 		SecuritySecret:                NewSecuritySecretClient(cfg),
 		Setting:                       NewSettingClient(cfg),
+		SkillDefinition:               NewSkillDefinitionClient(cfg),
+		SkillPack:                     NewSkillPackClient(cfg),
+		SkillPackItem:                 NewSkillPackItemClient(cfg),
+		SkillPreset:                   NewSkillPresetClient(cfg),
+		SkillSubscription:             NewSkillSubscriptionClient(cfg),
+		SkillWorkflow:                 NewSkillWorkflowClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
 		TLSFingerprintProfile:         NewTLSFingerprintProfileClient(cfg),
 		Team:                          NewTeamClient(cfg),
@@ -462,6 +492,12 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ReviewTarget:                  NewReviewTargetClient(cfg),
 		SecuritySecret:                NewSecuritySecretClient(cfg),
 		Setting:                       NewSettingClient(cfg),
+		SkillDefinition:               NewSkillDefinitionClient(cfg),
+		SkillPack:                     NewSkillPackClient(cfg),
+		SkillPackItem:                 NewSkillPackItemClient(cfg),
+		SkillPreset:                   NewSkillPresetClient(cfg),
+		SkillSubscription:             NewSkillSubscriptionClient(cfg),
+		SkillWorkflow:                 NewSkillWorkflowClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
 		TLSFingerprintProfile:         NewTLSFingerprintProfileClient(cfg),
 		Team:                          NewTeamClient(cfg),
@@ -520,12 +556,13 @@ func (c *Client) Use(hooks ...Hook) {
 		c.PaymentAuditLog, c.PaymentOrder, c.PaymentProviderInstance,
 		c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
 		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
-		c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team, c.TeamAuditLog,
-		c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
-		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
-		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
-		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
-		c.UserSubscription, c.VideoTask,
+		c.SkillDefinition, c.SkillPack, c.SkillPackItem, c.SkillPreset,
+		c.SkillSubscription, c.SkillWorkflow, c.SubscriptionPlan,
+		c.TLSFingerprintProfile, c.Team, c.TeamAuditLog, c.TeamMember,
+		c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily, c.TeamUsageModelDaily,
+		c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage, c.UsageCleanupTask,
+		c.UsageLog, c.User, c.UserAllowedGroup, c.UserAttributeDefinition,
+		c.UserAttributeValue, c.UserPlatformQuota, c.UserSubscription, c.VideoTask,
 	} {
 		n.Use(hooks...)
 	}
@@ -544,12 +581,13 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.PaymentAuditLog, c.PaymentOrder, c.PaymentProviderInstance,
 		c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
 		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
-		c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team, c.TeamAuditLog,
-		c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
-		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
-		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
-		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
-		c.UserSubscription, c.VideoTask,
+		c.SkillDefinition, c.SkillPack, c.SkillPackItem, c.SkillPreset,
+		c.SkillSubscription, c.SkillWorkflow, c.SubscriptionPlan,
+		c.TLSFingerprintProfile, c.Team, c.TeamAuditLog, c.TeamMember,
+		c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily, c.TeamUsageModelDaily,
+		c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage, c.UsageCleanupTask,
+		c.UsageLog, c.User, c.UserAllowedGroup, c.UserAttributeDefinition,
+		c.UserAttributeValue, c.UserPlatformQuota, c.UserSubscription, c.VideoTask,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -630,6 +668,18 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.SecuritySecret.mutate(ctx, m)
 	case *SettingMutation:
 		return c.Setting.mutate(ctx, m)
+	case *SkillDefinitionMutation:
+		return c.SkillDefinition.mutate(ctx, m)
+	case *SkillPackMutation:
+		return c.SkillPack.mutate(ctx, m)
+	case *SkillPackItemMutation:
+		return c.SkillPackItem.mutate(ctx, m)
+	case *SkillPresetMutation:
+		return c.SkillPreset.mutate(ctx, m)
+	case *SkillSubscriptionMutation:
+		return c.SkillSubscription.mutate(ctx, m)
+	case *SkillWorkflowMutation:
+		return c.SkillWorkflow.mutate(ctx, m)
 	case *SubscriptionPlanMutation:
 		return c.SubscriptionPlan.mutate(ctx, m)
 	case *TLSFingerprintProfileMutation:
@@ -6372,6 +6422,804 @@ func (c *SettingClient) mutate(ctx context.Context, m *SettingMutation) (Value, 
 	}
 }
 
+// SkillDefinitionClient is a client for the SkillDefinition schema.
+type SkillDefinitionClient struct {
+	config
+}
+
+// NewSkillDefinitionClient returns a client for the SkillDefinition from the given config.
+func NewSkillDefinitionClient(c config) *SkillDefinitionClient {
+	return &SkillDefinitionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skilldefinition.Hooks(f(g(h())))`.
+func (c *SkillDefinitionClient) Use(hooks ...Hook) {
+	c.hooks.SkillDefinition = append(c.hooks.SkillDefinition, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skilldefinition.Intercept(f(g(h())))`.
+func (c *SkillDefinitionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillDefinition = append(c.inters.SkillDefinition, interceptors...)
+}
+
+// Create returns a builder for creating a SkillDefinition entity.
+func (c *SkillDefinitionClient) Create() *SkillDefinitionCreate {
+	mutation := newSkillDefinitionMutation(c.config, OpCreate)
+	return &SkillDefinitionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillDefinition entities.
+func (c *SkillDefinitionClient) CreateBulk(builders ...*SkillDefinitionCreate) *SkillDefinitionCreateBulk {
+	return &SkillDefinitionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillDefinitionClient) MapCreateBulk(slice any, setFunc func(*SkillDefinitionCreate, int)) *SkillDefinitionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillDefinitionCreateBulk{err: fmt.Errorf("calling to SkillDefinitionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillDefinitionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillDefinitionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillDefinition.
+func (c *SkillDefinitionClient) Update() *SkillDefinitionUpdate {
+	mutation := newSkillDefinitionMutation(c.config, OpUpdate)
+	return &SkillDefinitionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillDefinitionClient) UpdateOne(_m *SkillDefinition) *SkillDefinitionUpdateOne {
+	mutation := newSkillDefinitionMutation(c.config, OpUpdateOne, withSkillDefinition(_m))
+	return &SkillDefinitionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillDefinitionClient) UpdateOneID(id string) *SkillDefinitionUpdateOne {
+	mutation := newSkillDefinitionMutation(c.config, OpUpdateOne, withSkillDefinitionID(id))
+	return &SkillDefinitionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillDefinition.
+func (c *SkillDefinitionClient) Delete() *SkillDefinitionDelete {
+	mutation := newSkillDefinitionMutation(c.config, OpDelete)
+	return &SkillDefinitionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillDefinitionClient) DeleteOne(_m *SkillDefinition) *SkillDefinitionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillDefinitionClient) DeleteOneID(id string) *SkillDefinitionDeleteOne {
+	builder := c.Delete().Where(skilldefinition.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillDefinitionDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillDefinition.
+func (c *SkillDefinitionClient) Query() *SkillDefinitionQuery {
+	return &SkillDefinitionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillDefinition},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillDefinition entity by its id.
+func (c *SkillDefinitionClient) Get(ctx context.Context, id string) (*SkillDefinition, error) {
+	return c.Query().Where(skilldefinition.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillDefinitionClient) GetX(ctx context.Context, id string) *SkillDefinition {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillDefinitionClient) Hooks() []Hook {
+	return c.hooks.SkillDefinition
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillDefinitionClient) Interceptors() []Interceptor {
+	return c.inters.SkillDefinition
+}
+
+func (c *SkillDefinitionClient) mutate(ctx context.Context, m *SkillDefinitionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillDefinitionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillDefinitionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillDefinitionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillDefinitionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillDefinition mutation op: %q", m.Op())
+	}
+}
+
+// SkillPackClient is a client for the SkillPack schema.
+type SkillPackClient struct {
+	config
+}
+
+// NewSkillPackClient returns a client for the SkillPack from the given config.
+func NewSkillPackClient(c config) *SkillPackClient {
+	return &SkillPackClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skillpack.Hooks(f(g(h())))`.
+func (c *SkillPackClient) Use(hooks ...Hook) {
+	c.hooks.SkillPack = append(c.hooks.SkillPack, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skillpack.Intercept(f(g(h())))`.
+func (c *SkillPackClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillPack = append(c.inters.SkillPack, interceptors...)
+}
+
+// Create returns a builder for creating a SkillPack entity.
+func (c *SkillPackClient) Create() *SkillPackCreate {
+	mutation := newSkillPackMutation(c.config, OpCreate)
+	return &SkillPackCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillPack entities.
+func (c *SkillPackClient) CreateBulk(builders ...*SkillPackCreate) *SkillPackCreateBulk {
+	return &SkillPackCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillPackClient) MapCreateBulk(slice any, setFunc func(*SkillPackCreate, int)) *SkillPackCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillPackCreateBulk{err: fmt.Errorf("calling to SkillPackClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillPackCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillPackCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillPack.
+func (c *SkillPackClient) Update() *SkillPackUpdate {
+	mutation := newSkillPackMutation(c.config, OpUpdate)
+	return &SkillPackUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillPackClient) UpdateOne(_m *SkillPack) *SkillPackUpdateOne {
+	mutation := newSkillPackMutation(c.config, OpUpdateOne, withSkillPack(_m))
+	return &SkillPackUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillPackClient) UpdateOneID(id string) *SkillPackUpdateOne {
+	mutation := newSkillPackMutation(c.config, OpUpdateOne, withSkillPackID(id))
+	return &SkillPackUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillPack.
+func (c *SkillPackClient) Delete() *SkillPackDelete {
+	mutation := newSkillPackMutation(c.config, OpDelete)
+	return &SkillPackDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillPackClient) DeleteOne(_m *SkillPack) *SkillPackDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillPackClient) DeleteOneID(id string) *SkillPackDeleteOne {
+	builder := c.Delete().Where(skillpack.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillPackDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillPack.
+func (c *SkillPackClient) Query() *SkillPackQuery {
+	return &SkillPackQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillPack},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillPack entity by its id.
+func (c *SkillPackClient) Get(ctx context.Context, id string) (*SkillPack, error) {
+	return c.Query().Where(skillpack.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillPackClient) GetX(ctx context.Context, id string) *SkillPack {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillPackClient) Hooks() []Hook {
+	return c.hooks.SkillPack
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillPackClient) Interceptors() []Interceptor {
+	return c.inters.SkillPack
+}
+
+func (c *SkillPackClient) mutate(ctx context.Context, m *SkillPackMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillPackCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillPackUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillPackUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillPackDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillPack mutation op: %q", m.Op())
+	}
+}
+
+// SkillPackItemClient is a client for the SkillPackItem schema.
+type SkillPackItemClient struct {
+	config
+}
+
+// NewSkillPackItemClient returns a client for the SkillPackItem from the given config.
+func NewSkillPackItemClient(c config) *SkillPackItemClient {
+	return &SkillPackItemClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skillpackitem.Hooks(f(g(h())))`.
+func (c *SkillPackItemClient) Use(hooks ...Hook) {
+	c.hooks.SkillPackItem = append(c.hooks.SkillPackItem, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skillpackitem.Intercept(f(g(h())))`.
+func (c *SkillPackItemClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillPackItem = append(c.inters.SkillPackItem, interceptors...)
+}
+
+// Create returns a builder for creating a SkillPackItem entity.
+func (c *SkillPackItemClient) Create() *SkillPackItemCreate {
+	mutation := newSkillPackItemMutation(c.config, OpCreate)
+	return &SkillPackItemCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillPackItem entities.
+func (c *SkillPackItemClient) CreateBulk(builders ...*SkillPackItemCreate) *SkillPackItemCreateBulk {
+	return &SkillPackItemCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillPackItemClient) MapCreateBulk(slice any, setFunc func(*SkillPackItemCreate, int)) *SkillPackItemCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillPackItemCreateBulk{err: fmt.Errorf("calling to SkillPackItemClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillPackItemCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillPackItemCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillPackItem.
+func (c *SkillPackItemClient) Update() *SkillPackItemUpdate {
+	mutation := newSkillPackItemMutation(c.config, OpUpdate)
+	return &SkillPackItemUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillPackItemClient) UpdateOne(_m *SkillPackItem) *SkillPackItemUpdateOne {
+	mutation := newSkillPackItemMutation(c.config, OpUpdateOne, withSkillPackItem(_m))
+	return &SkillPackItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillPackItemClient) UpdateOneID(id string) *SkillPackItemUpdateOne {
+	mutation := newSkillPackItemMutation(c.config, OpUpdateOne, withSkillPackItemID(id))
+	return &SkillPackItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillPackItem.
+func (c *SkillPackItemClient) Delete() *SkillPackItemDelete {
+	mutation := newSkillPackItemMutation(c.config, OpDelete)
+	return &SkillPackItemDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillPackItemClient) DeleteOne(_m *SkillPackItem) *SkillPackItemDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillPackItemClient) DeleteOneID(id string) *SkillPackItemDeleteOne {
+	builder := c.Delete().Where(skillpackitem.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillPackItemDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillPackItem.
+func (c *SkillPackItemClient) Query() *SkillPackItemQuery {
+	return &SkillPackItemQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillPackItem},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillPackItem entity by its id.
+func (c *SkillPackItemClient) Get(ctx context.Context, id string) (*SkillPackItem, error) {
+	return c.Query().Where(skillpackitem.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillPackItemClient) GetX(ctx context.Context, id string) *SkillPackItem {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillPackItemClient) Hooks() []Hook {
+	return c.hooks.SkillPackItem
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillPackItemClient) Interceptors() []Interceptor {
+	return c.inters.SkillPackItem
+}
+
+func (c *SkillPackItemClient) mutate(ctx context.Context, m *SkillPackItemMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillPackItemCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillPackItemUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillPackItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillPackItemDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillPackItem mutation op: %q", m.Op())
+	}
+}
+
+// SkillPresetClient is a client for the SkillPreset schema.
+type SkillPresetClient struct {
+	config
+}
+
+// NewSkillPresetClient returns a client for the SkillPreset from the given config.
+func NewSkillPresetClient(c config) *SkillPresetClient {
+	return &SkillPresetClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skillpreset.Hooks(f(g(h())))`.
+func (c *SkillPresetClient) Use(hooks ...Hook) {
+	c.hooks.SkillPreset = append(c.hooks.SkillPreset, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skillpreset.Intercept(f(g(h())))`.
+func (c *SkillPresetClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillPreset = append(c.inters.SkillPreset, interceptors...)
+}
+
+// Create returns a builder for creating a SkillPreset entity.
+func (c *SkillPresetClient) Create() *SkillPresetCreate {
+	mutation := newSkillPresetMutation(c.config, OpCreate)
+	return &SkillPresetCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillPreset entities.
+func (c *SkillPresetClient) CreateBulk(builders ...*SkillPresetCreate) *SkillPresetCreateBulk {
+	return &SkillPresetCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillPresetClient) MapCreateBulk(slice any, setFunc func(*SkillPresetCreate, int)) *SkillPresetCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillPresetCreateBulk{err: fmt.Errorf("calling to SkillPresetClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillPresetCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillPresetCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillPreset.
+func (c *SkillPresetClient) Update() *SkillPresetUpdate {
+	mutation := newSkillPresetMutation(c.config, OpUpdate)
+	return &SkillPresetUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillPresetClient) UpdateOne(_m *SkillPreset) *SkillPresetUpdateOne {
+	mutation := newSkillPresetMutation(c.config, OpUpdateOne, withSkillPreset(_m))
+	return &SkillPresetUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillPresetClient) UpdateOneID(id string) *SkillPresetUpdateOne {
+	mutation := newSkillPresetMutation(c.config, OpUpdateOne, withSkillPresetID(id))
+	return &SkillPresetUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillPreset.
+func (c *SkillPresetClient) Delete() *SkillPresetDelete {
+	mutation := newSkillPresetMutation(c.config, OpDelete)
+	return &SkillPresetDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillPresetClient) DeleteOne(_m *SkillPreset) *SkillPresetDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillPresetClient) DeleteOneID(id string) *SkillPresetDeleteOne {
+	builder := c.Delete().Where(skillpreset.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillPresetDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillPreset.
+func (c *SkillPresetClient) Query() *SkillPresetQuery {
+	return &SkillPresetQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillPreset},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillPreset entity by its id.
+func (c *SkillPresetClient) Get(ctx context.Context, id string) (*SkillPreset, error) {
+	return c.Query().Where(skillpreset.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillPresetClient) GetX(ctx context.Context, id string) *SkillPreset {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillPresetClient) Hooks() []Hook {
+	return c.hooks.SkillPreset
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillPresetClient) Interceptors() []Interceptor {
+	return c.inters.SkillPreset
+}
+
+func (c *SkillPresetClient) mutate(ctx context.Context, m *SkillPresetMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillPresetCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillPresetUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillPresetUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillPresetDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillPreset mutation op: %q", m.Op())
+	}
+}
+
+// SkillSubscriptionClient is a client for the SkillSubscription schema.
+type SkillSubscriptionClient struct {
+	config
+}
+
+// NewSkillSubscriptionClient returns a client for the SkillSubscription from the given config.
+func NewSkillSubscriptionClient(c config) *SkillSubscriptionClient {
+	return &SkillSubscriptionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skillsubscription.Hooks(f(g(h())))`.
+func (c *SkillSubscriptionClient) Use(hooks ...Hook) {
+	c.hooks.SkillSubscription = append(c.hooks.SkillSubscription, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skillsubscription.Intercept(f(g(h())))`.
+func (c *SkillSubscriptionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillSubscription = append(c.inters.SkillSubscription, interceptors...)
+}
+
+// Create returns a builder for creating a SkillSubscription entity.
+func (c *SkillSubscriptionClient) Create() *SkillSubscriptionCreate {
+	mutation := newSkillSubscriptionMutation(c.config, OpCreate)
+	return &SkillSubscriptionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillSubscription entities.
+func (c *SkillSubscriptionClient) CreateBulk(builders ...*SkillSubscriptionCreate) *SkillSubscriptionCreateBulk {
+	return &SkillSubscriptionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillSubscriptionClient) MapCreateBulk(slice any, setFunc func(*SkillSubscriptionCreate, int)) *SkillSubscriptionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillSubscriptionCreateBulk{err: fmt.Errorf("calling to SkillSubscriptionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillSubscriptionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillSubscriptionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillSubscription.
+func (c *SkillSubscriptionClient) Update() *SkillSubscriptionUpdate {
+	mutation := newSkillSubscriptionMutation(c.config, OpUpdate)
+	return &SkillSubscriptionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillSubscriptionClient) UpdateOne(_m *SkillSubscription) *SkillSubscriptionUpdateOne {
+	mutation := newSkillSubscriptionMutation(c.config, OpUpdateOne, withSkillSubscription(_m))
+	return &SkillSubscriptionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillSubscriptionClient) UpdateOneID(id string) *SkillSubscriptionUpdateOne {
+	mutation := newSkillSubscriptionMutation(c.config, OpUpdateOne, withSkillSubscriptionID(id))
+	return &SkillSubscriptionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillSubscription.
+func (c *SkillSubscriptionClient) Delete() *SkillSubscriptionDelete {
+	mutation := newSkillSubscriptionMutation(c.config, OpDelete)
+	return &SkillSubscriptionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillSubscriptionClient) DeleteOne(_m *SkillSubscription) *SkillSubscriptionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillSubscriptionClient) DeleteOneID(id string) *SkillSubscriptionDeleteOne {
+	builder := c.Delete().Where(skillsubscription.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillSubscriptionDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillSubscription.
+func (c *SkillSubscriptionClient) Query() *SkillSubscriptionQuery {
+	return &SkillSubscriptionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillSubscription},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillSubscription entity by its id.
+func (c *SkillSubscriptionClient) Get(ctx context.Context, id string) (*SkillSubscription, error) {
+	return c.Query().Where(skillsubscription.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillSubscriptionClient) GetX(ctx context.Context, id string) *SkillSubscription {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillSubscriptionClient) Hooks() []Hook {
+	return c.hooks.SkillSubscription
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillSubscriptionClient) Interceptors() []Interceptor {
+	return c.inters.SkillSubscription
+}
+
+func (c *SkillSubscriptionClient) mutate(ctx context.Context, m *SkillSubscriptionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillSubscriptionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillSubscriptionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillSubscriptionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillSubscriptionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillSubscription mutation op: %q", m.Op())
+	}
+}
+
+// SkillWorkflowClient is a client for the SkillWorkflow schema.
+type SkillWorkflowClient struct {
+	config
+}
+
+// NewSkillWorkflowClient returns a client for the SkillWorkflow from the given config.
+func NewSkillWorkflowClient(c config) *SkillWorkflowClient {
+	return &SkillWorkflowClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skillworkflow.Hooks(f(g(h())))`.
+func (c *SkillWorkflowClient) Use(hooks ...Hook) {
+	c.hooks.SkillWorkflow = append(c.hooks.SkillWorkflow, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skillworkflow.Intercept(f(g(h())))`.
+func (c *SkillWorkflowClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillWorkflow = append(c.inters.SkillWorkflow, interceptors...)
+}
+
+// Create returns a builder for creating a SkillWorkflow entity.
+func (c *SkillWorkflowClient) Create() *SkillWorkflowCreate {
+	mutation := newSkillWorkflowMutation(c.config, OpCreate)
+	return &SkillWorkflowCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillWorkflow entities.
+func (c *SkillWorkflowClient) CreateBulk(builders ...*SkillWorkflowCreate) *SkillWorkflowCreateBulk {
+	return &SkillWorkflowCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillWorkflowClient) MapCreateBulk(slice any, setFunc func(*SkillWorkflowCreate, int)) *SkillWorkflowCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillWorkflowCreateBulk{err: fmt.Errorf("calling to SkillWorkflowClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillWorkflowCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillWorkflowCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillWorkflow.
+func (c *SkillWorkflowClient) Update() *SkillWorkflowUpdate {
+	mutation := newSkillWorkflowMutation(c.config, OpUpdate)
+	return &SkillWorkflowUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillWorkflowClient) UpdateOne(_m *SkillWorkflow) *SkillWorkflowUpdateOne {
+	mutation := newSkillWorkflowMutation(c.config, OpUpdateOne, withSkillWorkflow(_m))
+	return &SkillWorkflowUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillWorkflowClient) UpdateOneID(id string) *SkillWorkflowUpdateOne {
+	mutation := newSkillWorkflowMutation(c.config, OpUpdateOne, withSkillWorkflowID(id))
+	return &SkillWorkflowUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillWorkflow.
+func (c *SkillWorkflowClient) Delete() *SkillWorkflowDelete {
+	mutation := newSkillWorkflowMutation(c.config, OpDelete)
+	return &SkillWorkflowDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillWorkflowClient) DeleteOne(_m *SkillWorkflow) *SkillWorkflowDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillWorkflowClient) DeleteOneID(id string) *SkillWorkflowDeleteOne {
+	builder := c.Delete().Where(skillworkflow.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillWorkflowDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillWorkflow.
+func (c *SkillWorkflowClient) Query() *SkillWorkflowQuery {
+	return &SkillWorkflowQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillWorkflow},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillWorkflow entity by its id.
+func (c *SkillWorkflowClient) Get(ctx context.Context, id string) (*SkillWorkflow, error) {
+	return c.Query().Where(skillworkflow.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillWorkflowClient) GetX(ctx context.Context, id string) *SkillWorkflow {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillWorkflowClient) Hooks() []Hook {
+	return c.hooks.SkillWorkflow
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillWorkflowClient) Interceptors() []Interceptor {
+	return c.inters.SkillWorkflow
+}
+
+func (c *SkillWorkflowClient) mutate(ctx context.Context, m *SkillWorkflowMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillWorkflowCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillWorkflowUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillWorkflowUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillWorkflowDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillWorkflow mutation op: %q", m.Op())
+	}
+}
+
 // SubscriptionPlanClient is a client for the SubscriptionPlan schema.
 type SubscriptionPlanClient struct {
 	config
@@ -9947,7 +10795,8 @@ type (
 		ErrorPassthroughRule, Group, IdempotencyRecord, IdentityAdoptionDecision,
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
 		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review,
-		ReviewNote, ReviewTarget, SecuritySecret, Setting, SubscriptionPlan,
+		ReviewNote, ReviewTarget, SecuritySecret, Setting, SkillDefinition, SkillPack,
+		SkillPackItem, SkillPreset, SkillSubscription, SkillWorkflow, SubscriptionPlan,
 		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
 		TeamUsageDeptDaily, TeamUsageModelDaily, TeamUsageTeamDaily, Ticket,
 		TicketMessage, UsageCleanupTask, UsageLog, User, UserAllowedGroup,
@@ -9962,7 +10811,8 @@ type (
 		ErrorPassthroughRule, Group, IdempotencyRecord, IdentityAdoptionDecision,
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
 		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review,
-		ReviewNote, ReviewTarget, SecuritySecret, Setting, SubscriptionPlan,
+		ReviewNote, ReviewTarget, SecuritySecret, Setting, SkillDefinition, SkillPack,
+		SkillPackItem, SkillPreset, SkillSubscription, SkillWorkflow, SubscriptionPlan,
 		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
 		TeamUsageDeptDaily, TeamUsageModelDaily, TeamUsageTeamDaily, Ticket,
 		TicketMessage, UsageCleanupTask, UsageLog, User, UserAllowedGroup,

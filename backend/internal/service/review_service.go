@@ -167,8 +167,13 @@ func (s *ReviewService) Create(ctx context.Context, input *CreateReviewInput) (*
 
 	manageToken := domain.NewReviewManageToken()
 	now := time.Now()
+	reviewID := domain.NewReviewID()
+	// 直传地址在 Create 这一步就签发，对象 key 必须同时落库：
+	// finalize 靠 ProxyKey 判断「代理片传没传」，漏写会让每次收尾都 409。
+	proxyKey := domain.ReviewProxyObjectKey(reviewID)
 	review := &Review{
-		ID:               domain.NewReviewID(),
+		ID:               reviewID,
+		ProxyKey:         &proxyKey,
 		ProjectName:      strings.TrimSpace(input.ProjectName),
 		TimelineID:       strings.TrimSpace(input.TimelineID),
 		TimelineName:     strings.TrimSpace(input.TimelineName),
@@ -207,7 +212,6 @@ func (s *ReviewService) Create(ctx context.Context, input *CreateReviewInput) (*
 		return nil, fmt.Errorf("create review targets: %w", err)
 	}
 
-	proxyKey := domain.ReviewProxyObjectKey(review.ID)
 	uploadURL, err := s.blob.PresignProxyUpload(ctx, proxyKey, s.putExpiry)
 	if err != nil {
 		return nil, fmt.Errorf("sign proxy upload: %w", err)

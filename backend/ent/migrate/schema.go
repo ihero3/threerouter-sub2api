@@ -1885,6 +1885,234 @@ var (
 		Columns:    SettingsColumns,
 		PrimaryKey: []*schema.Column{SettingsColumns[0]},
 	}
+	// SkillDefinitionsColumns holds the columns for the "skill_definitions" table.
+	SkillDefinitionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "slug", Type: field.TypeString, Size: 64},
+		{Name: "kind", Type: field.TypeString, Size: 20},
+		{Name: "name", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "description", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "prompt", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "version", Type: field.TypeString, Size: 20},
+		{Name: "content_sha256", Type: field.TypeString, Size: 64},
+		{Name: "visibility", Type: field.TypeString, Size: 20, Default: "private"},
+		{Name: "team_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "author_user_id", Type: field.TypeInt64},
+		{Name: "origin", Type: field.TypeString, Size: 20, Default: "user"},
+		{Name: "source_url", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "labels", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// SkillDefinitionsTable holds the schema information for the "skill_definitions" table.
+	SkillDefinitionsTable = &schema.Table{
+		Name:       "skill_definitions",
+		Columns:    SkillDefinitionsColumns,
+		PrimaryKey: []*schema.Column{SkillDefinitionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skilldefinition_kind_slug_version",
+				Unique:  true,
+				Columns: []*schema.Column{SkillDefinitionsColumns[2], SkillDefinitionsColumns[1], SkillDefinitionsColumns[6]},
+			},
+			{
+				Name:    "skilldefinition_visibility_team_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillDefinitionsColumns[8], SkillDefinitionsColumns[9]},
+			},
+			{
+				Name:    "skilldefinition_kind_visibility",
+				Unique:  false,
+				Columns: []*schema.Column{SkillDefinitionsColumns[2], SkillDefinitionsColumns[8]},
+			},
+			{
+				Name:    "skilldefinition_author_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillDefinitionsColumns[10]},
+			},
+		},
+	}
+	// SkillPacksColumns holds the columns for the "skill_packs" table.
+	SkillPacksColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "slug", Type: field.TypeString, Size: 64},
+		{Name: "name", Type: field.TypeString, Size: 80},
+		{Name: "description", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "version", Type: field.TypeString, Size: 20},
+		{Name: "visibility", Type: field.TypeString, Size: 20, Default: "private"},
+		{Name: "team_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "author_user_id", Type: field.TypeInt64},
+		{Name: "origin", Type: field.TypeString, Size: 20, Default: "user"},
+		{Name: "labels", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// SkillPacksTable holds the schema information for the "skill_packs" table.
+	SkillPacksTable = &schema.Table{
+		Name:       "skill_packs",
+		Columns:    SkillPacksColumns,
+		PrimaryKey: []*schema.Column{SkillPacksColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skillpack_slug_version",
+				Unique:  true,
+				Columns: []*schema.Column{SkillPacksColumns[1], SkillPacksColumns[4]},
+			},
+			{
+				Name:    "skillpack_visibility_team_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPacksColumns[5], SkillPacksColumns[6]},
+			},
+			{
+				Name:    "skillpack_author_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPacksColumns[7]},
+			},
+		},
+	}
+	// SkillPackItemsColumns holds the columns for the "skill_pack_items" table.
+	SkillPackItemsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "pack_id", Type: field.TypeString, Size: 36},
+		{Name: "item_type", Type: field.TypeString, Size: 20},
+		{Name: "item_id", Type: field.TypeString, Size: 36},
+		{Name: "sort_order", Type: field.TypeInt, Default: 0},
+	}
+	// SkillPackItemsTable holds the schema information for the "skill_pack_items" table.
+	SkillPackItemsTable = &schema.Table{
+		Name:       "skill_pack_items",
+		Columns:    SkillPackItemsColumns,
+		PrimaryKey: []*schema.Column{SkillPackItemsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skillpackitem_pack_id_item_type_item_id",
+				Unique:  true,
+				Columns: []*schema.Column{SkillPackItemsColumns[1], SkillPackItemsColumns[2], SkillPackItemsColumns[3]},
+			},
+			{
+				Name:    "skillpackitem_pack_id_sort_order",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPackItemsColumns[1], SkillPackItemsColumns[4]},
+			},
+			{
+				Name:    "skillpackitem_item_type_item_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPackItemsColumns[2], SkillPackItemsColumns[3]},
+			},
+		},
+	}
+	// SkillPresetsColumns holds the columns for the "skill_presets" table.
+	SkillPresetsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "slug", Type: field.TypeString, Size: 64},
+		{Name: "name", Type: field.TypeString, Size: 100},
+		{Name: "text", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "category", Type: field.TypeString, Nullable: true, Size: 40},
+		{Name: "fields", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "version", Type: field.TypeString, Size: 20},
+		{Name: "content_sha256", Type: field.TypeString, Size: 64},
+		{Name: "visibility", Type: field.TypeString, Size: 20, Default: "private"},
+		{Name: "team_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "author_user_id", Type: field.TypeInt64},
+		{Name: "origin", Type: field.TypeString, Size: 20, Default: "user"},
+		{Name: "source_url", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "labels", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// SkillPresetsTable holds the schema information for the "skill_presets" table.
+	SkillPresetsTable = &schema.Table{
+		Name:       "skill_presets",
+		Columns:    SkillPresetsColumns,
+		PrimaryKey: []*schema.Column{SkillPresetsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skillpreset_slug_version",
+				Unique:  true,
+				Columns: []*schema.Column{SkillPresetsColumns[1], SkillPresetsColumns[6]},
+			},
+			{
+				Name:    "skillpreset_visibility_team_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPresetsColumns[8], SkillPresetsColumns[9]},
+			},
+			{
+				Name:    "skillpreset_author_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillPresetsColumns[10]},
+			},
+		},
+	}
+	// SkillSubscriptionsColumns holds the columns for the "skill_subscriptions" table.
+	SkillSubscriptionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "pack_slug", Type: field.TypeString, Size: 64},
+		{Name: "pack_id", Type: field.TypeString, Size: 36, Default: ""},
+		{Name: "version", Type: field.TypeString, Size: 20, Default: ""},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// SkillSubscriptionsTable holds the schema information for the "skill_subscriptions" table.
+	SkillSubscriptionsTable = &schema.Table{
+		Name:       "skill_subscriptions",
+		Columns:    SkillSubscriptionsColumns,
+		PrimaryKey: []*schema.Column{SkillSubscriptionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skillsubscription_user_id_pack_slug",
+				Unique:  true,
+				Columns: []*schema.Column{SkillSubscriptionsColumns[1], SkillSubscriptionsColumns[2]},
+			},
+			{
+				Name:    "skillsubscription_pack_slug",
+				Unique:  false,
+				Columns: []*schema.Column{SkillSubscriptionsColumns[2]},
+			},
+		},
+	}
+	// SkillWorkflowsColumns holds the columns for the "skill_workflows" table.
+	SkillWorkflowsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "slug", Type: field.TypeString, Size: 64},
+		{Name: "name", Type: field.TypeString, Size: 100},
+		{Name: "description", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "nodes", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "edges", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "version", Type: field.TypeString, Size: 20},
+		{Name: "content_sha256", Type: field.TypeString, Size: 64},
+		{Name: "visibility", Type: field.TypeString, Size: 20, Default: "private"},
+		{Name: "team_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "author_user_id", Type: field.TypeInt64},
+		{Name: "origin", Type: field.TypeString, Size: 20, Default: "user"},
+		{Name: "source_url", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "labels", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// SkillWorkflowsTable holds the schema information for the "skill_workflows" table.
+	SkillWorkflowsTable = &schema.Table{
+		Name:       "skill_workflows",
+		Columns:    SkillWorkflowsColumns,
+		PrimaryKey: []*schema.Column{SkillWorkflowsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skillworkflow_slug_version",
+				Unique:  true,
+				Columns: []*schema.Column{SkillWorkflowsColumns[1], SkillWorkflowsColumns[6]},
+			},
+			{
+				Name:    "skillworkflow_visibility_team_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillWorkflowsColumns[8], SkillWorkflowsColumns[9]},
+			},
+			{
+				Name:    "skillworkflow_author_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{SkillWorkflowsColumns[10]},
+			},
+		},
+	}
 	// SubscriptionPlansColumns holds the columns for the "subscription_plans" table.
 	SubscriptionPlansColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -2988,6 +3216,12 @@ var (
 		ReviewTargetsTable,
 		SecuritySecretsTable,
 		SettingsTable,
+		SkillDefinitionsTable,
+		SkillPacksTable,
+		SkillPackItemsTable,
+		SkillPresetsTable,
+		SkillSubscriptionsTable,
+		SkillWorkflowsTable,
 		SubscriptionPlansTable,
 		TLSFingerprintProfilesTable,
 		TeamsTable,
@@ -3148,6 +3382,24 @@ func init() {
 	}
 	SettingsTable.Annotation = &entsql.Annotation{
 		Table: "settings",
+	}
+	SkillDefinitionsTable.Annotation = &entsql.Annotation{
+		Table: "skill_definitions",
+	}
+	SkillPacksTable.Annotation = &entsql.Annotation{
+		Table: "skill_packs",
+	}
+	SkillPackItemsTable.Annotation = &entsql.Annotation{
+		Table: "skill_pack_items",
+	}
+	SkillPresetsTable.Annotation = &entsql.Annotation{
+		Table: "skill_presets",
+	}
+	SkillSubscriptionsTable.Annotation = &entsql.Annotation{
+		Table: "skill_subscriptions",
+	}
+	SkillWorkflowsTable.Annotation = &entsql.Annotation{
+		Table: "skill_workflows",
 	}
 	SubscriptionPlansTable.Annotation = &entsql.Annotation{
 		Table: "subscription_plans",

@@ -114,6 +114,24 @@ type SecuritySecret func(*sql.Selector)
 // Setting is the predicate function for setting builders.
 type Setting func(*sql.Selector)
 
+// SkillDefinition is the predicate function for skilldefinition builders.
+type SkillDefinition func(*sql.Selector)
+
+// SkillPack is the predicate function for skillpack builders.
+type SkillPack func(*sql.Selector)
+
+// SkillPackItem is the predicate function for skillpackitem builders.
+type SkillPackItem func(*sql.Selector)
+
+// SkillPreset is the predicate function for skillpreset builders.
+type SkillPreset func(*sql.Selector)
+
+// SkillSubscription is the predicate function for skillsubscription builders.
+type SkillSubscription func(*sql.Selector)
+
+// SkillWorkflow is the predicate function for skillworkflow builders.
+type SkillWorkflow func(*sql.Selector)
+
 // SubscriptionPlan is the predicate function for subscriptionplan builders.
 type SubscriptionPlan func(*sql.Selector)
 

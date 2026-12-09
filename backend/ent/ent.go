@@ -48,6 +48,12 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/reviewtarget"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
+	"github.com/Wei-Shaw/sub2api/ent/skilldefinition"
+	"github.com/Wei-Shaw/sub2api/ent/skillpack"
+	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
+	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
+	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
 	"github.com/Wei-Shaw/sub2api/ent/teamauditlog"
@@ -164,6 +170,12 @@ func checkColumn(t, c string) error {
 			reviewtarget.Table:                  reviewtarget.ValidColumn,
 			securitysecret.Table:                securitysecret.ValidColumn,
 			setting.Table:                       setting.ValidColumn,
+			skilldefinition.Table:               skilldefinition.ValidColumn,
+			skillpack.Table:                     skillpack.ValidColumn,
+			skillpackitem.Table:                 skillpackitem.ValidColumn,
+			skillpreset.Table:                   skillpreset.ValidColumn,
+			skillsubscription.Table:             skillsubscription.ValidColumn,
+			skillworkflow.Table:                 skillworkflow.ValidColumn,
 			subscriptionplan.Table:              subscriptionplan.ValidColumn,
 			tlsfingerprintprofile.Table:         tlsfingerprintprofile.ValidColumn,
 			team.Table:                          team.ValidColumn,

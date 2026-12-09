@@ -1,0 +1,4368 @@
+{
+  "collectedAt": "2026-12-09T05:51:44.478Z",
+  "api": "https://api.liblib.tv",
+  "requested": 2000,
+  "concurrency": 5,
+  "delayMs": 120,
+  "fetched": 1774,
+  "accepted": 903,
+  "rejected": 871,
+  "rejections": [
+    {
+      "templateUuid": "8a9e8bac7b0146f3a770749838f94495",
+      "name": "爆款拉片复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c9ccb813007f4470b6bcbf13b8e4a877",
+      "name": "角色三视图设定｜锁定脸部",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6f5f2045aa634dc2899155ea217e83f7",
+      "name": "3D英语喜剧导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2aeaa65c89dc46328ad7dae93c419799",
+      "name": "场景九宫格一键生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "917d51a3226c4da3a58808bf7c7bc545",
+      "name": "AI爆款短剧Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e5d72ad9120e4f99bf0ff8724a580c85",
+      "name": "剧本人物装造提取 & 真人写实三视图生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8e75cd6c7b1b4e77a00cdd39dcb293be",
+      "name": "真人质感的剧本美术资产拆解",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4fc7d93fc08c4b5a96522e636a479acf",
+      "name": "电影级动作与武术戏导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9662f7b185a84ff7a86790b1cb640b6d",
+      "name": "精品女频短剧一键成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "86556cc18ca0486a8490fd363a029dbc",
+      "name": "电影质感画面专业生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0df8fc3871fd4210824f75fc1473ed16",
+      "name": "微表情情绪精控",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ac19f3743fab4b70bde9dc9e66322bc7",
+      "name": "动作导演全能打斗生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "df2a05e988f3485eb88eeaa41393da9a",
+      "name": "野生失真集白模复刻skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d71003b2b22b4db19a702cae1060ebc1",
+      "name": "高燃打斗skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "440140b4dd5c49eca19283868eaad0bf",
+      "name": "AI短剧产线总控",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3ebebbed3322466185c56d0f70aae9b0",
+      "name": "电影运镜设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7b809cd6dd924aba9f8b9dacc0e17f0e",
+      "name": "真人质感表演与画面总控",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4f9e439cecb442e3b638038bf11a42d0",
+      "name": "音乐MV制作全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "741b547fa7df4959888d21c2e31b3c4d",
+      "name": "分镜提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a06b0cfdcd14b23b6ca21d40152b416",
+      "name": "Apple风广告TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8e0bb21d791241e3825dc8da6b3ee972",
+      "name": "东方镜动导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "737a16b7b0494d25b216990bcf409f01",
+      "name": "剧本逻辑和演绎优化SKILL",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "798b45b8982247fb94d94f3140d9a8e1",
+      "name": "BJD半写实女角色四视图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c04b3b7a24264608a32ae4575cf7fa24",
+      "name": "POP MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c3cb8fdf57864aab809a2173392f7968",
+      "name": "FS-Cast 模特抽卡",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "eb08d01044db429f851dff65fee17037",
+      "name": "场景多视角资料卡",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e34caf9cbad3423fafde536334a91f03",
+      "name": "影视打斗特效skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fdfe68542d404523a2113171448f4521",
+      "name": "抖音爆款开头带货短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "77608cf97c9b4bcd8f268a76d58c9738",
+      "name": "选角Casting",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "08ad4a25e91044ee8baaab60296a8c71",
+      "name": "影视分镜自动调度镜头",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "952d1820599047afad9d4cfee76f4b5b",
+      "name": "古代反差剧情带货导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "48347a3988294e16ab6d1224d5b8a286",
+      "name": "产品TVC广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "50c4d60990ed4b39b5e5c40adfc942b8",
+      "name": "是枝裕和电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "81de5a537a9f434a99d38e94791eee62",
+      "name": "海报封面生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9df8a2399c7244358c419c0b833f1abd",
+      "name": "剧情TVC广告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6d2d990714f6488caffb7b27b48ef699",
+      "name": "超写实真人建模",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "da97e0c3d16f4a78971ec9406ad91f8e",
+      "name": "羊毛毡治愈系定格分镜001",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2c6a9cce8009434abc6ae1072f825821",
+      "name": "日系唯美MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "327f40cb775b411d8750a0869c5b5213",
+      "name": "野生失真集东方美学电影感分镜成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2ffefb9ec1444546ac280b48eb290aef",
+      "name": "爆款男频短剧skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8fa87a538aee49cda5a144f16d0674ab",
+      "name": "野生失真集国风田园巨物美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fa3e033a5c714b38a637943675f0789f",
+      "name": "推广图生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "21a73c73eb1648dcb5bf25f05a165746",
+      "name": "玄幻技能氛围特效",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f8cf65ea379c4b79b336eb492058c4ec",
+      "name": "高端半写实CG渲染万用公式",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3582694128aa455cbcf7a65b7a7a4d2c",
+      "name": "高奢感TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5d505ed92e21445995e02bc218c0af4e",
+      "name": "巨构美学视觉生成指南",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "96f072f9658f47c996f69a3e521ff365",
+      "name": "九斤线下课学员专用-ai skills",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f37fd3c597b2434aa0ca02664c5b7461",
+      "name": "古代反差无厘头剧情带货",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bae664f9eb2f4ac186e576b07a773a6a",
+      "name": "SD2.0提示词优化",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "35613175bc094acebe2b4693c732b03c",
+      "name": "古代监控爆款创意视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f2df4a0c97b049729b7fdba307b30d4b",
+      "name": "分镜资产自动挂接",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7f7373b280de42b1a4805113764a4529",
+      "name": "写实表演真实感",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0f0b52901d1c4854950042b9d5f501e5",
+      "name": "毛毡定格动画节点规划",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "92b5e08672cb487db2f4df6784eaac40",
+      "name": "出海电商带货视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e14973f8ecbd4ffa9f795e1a4bf7ffb0",
+      "name": "服装换装展示视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d530bbf586fc428992a1c2559064132c",
+      "name": "AI短剧制片人",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3ba745285b774235a0a3fb703e6d96e1",
+      "name": "剧本结构化拆解-漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6289e6d957184f8598444d6898fcd6c8",
+      "name": "角色三视图｜面部特写与正背参考",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ba4766b403c9477299edc143c663d582",
+      "name": "粗分镜转 Seedance 可执行分镜优化",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d474c84673f544adafd7d3060087b098",
+      "name": "无厘头喜剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b3d8b79e75bb4267b8a1a715776d17df",
+      "name": "皮克斯动画故事",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a988a754fbbd4957b494be6e54df66ff",
+      "name": "高颜值时尚 MV 生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b38af64919e5434aa9e8ca0a791d5707",
+      "name": "角色群像帅气登场",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "81ca87cde8bf4315ba88f4a7d1980f75",
+      "name": "战斗截图转日漫冲击帧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "aa5e4692ec77447d87f7ceb97bfcaaa1",
+      "name": "岩井俊二电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a464dd16f9b7408999c1047bf8243528",
+      "name": "产品广告镜头一致性工作流",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ee2810934e9141548aa4b48330a06e40",
+      "name": "分镜制作检查优化",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6623154e91b7464085cd2b4612838597",
+      "name": "五生五世婚礼微电影·30秒版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "473f446619d643acac34272fa434b2ad",
+      "name": "古典武侠电影全流程导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "68563da8c0f34e679898f9c8ba375389",
+      "name": "电商带货视频克隆创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ff9a0a43acf34032a2d3088ffee68daf",
+      "name": "脱口秀吐槽口播短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b1e8bebcdb184e76990094aaeee0615f",
+      "name": "叙事短片剧本写作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cf6dfb309236487fa2815e89c3ece063",
+      "name": "概念超短片剧本写作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "60e5acc7ddbc447dabf00017293701cb",
+      "name": "产品人物互动广告视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e49f644764a8425aaae9e7c04c3bf5ea",
+      "name": "东方巨构美学短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a330783db34e4706829a8c282780de0c",
+      "name": "宫崎骏动画导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "26e478a044f5444cab9a4c3fea657617",
+      "name": "惊悚微恐悬疑分镜模板",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "610bf90fd90742b9adbb003c22f2a085",
+      "name": "MGXW-人物",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c7e5bd1424264bf5b3ac9ba135d39479",
+      "name": "多剧集剧本写作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ae60c7cfee4948928090337dea4d514c",
+      "name": "AI刘皇叔-3D白膜视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dd04bed176c74d198c13a81db200403a",
+      "name": "一键爽感轰炸流汽车TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "43814774dd6b4146abad17828a58380e",
+      "name": "生活感旅行记忆 Vlog",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7b907447617941e0a0cdcc13f5a171b2",
+      "name": "玩转泰式病毒广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dd42cdd68bbc48dab7cd9c06edf6345b",
+      "name": "KeyArt出海封面师|可直接投放平台的竖版封面",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b52248de5a0942d381bf6bbc1d4781d7",
+      "name": "公众号长条生成V1.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5b7e6dc66a0a496d92b166a29125546c",
+      "name": "概念角色SSS级技能展示",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4c73a232ca3145f8800567305c7680a5",
+      "name": "前世今生·灯火重逢｜66秒婚前微电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fc157e6947c641c99e1bcd7abcace318",
+      "name": "产品植入旅行短片Vlog",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "de24190352784d4798302e9e915bf6f0",
+      "name": "带货爆款短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "28347321d9f846bcb27b0fa56b67897b",
+      "name": "Q版人物水彩治愈手绘风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1a8a9c4439ba4ba299dd589c608267f0",
+      "name": "巨物植物美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "74b462f926b149f2ac1693995191e4c2",
+      "name": "韦斯安德森电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "727c9cfd1727476aa87c83a1ef1a008e",
+      "name": "观众视角剧情审查",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "de6792854e6f4236b5f5948beb9ae0fd",
+      "name": "剧本／小说转 AI 视频导演提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "74ef8a217cc340339987f5e4d4413f39",
+      "name": "小杰AIGC｜视频提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1d3ba215a73346d28d2a196af4e317c0",
+      "name": "口播V3.1",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a1e9ce2ba04d4424a264b32a144968d1",
+      "name": "高奢酒水类广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8c423d5450e44d91a52c1ae116081756",
+      "name": "真人感美妆UGC产品测评",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1194273cf93f4963ba17746ef9c3663c",
+      "name": "国风仙侠电影风格复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "709055082f334695ab26dc65843d36c8",
+      "name": "体育运动高光时刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "408cb7e7febc4d7bb5adf7ec91c648ec",
+      "name": "BJD人偶感男角色四视图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "431c9845bf894e1fbc1352adee6adc3d",
+      "name": "A24电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b6bc45650728457baeebfb2ba5b4b5fb",
+      "name": "北美电商出海UGC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c0a62137ce504da6948b4e7da1d73fb9",
+      "name": "影视短剧人物建模根据人物性格特点等，都是特型演员",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "68dcc58f8cba4129a720439c7221d3f9",
+      "name": "经典电影三镜头法",
+      "reason": "prompt_too_short(110)"
+    },
+    {
+      "templateUuid": "cc31565d708d497eb6f14577a19f6842",
+      "name": "数字人口播导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7ecc6d146dc5465e90deb2cdb6586128",
+      "name": "旅拍大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c817aabdb71348faa38b2db294ad5026",
+      "name": "梦核美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7c31d3688139464abe1033c3e108b4a1",
+      "name": "王家卫电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "65c54436daa6434ebe74e12c78b754d5",
+      "name": "服装模特姿势裂变",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "513d0f3691724156814f52a95c5624f8",
+      "name": "中式美学微电影",
+      "reason": "prompt_too_short(118)"
+    },
+    {
+      "templateUuid": "caa124f3972044b8925b9308e96411c0",
+      "name": "新中式美学TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "493d955ce0154503afc765a0c62e7eda",
+      "name": "批量UGC带货",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "75c0b1f502074d619a0a91826835b8d7",
+      "name": "人物关系与世界观锁定漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5f2c37f4a166474eb5efae54db80924a",
+      "name": "画布资产质检",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "278171c0f6404198aef44a0c530ee54a",
+      "name": "竖屏口播短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d691506be62d4b93b8af4fceb9d0e2c3",
+      "name": "仙侠氛围美学短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "61bcf6da3d42457bb590e883530ada18",
+      "name": "LibTV画布锚点故事板与视频节点标准化生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5ded7abdab3e427fae036638efb1b4b1",
+      "name": "角色变身特效师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "989fc7a7d698408e89aad4c3d543c1dc",
+      "name": "爆款卡点视频逆向音画复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e2a5ff25a7fa42c1bcff1f6acf653e19",
+      "name": "MV 制作纪律",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ce99887a921b4da3b8fb3dc8e3e8e94d",
+      "name": "段落分镜转视频节点",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0fdd4f1afbc7459ca1c5f589d11d3502",
+      "name": "动物博主自媒体视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "44b37f1828934fbb882ea71115aff4de",
+      "name": "超现实主义片头设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cd8efc61894d42fab5bade4e72703e9f",
+      "name": "GL双女主｜欧美悬殊权力短剧漫剧生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f4e857b002a342e49050da1de6831c9e",
+      "name": "小杰AIGC｜角色设定图提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a40f4c032a3d4c3fa4c447610b533f09",
+      "name": "ZGM_chat",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1f2394d91f2841a1b258468e25a03c05",
+      "name": "武侠基础动作复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0fe11f1d50de43f5bfdbf3d29a962d51",
+      "name": "中性Rec.709调色",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c48c3c66b4514d458f3a9a46bcf32751",
+      "name": "俯视走位调度图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "65f4e792d7a649e99ec424099002575a",
+      "name": "AI词曲创作人",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4420210d551845eeb482baed355c3933",
+      "name": "观察式纪录短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ae728ad6a6b04f83b1aa2fa25f2d9ea2",
+      "name": "PREVIS 动作分镜故事板视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4a2899016c374656ab016803f6a20087",
+      "name": "游戏玩法实机演示",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c3f71615cc5e4a2795ef2ba85df98241",
+      "name": "模特服装上身效果图合成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "819ac5988a574b30b0aee9791571d597",
+      "name": "图生图提示词逆向反推",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e5644d5286ca478b9582e748f4e90f1e",
+      "name": "真人UGC清洁视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5a681039eb634fdbbec04315f1d50ebf",
+      "name": "首尾帧焊接分镜导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fc45c587ab0c49e39912a5af012edf37",
+      "name": "爆款女频短剧实拍成片·全流程完整版 v2",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "412253b9e6e442cfb97db181a956cfb8",
+      "name": "10大风格锚点图片生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d147ff7593cc4c6c8f5c554bdc7e7ae0",
+      "name": "高端护肤品商业广告TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c121eba23af64153a0ad03070629d611",
+      "name": "编剧智能体",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2ab2448110b247bd903aa83079aba32e",
+      "name": "霸总狗血剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7be2267824aa4b98b8f55de4169f387a",
+      "name": "高调性营销海报",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a28266ad82134901bd9dd52cab6f1f94",
+      "name": "面包机（多士炉）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d3ff124fbd3a4cb2b48acb7fc26d50dc",
+      "name": "运镜规格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "23cc0bcc2030449e9b9fdfd75a770082",
+      "name": "AI漫剧标准化剧本创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cdf3be87677d4d218c7eb6213516fd80",
+      "name": "唯美旅拍vlog短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "308600b424a742dcad4ef179d05b0d1b",
+      "name": "帅气变装卡点视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "46019561de8d46f58a4aee84bbc658c1",
+      "name": "2D动画导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "948022bfbf634d18ace267465dcc4429",
+      "name": "末日来临，而我有系统",
+      "reason": "prompt_too_short(15)"
+    },
+    {
+      "templateUuid": "46064c81b4954e9abfbc0fbc26c0b328",
+      "name": "专业海外短剧概念生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0e61a57cebde4bc7ac962cf743c1ef00",
+      "name": "荒野决斗·西部片导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "45f4a289e4614c33aec1ee2967878c9a",
+      "name": "FS-Stage 场景制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "db0ab2d2295e4af59f3695495beb7165",
+      "name": "专属产品海报生成v2.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fa22a3be235546c5b063f4abeecfba76",
+      "name": "复古胶片广告风导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "20cd325b0ac843668a3b84d397e4e4e7",
+      "name": "克苏鲁恐怖巨神美学导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a6d020b3678344ae84bedd33ec374422",
+      "name": "鬼叔小助手",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8a3d11c2392e434bb508d77f30792a3f",
+      "name": "【发箍】-周边模特佩戴多宫格大片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bd374baff572430c82c803e09af7cdd2",
+      "name": "人设图竖版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bfc0a2d7aebf4d209a747ef3f2de962d",
+      "name": "图片编辑-直闪胶片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "51328f37536f497ea6f9227ec13cbbf7",
+      "name": "iOS毛玻璃风格TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b6b90be9122b4ce98530e0adb707ec07",
+      "name": "宝岛浪潮电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "405f65e3b0f44287b889e14932bad529",
+      "name": "创意引擎反转剧情一键生",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "90220e570dd74276badd08651e0ddb22",
+      "name": "甜宠短剧导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "967310ab621a40e78713d80c3eda1831",
+      "name": "老城叙事人文片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b1d64c57c4a74738a1c1b037ea185f5c",
+      "name": "剧本装造提取师｜真人写实角色三视图生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e0a7fe04cacb492893ddf412056fc4c9",
+      "name": "爆款女频短剧漫剧|顶级大导演思维生产",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a168a9e1853246f9983902371bf95cf5",
+      "name": "MCP纯文字验证",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c599e222a33e4514b5d06ec8a00d65ee",
+      "name": "杜琪峰站位风格 Skil",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "315be8aa3f3343649ee3d187099cee51",
+      "name": "长片剧本写作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0b244c130dd646418345675620d890a7",
+      "name": "电影感唯美旅拍片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1001ae2696634894bfce95d1cff99b13",
+      "name": "时停特效短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "981c632292b34b9f8452264e49b1c1b2",
+      "name": "高级美妆/化妆品产品广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0fb6d7f35a0b4d5aa7dd738212391ab6",
+      "name": "现实主义文艺短片导演（凯）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "11bf4816aded4b7397ea99664e4aaa2b",
+      "name": "日系写实蓝调小清新导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7184b20a9ff14a42932f1a30a283d1e1",
+      "name": "风格转绘",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f14bd9181d6f47a7befe15fa57ceba7c",
+      "name": "美学统一调性短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6c1ccbbcd2774d8dac38bef4e66b7661",
+      "name": "acting-system",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f39174669ea04c9f88dfd5cd6a4bdedd",
+      "name": "AI模特脱口秀skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f8818af74ccc45d2be1ae505eb09406b",
+      "name": "高能品牌动效",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "40414fb8c0d1484ab4424933b8654d67",
+      "name": "项链产品展示视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bb799f88570f4218bdb8b0e03690ce71",
+      "name": "毛毡玩偶治愈风导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0abc721751d847d09088e1f887a24a49",
+      "name": "极简科技感TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6df13b055eab499b89c07795dc095ba9",
+      "name": "Seedance 2.5 视频导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "00763fadc6734beda14fc9607b7ebfc5",
+      "name": "cinedance-v4",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "876263a412554477b66a122eb69e2d35",
+      "name": "电商橱窗主图详情页生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9ee698a372554cd4a9d3e86a45d3a2d3",
+      "name": "横竖屏转换",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1393e613c05e4b62aaa8320f1751ec1a",
+      "name": "日系偶像MV导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5fe579227e2c43718bd0da2b41b3d89b",
+      "name": "PS1低多边形复古3D",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "68c0c491c0424735ac955760acbfdb72",
+      "name": "短剧漫剧黄金钩子设计器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "db44aa1056554e3898a7be5acd198509",
+      "name": "电商图片复刻V1",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "abca0d9b319c4e19975f969fd2a66eb2",
+      "name": "Y2K 果冻数码美学导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fa1fce4fc39a4ed5bb2a5f7ffa3cf51c",
+      "name": "旧好莱坞金色年代·Art",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7fd14b696e5d40e5946c52af5d80f5cb",
+      "name": "古风Q版唯美水彩风格动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a91383193c147a19392e1f323d1f05b",
+      "name": "素材锚点引用总规范",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0ae61a95d28e46b7ab0ce03b10d317bb",
+      "name": "泼墨侠客·写意武侠动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f780c2bdcf1d4f7ead94c76c3adc89a3",
+      "name": "新概念作文一等奖文笔写作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d1547aeb33b24ffe993a4b3286b29c00",
+      "name": "万象片场 · 影像提示词 Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "19176378d8994f9bb5159cbcad669377",
+      "name": "夜珠1",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b460abd7735948e3a49f86567fde564d",
+      "name": "水墨风格角色生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f2a2735f53474dac9496c06b17292ae1",
+      "name": "悍卒夺天录",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "63094c2c2b59423a8126a9cee06c8070",
+      "name": "电影画面工坊",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "948c3d59e05f440ebec15aea6b91d0b2",
+      "name": "影视级提示词设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bd1fd719b21c427c8f4b37f88e957ca9",
+      "name": "美术智能体",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "554a82a2a31941368678caa73c1f8f12",
+      "name": "新海诚动漫美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a0114b10d0e14958b44ec80891970e73",
+      "name": "LIB 转写层 v41.0（下游）",
+      "reason": "prompt_too_long(66199)"
+    },
+    {
+      "templateUuid": "fc82aff847d242cfb1b90ecbecbe13b4",
+      "name": "角色姿势裂变器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "894121f6bbfd4dfa8a5f4200711e8594",
+      "name": "多宫格拼版导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fe3a663a63fa4583bbcdaf4dcb83c765",
+      "name": "野生失真集编剧大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ea9aded4b09f46768c2e42fac8462338",
+      "name": "侠弈录·画风校验",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ebc4a6be3f7940a9a133509cf252f028",
+      "name": "人设提取",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5e5ab5f67dbe49159b2f3896dfbe752c",
+      "name": "TVC鞋类广告视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7da94db39d4c43fcaeb52313b09769ea",
+      "name": "合成引擎|DEMO先导片叙事锚点",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "522c2d62180b4461bd48b15c134cf59e",
+      "name": "创意仿拍",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e92d8de9f2954a54862eebe61e19d279",
+      "name": "新媒体图文排版♈_SSKY",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "31f71c1553514dcc85bb89139cee9869",
+      "name": "立项指令|AI时代·对话框输入什么比产出更重要",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6aa4d12f8991473d82bbd34f53e228d8",
+      "name": "lira-image",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "aacfced1986543aa9a4a0963db38e301",
+      "name": "导演概念层 v7.5",
+      "reason": "prompt_too_long(49342)"
+    },
+    {
+      "templateUuid": "d5d6481394aa4bc49a9ce3e154e581c7",
+      "name": "配饰主图生成 C·闸门与教训",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bd4462f0ee63485c9e5c17637c9652f3",
+      "name": "通用搜推技能",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "84d353a7236b4abf85286e75a13d00b8",
+      "name": "黄金时代科幻视觉",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6aadfa85599b485c9a47455b0ffa6920",
+      "name": "一键哥特式好莱坞暗黑漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2a8dad57dd5c4923b02e5a2ffb9a07a8",
+      "name": "screenplay-writing-revis",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ba54121661e6412da0071780bbf553ba",
+      "name": "纸艺剪纸定格风导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c09608a9092a44068298e068e7381888",
+      "name": "造梦片场",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8be66ccbfccb444abe804ac7b3ceb13f",
+      "name": "清洁产品视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7b798e193bab456088659ed084b85e73",
+      "name": "纸艺组装定格动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2fae7773bd3e4844ae770be67487b7ac",
+      "name": "zhulu-voices",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d0d0b61fec5541fa92d94929a6a477b0",
+      "name": "zhulu-style",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "771528f9303442ceb533dbec96ce1b45",
+      "name": "小杰AIGC｜实拍视频改造提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ebdf383a6d504810ad5b1e4802155888",
+      "name": "服装自媒体场景展示视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "03b1908e58fd4735a40e24c775db9b31",
+      "name": "参考图转视频提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c4a5d9c0f9504f73bab8693cba1e8a21",
+      "name": "导演概念层 v8.0（上游）",
+      "reason": "prompt_too_long(58601)"
+    },
+    {
+      "templateUuid": "06ddc2e24fa1476c8eea8351760aa555",
+      "name": "汽车宣传片导演｜无分镜图·PV版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bed6e6c6cb024bd181fccffd88775da4",
+      "name": "2.0skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2bdcd03886ba4e95adf6a11da5ec1087",
+      "name": "主体风格提取",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ad990bad3d5b4f38803ff98f78c3386d",
+      "name": "宝矿力广告导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d4cb5f270c1e421ea53d1f1482f49682",
+      "name": "致敬詹姆斯卡梅隆电影短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "68c9e350fdfc45c6b7f1839751b701db",
+      "name": "情景喜剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dbefbd86b98548d29bb1b354760e99a3",
+      "name": "From Page to Screen32112",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bd1d2ff6d2ab472e879b27318bed2042",
+      "name": "Lira 图像提示词优化师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3dadf8382e8c4c2ab9aed93dfc425f20",
+      "name": "实景+发光涂鸦趣味视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "908eb22291b0482e92da2d3e78f53235",
+      "name": "穿搭种草视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8df21b99873b4886891b06e62a81d25a",
+      "name": "全品类产品场景风格复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8afa3beddb904abf8f05bb8ed8011bed",
+      "name": "野生失真集小猫骑士视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f7777159adbc4ff0b38793dbcaf3b357",
+      "name": "个人新海诚公寓风格skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cd6aec5918bc4560aca8c6d9a157361e",
+      "name": "空镜覆盖镜头设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "933c9ed59678454283211b29ba9af0db",
+      "name": "人物烹饪短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c1d2bea5c6f8403cbd58b38e62b23c50",
+      "name": "AI 智能字幕搭配",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "906789a1675b4b2196ecdfd76255dd7d",
+      "name": "吉卜力与暖阳手绘风格治愈短片工坊",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4daa788c3d694702adf662d2c7d1f46b",
+      "name": "高信息密度真人耳饰试戴种草视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "374b96c35e0a4e258a53f7edb8dfce4c",
+      "name": "短视频诊断分析师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "56692d3f096143a7aea1785d414f15a9",
+      "name": "电影分镜书写规范模版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "42d0afcd806b4e6cbff9fd441df6c59f",
+      "name": "CINEDANCE V4 视频提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1a58d4eec4e54feab694be4dcd1cee24",
+      "name": "官方规范提示词生成（2.0/2.5）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6305dbcbb79c483e9a4e9e13f17d8479",
+      "name": "达人试穿种草短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "44011517964543eda356eda65821b15f",
+      "name": "创意TVC全链路生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ee6495dbdee64f19bacc8afe628b0dea",
+      "name": "活人感女装带货视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6e0dbf4132bd4ab78b041bcd1136b236",
+      "name": "资产调度生图清单",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a4b5386b5c7c410f83a49099028f44d0",
+      "name": "手办动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "46f95f0447904793b965aed074ea3475",
+      "name": "动作指导—火柴人分镜预演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "969d2eb946434860a3c3cea87300f0f7",
+      "name": "AI视频角色演技系统",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f46566c8514b499bb6498035434deb52",
+      "name": "TVC广告-引导式创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3f1df2cf6f3141da9b56ffbcc5ad35df",
+      "name": "品牌+代言人大片导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "599076868b6d4900b61adc8181c05f8e",
+      "name": "产品创意展示进阶生活使用",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6f244a08977045968b5aa44450e3185b",
+      "name": "野生失真集东方宫廷写实电影感生图转视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "83c42250f0694e2da8feaf8f71cdda30",
+      "name": "中式神话天界巨景概念图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6f1f72f4055f485f85c3a521318fd2f4",
+      "name": "高机能时尚风配饰酷炫广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "980f7240eeda4de9b4f8d916df781079",
+      "name": "老港味武侠喜剧短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dc5748dc09e145cc8498cf2457057a45",
+      "name": "Seedance 转写层 v40.5",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "610818cc35d443d99c6d4590c9a95ceb",
+      "name": "# 产品故事导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c1cd937150ed424e8de1f1074c8e7d0e",
+      "name": "截图转宣传片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0aedb9538231408ba019be33d451636a",
+      "name": "苏联粗野主义",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3225a3be1892485ea88cdc5f6727dfb9",
+      "name": "山靖港漫風格（角色與畫風庫）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "da1200fb231a4db084c45523083e3104",
+      "name": "浮世绘美学动画风导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4cb099327ebf46bc919e9c4974f080fa",
+      "name": "黑白默片喜剧全流程导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8543666a7c6b4fcfa94fae8ff0892561",
+      "name": "活人感美妆产品测评视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2902f31385d54698b048b015ff8762db",
+      "name": "移轴微缩治愈动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "75b08163f5a5458db77f7b6829537967",
+      "name": "暗黑熔岩顶级游戏美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a6f218c7714e402587a66e1dbf5da6ba",
+      "name": "顶级游戏开发大师|玩家为什么愿意点下一步？",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "753e80085e7244afbdafc06d2ecb8c71",
+      "name": "3D视频转真人视频-漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ff8759a422214c7c8a9c5ba1c9fc6f26",
+      "name": "韩系杂志风女装时尚广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6cef24b1b3b246e19fbbd4010ff5b563",
+      "name": "远程拉扯高燃游戏美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fed2a4a8c9114769bf3cb9c242cd1ab7",
+      "name": "一键海外狼人吸血鬼短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f0130079690846079d67350331f02d5f",
+      "name": "花式足球动作短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "70c9e3e09c3b4ff58ac8271206586a83",
+      "name": "国风赛博朋克女角色设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fee4f03c2c1d495e9eb499c93066bbcc",
+      "name": "星光变身魔法少女动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4faf06f9c137460bb29ee9fb209bb8fd",
+      "name": "中式国风赛博男性角色设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "54967ef3a1d94e33b6636d6e10e3fd91",
+      "name": "自媒体分步教学短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "04637d55bf484e24acc65dd7da856b6e",
+      "name": "审回3D视频4",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3ee81ec115df41f9920bf8f940d6e8ea",
+      "name": "玻璃水晶梦境风全流程视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "060a286687854a2cb941240308997c42",
+      "name": "复古太空歌剧插画风格导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "55bf93528e2148da8a9b6089a062a87e",
+      "name": "名流获奖短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "348ccf6835c248deafd4eb949f27ccaa",
+      "name": "暗匣童话玩偶全流程导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1c47e08e1b8b4f7e93521b940c8bab85",
+      "name": "金包银黄金珠宝 | 皮克斯3D动画TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "89bad23400284264a5e4ff0cf157dc96",
+      "name": "日常复古风电子产品TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3644e1cf7c484a52a17bc2bfe67c7c6a",
+      "name": "厨房大家电竖版详情页生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "00357d85c34c445eac9f0c8735017807",
+      "name": "皮克斯动画广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "50a79be126ae4e1fb640195c1e3f4756",
+      "name": "外星人科普视频编导skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fde4ed04f45744c0926c9efb248720c5",
+      "name": "影视打斗特效skill2.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dabfb6aa7cf94593bd9d3c09b8c4900d",
+      "name": "分镜图生成大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "67926d4ca95644dc9914a2fb13b3814a",
+      "name": "AI婚礼微电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c06fc813745843fd9e1a1721ebe50cb6",
+      "name": "爆款萌宠自媒体vlog",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8b5e24ab5ddb49afa0a3b177fe2047dd",
+      "name": "超强专业分镜视频提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "afac016bb7224d659fbc6fabba6c8d33",
+      "name": "小说转剧本(大师版)",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d95c65b2e7be477fb6baa43e792d6234",
+      "name": "野生失真集MV大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "202495fa5b834921823553cc2e7423cb",
+      "name": "外星人科普",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f921c941a706409a84cc7d7e321b5e70",
+      "name": "武打完整打戏成片导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "58176175fc49444fbd0546578c017ed8",
+      "name": "最强分镜",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "305840decbee4c71b6a7748c55a4bfdc",
+      "name": "一键复刻爆款短视频丨通用",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8395d9fc36414ccbaca161e7f0404b93",
+      "name": "SD2.5专业视频分镜提示词生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b261518bc515420fabb15d95f693e766",
+      "name": "电影角色场景道具资产生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1cedd48f008745d2a4113f8a80497a08",
+      "name": "电影海报封面设计大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "424b4498490348b9acd10695e9c8ff24",
+      "name": "MiniMax H3 提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "437d4c4987834ccca54ad081a651215f",
+      "name": "FS-Prompt 广告提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cc1409e8a03645159a2497ceded11ee8",
+      "name": "叙事感3D动漫半写实短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9c1beb860490493d83ce100b4ba66d26",
+      "name": "三生三世婚礼微电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9e058138fefe4c28ab98b478b61dfa23",
+      "name": "野生失真集高奢TVC广告大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1912e5c5b7e14f9ab2b6413edb6038c1",
+      "name": "日系剧情镜头导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a560c8a647434fb5a0c260aef92cc168",
+      "name": "超火的VOX风格知识讲解导演skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7b55ee2354a34e329a388e240683ec75",
+      "name": "AI影视动作武术指导",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d8d86f7e07134d7f8fb46e51df106487",
+      "name": "3D皮克斯风格化动画电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "03b38f3be9e84910acab6c01cde625bd",
+      "name": "欧美皮克斯卡通产品动漫",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b3c5593ac98340098e5424f36cc82938",
+      "name": "剧情广告短片创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "96745b8c9d924a42a3bf636d5df482e4",
+      "name": "MiniMaxH3提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e8c0621fdae948cd8bae94fa5e99a6a3",
+      "name": "东方巨构天宫仙境",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "36e1e437610448a4b7487769875ce0a1",
+      "name": "皮克斯风格短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "666f2c43120e4dc3bfa1327b6ce97c5b",
+      "name": "AI声音音效音乐导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "535f0870b9a240dfb1c089d191cb9fff",
+      "name": "中式美学-东方胶片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "16c36eadf8d64e52a1784c78712343e5",
+      "name": "田园少女图生视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "35dcde3741094661acdddac75b492501",
+      "name": "Logo 全域设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0bc3ade19c2f41119058109c085138f9",
+      "name": "宋韵风格氛围短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e5113e456e744a67ad8031993992dd7d",
+      "name": "中式古装群像·田园与江湖",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0fcf88143c3a4bb2b3b3ac7198cacbda",
+      "name": "ai带货反差感开头编导",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "94bd756284044dc5bc52e9ff7d52c14a",
+      "name": "Wan 3.0 提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "df9f99fb82f54a4bbd530c3c97a6f7d4",
+      "name": "【料到Ai】漫剧角色 3D 资产工作流",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "014a4bdd77d0430bbbb37f7ecc8f01c3",
+      "name": "SD2.5-文戏情绪导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4c7d0554443e4e15bf1dbf32790588bf",
+      "name": "苹果风产品纯净TVC广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2499ee3b134e4b0a8de84378c6cab246",
+      "name": "电商主图详情页视觉物料",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "eb5c5ecac7bc491595db77183506f59c",
+      "name": "场景、道具一键通",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "36711c7216cb452093c45c211af251ff",
+      "name": "高写实摄影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e655add42cf64514b85af5e711b22d0a",
+      "name": "古风3D次世代动漫风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9afeb614e8fc4dcc8b45c2a65f1119ef",
+      "name": "真人演员微表情控制专家",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e24f5e34ec45444f85eea792576cb9e8",
+      "name": "全能小说写作大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2f147ecfa3644ede85b684acd57c8368",
+      "name": "锁站位生成分镜",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dde617f1391146e183df48390620146f",
+      "name": "MV音乐短片通用型",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8fe910ba5956442e99995bca20a0e66a",
+      "name": "迪士尼院线3D卡通动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "550e96366525407d8984566ce2a3d9be",
+      "name": "AI电影大师白模增强版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ef71b442918e45ab9218ff8e49fe137d",
+      "name": "东方复古美学｜生图与视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "72ffbde9265f4a1db4df898e5f78fdf6",
+      "name": "故事版-连续版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4dd4b76f75f446c9968d8ff386b63913",
+      "name": "宠物带货视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1c31ccf2228e4606a38cd79ac4bf930e",
+      "name": "3D动画超丝滑",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1f70180427494a7b8f23beeee11f1235",
+      "name": "专业白膜复刻视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "814fdad507d840c097aa8108cc204dbe",
+      "name": "小说/剧本影视化全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "98e9b1b140e04183ae4fd955f46197de",
+      "name": "罗杰・迪金斯光影方法",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "15a5d0aadb094510a456c4d319fdb516",
+      "name": "3D导演台|解决多人位置错乱、人物重叠、镜头乱飞",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "116995e41189450593df1505d67a4838",
+      "name": "电影质感画面分镜导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fb850ff9df244bad852c0433b729bbc2",
+      "name": "超燃预告片生成引擎",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9b6de43109ff47a88adb1a7334ee4756",
+      "name": "一步到位生成器关键帧单图工作流",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cb8052fadb954798954d1ddbdded1d94",
+      "name": "高奢品牌 TVC 广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "824909f79f0547008d2d81ddd2bc55a5",
+      "name": "顶级剧本大师 |爆款诊断与导演级剧本重构",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "536c1d47012f4b8b9d0e87948cb047cd",
+      "name": "SD2.5电影大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "932639826f5b4ae8a04403215e44dab1",
+      "name": "60 分钟 + 悬疑恐怖",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "265b08f99b2b4a4dac0b8ab8d2119e73",
+      "name": "AIMV｜音乐MV导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8feb199978d24b5eb6b021c0f6b84ad5",
+      "name": "国漫帅哥人物风格短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a02d7c3d266f4ea99b6422954008d2c0",
+      "name": "全流程剧本视频化创作丨交付视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "759ddecee539474d8b6bacfe35eb5c9f",
+      "name": "企业宣传/电商视频创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "51f6472c509d457eb6ba7139e9d30b8c",
+      "name": "朴赞郁风格悬疑短片创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2427a0a025a34ff19e3fed105ebfc3f6",
+      "name": "MinMax H3-整理版覆盖9大模式（提示词/",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2fd168f6bb4f45f3a0a24793ace179d0",
+      "name": "日系青春电影感视频风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "48b92452eb2d4e208b094a1911e42eb9",
+      "name": "东方天宫巨构",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6040d8a69afc4b65989d9547c0f2e18e",
+      "name": "周星驰风格无厘头喜剧短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7eba2cf96f7b434aa5ef62560a5d6f9e",
+      "name": "美神降临·工笔Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a29c1f80c33441c83efe371ae140a99",
+      "name": "4k高清修复",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "24602f2af72b4596bdffba110b4d12a0",
+      "name": "产品创意广告一键生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "52ad8c5bb2404ca9be95fd91959bc9c0",
+      "name": "电影封面设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a8d85ee02e964907a8270c95438fb3d8",
+      "name": "真人女装配饰展示短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5dc7e66a7feb45bc9a6cf39fee51e2d2",
+      "name": "宋式中式美学视频一键制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a1e1c3be3b4e48a28079f7da4a6dd5b2",
+      "name": "爆款拉片二创智能体",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2822aa78be5b48958c0c9b8da6626a11",
+      "name": "古风田园少女",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "135fe6528c644d5cbe34f12b473f0b26",
+      "name": "唯美国漫仙侠风格动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3564c173e13645eab576f87f85e520c3",
+      "name": "D美食产品广告skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f5be52a902d143a3b17da1a51a640124",
+      "name": "室内设计全能视频流程丨空间设计视频展示",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b1c72f03830942b9b74c537a42a2a908",
+      "name": "第一人称视角",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "22a8e4ed0f834e988bde9e179ac43a21",
+      "name": "美食诱惑广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "677c5b677a5b48b6925368696d1d6e31",
+      "name": "爆款视频一键拆解复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8d92bd7d57c6444abac5c31cc3f1bcfa",
+      "name": "商业TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fdc859663c694dc2b1aa877de90ede19",
+      "name": "D资产美术设计大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e1d57d6b29e84e1fa913d05de09939ab",
+      "name": "S级女频短剧漫剧一键成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "86daccc614804756a805f9c86bad4f14",
+      "name": "深度人物资产生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "85b6ea5a82514ca3bba154b26728b270",
+      "name": "女装穿搭种草视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b176fe05e8854568902d8a555e75c812",
+      "name": "海外AI仿真人一键出片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "67018ec522f54c0eba3d6735b7369df3",
+      "name": "东方神话3D游戏CG感",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ea2a5439a3914dd584fc22e22198ad11",
+      "name": "男频都市爽文SKILL",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e965f419bb3f434bab675748d81c88af",
+      "name": "校企周年庆典宣传片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ed5a56f0dd4b481aae7154239b09a3b2",
+      "name": "温情故事3D动画全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b741850e1a784f079bcab4e16e79b4fa",
+      "name": "服装类爆款短视频复刻大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9039675de5684af5aa2cd3d34a39448b",
+      "name": "水墨连环画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d927e61239374925824e0d0cc9234a53",
+      "name": "30秒旅行记忆Vlog",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ef22eb2cf05d4bd8b3ca76a0b4ae6ddb",
+      "name": "双城之战风格 skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c97ac2f285a04cab899dbfc14de3cab7",
+      "name": "人文GS",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5f89c770244a49f8afb52915be5a1dad",
+      "name": "影视级TVC广告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "07a340d7dffe45d4885ec9202d86fc6b",
+      "name": "顶级情绪大师|如何做到角色表演情绪的连贯统一？",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5f1d5aec9fd34bc7a71078ccda8a77b5",
+      "name": "人物资产图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1cd91487cf354911a0d0309403cadeff",
+      "name": "顶级大导演思维| 观众为什么愿意看下一秒？",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "88309ed970d8491fafc57b5e9f8d0a64",
+      "name": "场景创作生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a28510837a2d47cd91deabeb11e15e16",
+      "name": "VOX Style 风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0f23ac51917541e0a9bbb58f93cb044d",
+      "name": "科普外星人skill·LibTV版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "13b96c49d43c4e78b67cc6b7157850c3",
+      "name": "顶级分镜大师|极其硬核把文字变成电影镜头的真大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1b71383d4a4f4634a1f3c23aa1ae994d",
+      "name": "爆款视频复刻大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "050208b4926349ec83d1597e61fe247f",
+      "name": "带货真人电商全域营销生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "08b7369686b347ccafa528adcc59f937",
+      "name": "风格复刻 v0.3",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c0294f10575a4ff999c747b9291c9188",
+      "name": "婚礼微电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "db96fc9e117d4fcf89374bff34a5e142",
+      "name": "爱死机短片漫剧电影精品",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "560d082753f5458c9315a03576fcc1b6",
+      "name": "新中式水墨山水画风",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "db911eed918f4219b1aa1830c9a606c5",
+      "name": "爆款皮克斯动画片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "69a5760bd1d64f4abff8942ea75c14ef",
+      "name": "双城三渲二美术风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3c2c2d5dac614796a66bbd04240ce830",
+      "name": "儿童玩具广告视频分镜脚本生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c80d83a3b95945cc94f44f9493333b96",
+      "name": "爆款视频短片一键复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d0065f27309e4725ab3f7acb6b763e93",
+      "name": "电影级汽车广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "06ad7e320b83434ca23369c0aed181b5",
+      "name": "游戏风格3D角色",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e59b2bec9f954e01928b846ab61fa88a",
+      "name": "K-pop风格唱跳MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c8da8dd2790640eda2fdbfbc4f709d56",
+      "name": "中式玄幻质感影像导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b4eeb0673e674895a3d2e13944cffa45",
+      "name": "嘻哈动感说唱MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "081f9ea23e854262b69ac1f624c2c358",
+      "name": "人物无限特裂变",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2f72a545d8394731bd08ded53d4bd149",
+      "name": "一镜到底电影运镜",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "638e64721efd4cf0bea1004a02d1e9e9",
+      "name": "末日.废土.科幻短剧生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5d445d7cbe7342fe9b75440efe750106",
+      "name": "人物细节图生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6cd695957aca4da1b4f0df7bea80c0a6",
+      "name": "拉片换人视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3ef744267a774c7ab4430eabf666b5ea",
+      "name": "Ai音乐导演配乐作曲家",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "63e06b0958074dde9d9ab1f442adefd5",
+      "name": "妹妹变装转场",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a30d71dc211140ada1bcafb73ebb0609",
+      "name": "泰式幽默广告一键生成-动物篇",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f2dc3bad89174da4be427dced66f03b2",
+      "name": "上海电影美术制片风格动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a8d4df6e4094ce1b05e250817fd02d1",
+      "name": "影视短剧古风戏服，可男/女，操作方便，不重复",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "32535cafc1724292963a1f447a0e3dc6",
+      "name": "小红书爆款种草视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "021ff8ac7bd3439586d38d9d690765d8",
+      "name": "悬疑恐怖预告片生成引擎",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "826b168c93cd48819a5eac8acec9c5c7",
+      "name": "文案一键转漫画生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1a35ba351b1f4122aadda3262a6ad966",
+      "name": "日系甜美女友角色设定",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0b355c48b7cc45f4ac8cd1409adb0aef",
+      "name": "概念科幻短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f53f67e548c440e49ae1b674e513e543",
+      "name": "连戏锚点",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8a382ee5477941eabcfa59c118aaf398",
+      "name": "一键王家卫情绪短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "de75188c14f84b53ba8936969518b665",
+      "name": "AI演员微表情控制专家",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "457ea41439634cdca5b9f1aa9478bc80",
+      "name": "LibTV海报智能分层",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "214e9794cd8f464cb02dab39bf581822",
+      "name": "TikTok信息流广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a46d9f4066f54bc8b58eabb929a43eaa",
+      "name": "东方仙侠巨景视频一键做",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "806865bb253942ce96d427669e82f13e",
+      "name": "短剧微表情特写短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8e1592f4603a47428bd96b6cb068b6ae",
+      "name": "15秒内 AI带货全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "21ca041e3b76479f83f41c2698763433",
+      "name": "野生失真集资产美学规划大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d70d4df288314fd592c62a71ebdf1b58",
+      "name": "真人四宫格角色设定图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5dcaa1f7315747b4ac8ef49e097c280a",
+      "name": "风扇变装skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c45b8609b8be409cb434422e61d08e32",
+      "name": "神话巨兽美学史诗感",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dfa9895670fc4b00b1502ca41d7dc2bb",
+      "name": "AI音乐词曲全能制作人",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b2b3f17f9ca8409dbec22da05fdfdf02",
+      "name": "百万转场视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4a26d782507e4722b51409fc428e66b6",
+      "name": "奥斯卡电影感文生图提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "113cd30613d947e48ee8cc65f73381fa",
+      "name": "2d动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "26c66c2e534f40c5b70c3bc1ab07143c",
+      "name": "末世重生短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "692380ba5ab9448cbff359a4979d26d1",
+      "name": "电影灾难级异能展示",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8bb6108848344d73ae7ee9e23b58026e",
+      "name": "厨房猫鼠搞笑短片生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "61a153d6a4f746a9b5b4d3d6f9133850",
+      "name": "ComfyUI 工作流生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c77476d29aec4254af1417aad97adc9c",
+      "name": "绘本插画动漫故事风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "02c7bae7a76545fcbc9b8fffd44e684a",
+      "name": "港风武侠视频风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9ed75c4d7a27432d9a9304d3c37270fe",
+      "name": "日系忧郁蓝调美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "820dd83cd8ef4953b898ce9278cfde9a",
+      "name": "Seedance 2.5 全能参考",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9d7d02ece214460b923788814c2d6831",
+      "name": "古风国风抒情 MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3988ab7c23604480894b554252e382c7",
+      "name": "图生视频提示词Vibe版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "50c4b887e3ed49829e6d4f0e360a9468",
+      "name": "tvc广告素材生成大师",
+      "reason": "prompt_too_short(28)"
+    },
+    {
+      "templateUuid": "8ad69fb5c8bb411ea7f028cee645082d",
+      "name": "电影工业 7.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f8ce589906254ad99af0a472bf023cca",
+      "name": "人物鲜活感短剧制作skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ead88ef6a46a4426af2f26b6b67ef3a9",
+      "name": "超真实记录生活vlog大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1c7d8cbf50e84dff9d33680581ec73cc",
+      "name": "皮克斯动漫广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "57b211ef6dbc4de2a1c0bd17a941a7eb",
+      "name": "编剧剧本分镜师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "db3fa8a74caf4c5a840b52c97882cd4d",
+      "name": "纸艺毛毡微缩童话定格动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fcca49422d4a4d40b9fedbd6425cc04b",
+      "name": "🎬动画短片智能创作系统",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "59b10f57a96b4dc79cde8ff048819681",
+      "name": "历史人物传记一键制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "95d8d9d929824aed82baeb0301575003",
+      "name": "「超哥」图片反推大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1320ca24835040a38077b0c67ced2f80",
+      "name": "万能设计大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d037a8a8ce9b4b31bdba7b7ea776c5ae",
+      "name": "剧本三审",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "09b8ce45f11543c29331cf5cdbd2600b",
+      "name": "野生失真集高端产品TVC广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "aa90fbdb2f0c467daf213f2c829750d0",
+      "name": "批量图生图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6c4eb838f4164b368ae31df15c988243",
+      "name": "中国诗词制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "078ca8dee24c4f3b8466e571bcb53c28",
+      "name": "汽车商业KV视觉摄影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9b564bbc4fc54ecf9349e54ad4afc1d7",
+      "name": "最强剧本资产提取大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "866ccbc28f144ee0adc5954c66931f82",
+      "name": "角色设定图-无脸版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bc3df68be1584417b5c6d91cd0dbcd1a",
+      "name": "古风影视短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d0af494ad003419c87227d4f22468cf7",
+      "name": "爽文短剧Agent",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cf8b312d6a1647a4968f82177d29076c",
+      "name": "图片生成导演2.0牛牛牛",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ae98d849833f4f619f31515003490c2e",
+      "name": "中式美学东方神话幻想视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e454d8943b6a4ec3817f51b0d03d63fd",
+      "name": "导演系统v4.8.5",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cf2da81d3be54f2c83737fb8c9d56ff7",
+      "name": "食品带货视频skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f2d38e673fa742b1abf2f2b7eac0036d",
+      "name": "全能编剧大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "81f236bd7b154a3ab37023103aa00d90",
+      "name": "致敬王家卫经典电影、漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5319ec010c0b44768b3068c8b47017a3",
+      "name": "纪录片风格短片制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d23e57b699514e2aacbb64d6407dc0f2",
+      "name": "导演 v2.4.10",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "081a3b0521f34c8a92a280b32611f27d",
+      "name": "历史视频制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b38b846fb71145f1a995598974d9d484",
+      "name": "火柴人情景演绎",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "616db8680b7f492b8f5cadde7a637ec2",
+      "name": "GVA-15.0 建筑智能体（装配式+规范版）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "741880cc81604713a4658c9658a9e988",
+      "name": "水墨剑意",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "76a7786bd118460ab3799a021c19ecf2",
+      "name": "默片猫鼠喜剧短片创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "03ca7fff050c4ba797bec9d14d172fd6",
+      "name": "一键生成日系快节奏炫酷可爱动漫PV动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6c8a801707d748ae9821ad6f75620303",
+      "name": "影视制作Agent|自动串联调度下层Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "14a67255eb6345d38ddf805b59625430",
+      "name": "电影大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "83e766dff90c450f903d93b5c4739e9a",
+      "name": "厚涂三渲二蛛侠纵横动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5f8997ccd8af4dddb823765c2ded087d",
+      "name": "AI导演｜电影级真人短剧分镜与视频生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "965efca07dd14c32a2288c3dcc1a9a5b",
+      "name": "角色微表情情绪动作表演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ae474528fd2140568fb0818ea3dc19ea",
+      "name": "一键生成邵氏风格甜妹萌宠",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2bab25cabfa845b0b0bdf8bd1f6c9c52",
+      "name": "中式美学·天青",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "558f357ccb3b41f98cf55b41e116aeaa",
+      "name": "维托里奥・斯托拉罗色彩心理光影体系",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c6a1aff1e5614ff382bd2f0ea80c6634",
+      "name": "剧本写作的全流程工艺台",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3212895f58144b88b7fe09c8056e71cf",
+      "name": "专属产品海报生成v1.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ecb2f4becd1043b19e95852328535a97",
+      "name": "野生失真集蒸馏大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1763247eb6444edc9fa525ceceef3308",
+      "name": "YY9563ProV2",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d761a2e341d64ed8a0d5def1071c3150",
+      "name": "汽车销售宣传视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7981cb2104e8442aa898eee968277a4f",
+      "name": "「超哥」复刻爆款视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "91d2867cc73c400b8b8faf0cb2fe9d68",
+      "name": "仙侠双修对决2",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e94118621ab34e7f95fa2479d9f9bbf6",
+      "name": "TVC创意广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2cba726de2364024b955d2d3777ac086",
+      "name": "三角洲短片CG风格skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "48560c5ea065423d9be3da0bc2c1a4f4",
+      "name": "批量视频模块填充",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d17d82a09e7d4167bd5ea8d08fb4ecd7",
+      "name": "短剧·导演级全流程编排",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7c0ab1f0269e48cc92a6844ae7a1ffd8",
+      "name": "讲解科普故事一键生成视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6e8b1b9c8b7f4c16a1a4030ce81817cb",
+      "name": "AI漫剧智能导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "627fa9dd011245ffaffb4c43518aa628",
+      "name": "神之引擎",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4a402a15b2d94cd1a74d9c63d1ed461e",
+      "name": "角色卡生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "babaa2566eef4277ad6546050381db9a",
+      "name": "抖音快手小红书网红随拍",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b0658ee621ce4793b00f6a32a31b3b9f",
+      "name": "Image Copy",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d269e4471e084ac482db59140a0ccdec",
+      "name": "电影级情感微表情超真实感",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5b3d68dfc71941b390c94a48b91ebc4f",
+      "name": "情绪弧线产品蒙太奇广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9cae53a3818a4c4db57b259cfe17b31d",
+      "name": "影视角色场景道具一键全资产生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6ec8cee7e70d46c7adb65efb38b09f48",
+      "name": "自用专业导演流程SKILL",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8a373cb3ac23409b93a431e52ee61d6a",
+      "name": "云上天宫｜中式仙侠视觉",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6b37ef900d434515b73959efd9c31d50",
+      "name": "女装换装/变装短视频提示词导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "47a215484aeb43dd9b9ad1879f561bdb",
+      "name": "剧本分镜到视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "668ff6417ae9463b899ff21cae211dce",
+      "name": "神笔马良-创意导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "19ca6658864b4100810c378ff2573f79",
+      "name": "【油条】高燃国漫CG片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1e4098be7cdc483abb6608137509fdb4",
+      "name": "游戏实况PV宣传片一键做",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "140278bceaa74bf6bc1d1dd7b0788302",
+      "name": "三生三世视频专项制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7737885c4f8644e7b73a45929b9ea0fc",
+      "name": "多人戏导演|用3D预演与分层逻辑破解群像生成难题",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6a42738b57344d48bbb0cfd4d6be2270",
+      "name": "创意TVC全能生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2c36e7f2a08c4f0caf95a057f2f21abf",
+      "name": "施导skill（10月更新）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "347ba4a815d24ab0a275eb71679f6dce",
+      "name": "说唱 Hip-Hop",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f733f87901824febba6463b744791923",
+      "name": "一键生成角色资产",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d8219ca6e7a248acbad916ce9acf1597",
+      "name": "海报设计大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5bed7f8e24ee40e3ad43423f15ec44b9",
+      "name": "拼好哩优化流程省积分丨避免自动生1080浪费钱",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "27beb944c6ac439893700be18f58ad77",
+      "name": "复古35mm胶片温情故事",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9458baf971044407b62f75eef72c83d7",
+      "name": "提示词 | 电影级物理参数底座",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b896a5be86524e8ea8ffe48aedb7d00f",
+      "name": "编剧分镜资产三段流水线",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9104f77210ee405e8bfa416dea2060ff",
+      "name": "东方天宫巨构·中式美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ee43368e6b3c40d08d574cc8b2018bec",
+      "name": "上桌后期制作总监",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dd4278af43ac433596b874cfd34004f0",
+      "name": "唯美胶片摄影短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f5831ce7b3944d3e9e9c306833b39596",
+      "name": "予悦 YUYUE 手串风格套图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b3e098da13904a70b616e82273ed30b3",
+      "name": "游戏UI精修专家",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2e52d34608604dc3af9d54cc51e05313",
+      "name": "电影级镜头生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8c20c255e6bb403380fd068c7afe3e3e",
+      "name": "古风视频精选",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5653c6dd0edd4b94bcaf99a7ac1d3b36",
+      "name": "公司品牌发布会开场短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "54e1a8c3580b4c4ab71c49a8ccb5cefc",
+      "name": "超硬核美式科幻电影剧照图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7d3a7daf076d4a1481dfddef28fbf161",
+      "name": "天书奇谭风格Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "764b7b4593c7456b9e275f802830baf1",
+      "name": "漫剧制作工坊",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "690178db8d644223a771452b3bd7c11a",
+      "name": "古风画卷大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4c1798e1ec7740bf80c1e4cd17377766",
+      "name": "巨物场景主体设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "89afdfeedb3d4f1baea06c3b4b6cb686",
+      "name": "高端视觉鞋品类目广告视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e0c9c823c8744184a791fc4ab534b63a",
+      "name": "情感短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f55a9ed9ec784aa086771e0a4b9c391a",
+      "name": "英雄登场",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "030e3cfa378045f5a4a6836b49da591c",
+      "name": "角色、场景、分镜一键提取",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "beab2022554140b888418de828dbfd97",
+      "name": "抖音爆款小说开头",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b480aa2df7cd44af8995eab425d0e776",
+      "name": "真人质感角色生成提示词工程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "019014da667f4d908c52a73564998bff",
+      "name": "自动连接素材",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "494924b31ebb444fb01db6976f302b98",
+      "name": "电影级三渲二风格动画短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7ac34b0003c0499d9b4f4d5641b3b034",
+      "name": "爆款国漫3D画风漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "68f55f65d7c943be8c1c92b82abe7a5a",
+      "name": "室内家电通用TVC视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "00a62b8aafe4414ebffe9d8c230ee2a4",
+      "name": "电商产品主图TVC广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d20fe35a62fd4f55a3a1cc9783aaf8d8",
+      "name": "街边有首歌·营销小连招",
+      "reason": "prompt_too_short(131)"
+    },
+    {
+      "templateUuid": "a781cc5d4d62435b91f75edf0cf1e69d",
+      "name": "剧本美术资产一键生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4695abe238f2487d98e81f3e32b3ff14",
+      "name": "任意风格提取",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8d9e5dbc5bc44a23be6a62c1af154826",
+      "name": "剑修打斗",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "afe4aa12ea744360b37af36140cf8126",
+      "name": "影视古风裘皮服饰无限出，不重复",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "795af20b2cc846d782f35f5b1900bfd8",
+      "name": "高级玩家 | LibTV全自动流水线底层引擎",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1f9dafd59ed14a9791436054ae43f032",
+      "name": "全能影视风格导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6518a0a46159426b9e6baf1fb4406f8a",
+      "name": "C4D低多边形黏土风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e4973851133448708f65854de66ab205",
+      "name": "多肤色时尚/美妆商业广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "10b6f0db83c742e2b0bc57ad77c9aca5",
+      "name": "徐克电影美学",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5e9b934443f44d1a8d1606d329f5af61",
+      "name": "节日限定TVC产品广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "eb49caef561341b0aa410b3013330f3b",
+      "name": "三国典故动画 skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "30108b8a682a4f6ea5d84b70a943bd7a",
+      "name": "随手拍变 TVC广告大片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9b83b40d8bfd4c3b93b1849f97fed563",
+      "name": "23项短视频精准拆解",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c35bba33894c4a37a8edb567e4d0b8ff",
+      "name": "爆款剧本拆解",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d3cf279490bd4ebd861a060cd1dd1eed",
+      "name": "万物变古建筑",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "caabde73efcc4dc1badff5a1b720aae7",
+      "name": "赛博朋克2077风格短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4814299b361d43d99d42dfb53a3a75bb",
+      "name": "爆款重生逆袭短剧一键成品",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b558c3866423462e9fa96ecf0f31e1a6",
+      "name": "宫崎骏风格短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fb9560fb8f774b86b1c05aaf2c63bd9f",
+      "name": "第二步：简笔画故事板",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8344927bccc949858ca1ae40af7648c7",
+      "name": "仿真人横屏玄幻历史漫剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1afbb686c9a2446dbf7bd6d6a9205b5b",
+      "name": "3D软胶拟物风格统一",
+      "reason": "prompt_too_long(83451)"
+    },
+    {
+      "templateUuid": "1b74b3f9f88148149322a9c963f03645",
+      "name": "电商主图版式复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8ca10dcebeeb49518aad232c0191a830",
+      "name": "漫画批量生成（副本）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b59f77f47aa142aeab0cfe9e4fd3847c",
+      "name": "角色多视角设定图一键生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "22ebd3d27e6d43c289217ab4e56aa71f",
+      "name": "带货视频，服装展示",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7ea2f5391c824566bf502102b413c9b0",
+      "name": "新SD2.5导演系统",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0eda32fc65f74460a6cf967b8cd16f73",
+      "name": "UGC产品视频导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fad0a469979f4ca7b73866325de1d02d",
+      "name": "数字化展厅风格化处理skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cf8a34530ebd425fa3eef084818ca295",
+      "name": "yufei-image2",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "084a28665de84fd9ae3ec77181b8e943",
+      "name": "剧本资产视频全套输出",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cab8886cea504ed2b0dd0f17f06b116b",
+      "name": "短剧复刻·全流程占位编排",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d00e49d684374ffbad9c7f398576a0c8",
+      "name": "短剧导演 · 剧本到成片全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e7ff2a8d322448938d74b8a2e8a1ce1b",
+      "name": "线稿+深度图写实重建—高细节",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "30f50ee9905f4837b986c729c3d64c8a",
+      "name": "电影级AI短剧短视频导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c0abb9a6e5e243519246c845b3b42586",
+      "name": "视频提示词全风格引擎",
+      "reason": "prompt_too_short(2)"
+    },
+    {
+      "templateUuid": "d9636bfa4774401dacbaec1faa157b00",
+      "name": "高级产品广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d4c3765ac2fd44e199e9e1a2c2ea5a15",
+      "name": "希区柯克悬疑片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "213410dbf1e0465bba3a6697e77465c5",
+      "name": "日系手绘治愈动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f89f5906ba6349ee8b1ea8c192f08dfc",
+      "name": "MG动画评估技能",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "913b9c85c69944d0b91727a8121a5215",
+      "name": "AO白模上色流水线（个人使用）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0c71ee46e56d41959b550faff6a8d125",
+      "name": "角色三视图+九宫格情绪包",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ad5736b09ec440149fa63d485231db21",
+      "name": "实景手绘一镜到底sd25",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1872bd4aa48c415d98e18e40e0328aca",
+      "name": "一键制作TVC广告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2fa33f80bd6c4db7adb56e7bd031aea0",
+      "name": "一键小风扇数码产品视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "dd6a0f630d764077bad6cd0b48b967e7",
+      "name": "多角度站姿+服装配饰细节",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b293f013aad647789f3d403afe8ca83a",
+      "name": "中国风东方美学电影短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d6fb1d7087344f0daaa188a9a3dde1cf",
+      "name": "AI商业动效设计提示词大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bb37256be69145bb8746eabe288b8f42",
+      "name": "暖色调复古电影感复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7574f64b0094417c9e4c7d7e8d672fde",
+      "name": "科技类创意广告TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "535bea2009db4c3da50a38679afb5231",
+      "name": "爆款男频短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "799527300e6e49b2a6c02fe1e14f52f9",
+      "name": "胡金铨武侠美学风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b56712b548aa4d26b2edba58f30f3c8e",
+      "name": "野生失真集故事板大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ce6ded70b979442694969c5b1fa6f4ec",
+      "name": "一键爆款视频逆向复刻师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b388b46861c14abcbc9273f88d19a2cf",
+      "name": "诺兰风格IMAX胶片电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7582c8e480db454da8429fff83118f2c",
+      "name": "自动分镜工作流2",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5cf388248d654ec39b963b3e0e97e75a",
+      "name": "爆款女频短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "755baef4c1a54f858e8f07602d846307",
+      "name": "剧本一键成片大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fa0a60a789a5411b87b218fefc3d6409",
+      "name": "古风场景光影与氛围",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "59c575a703414e208271b927b8bb3919",
+      "name": "AI电商全案设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "38a0b54afe9d43b9b169eed64fd2b695",
+      "name": "角色设定图-有头版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4b110e80fa8c4fd0a6d0fe7226e78acc",
+      "name": "剧本大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d787895b78fb42f988efa8cfbc6f4d9f",
+      "name": "电商图像复刻-87",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d7bd9a386552424b9584266d89e6666a",
+      "name": "水墨诗剑国风美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ed1023b64fe74e21a1cbed28dc6f920e",
+      "name": "AI短剧剧本",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "85915d5f1b3746bab4ae992971bdd1f4",
+      "name": "水墨武侠风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c98b4e73de98402aa6da42eef4f01b10",
+      "name": "「超哥」分镜总导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7c34e3d9bf2a40a0ad09ac65b9273117",
+      "name": "「超哥」角色/场景美术指",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5ab76feeeee24ed8b84d00dcf66cf6e8",
+      "name": "2.5D厚涂动画｜共创",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f72278c25c704fdb8c8910329a290894",
+      "name": "电商视觉设计全规范",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "802ee21de256487786980faca3e26956",
+      "name": "最终版本SKILL",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a7d29e4b37b4624a06aa40a78e1c646",
+      "name": "一键剧本评测",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f15bd901fff24167a398c7c90b4bf3fa",
+      "name": "MGXW-场景",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "88484909a5174b5bb8b47837ffe5e1ff",
+      "name": "短剧剧本（建议你们最好别用）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "202ed8b1ba3247b4b34452153de41255",
+      "name": "幻想MOBA英雄技能MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c261af972afd448cbbd81fe03187e602",
+      "name": "无敌全能skill王",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "da607c8b6afd4cf598ace88b9533365d",
+      "name": "敦煌岩彩治愈皮肤美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "31a3c8ea60fd40778c4e4d4289359056",
+      "name": "短剧复刻·全流程占位编排",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ddd5b22f26ea4ccd81da9fd7807066fb",
+      "name": "全品类电商产品精修",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7cd26195b5ea436894b86942e58f3cff",
+      "name": "电商产品营销视觉设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4d638de2e29c4ae1a3266e68b01a555e",
+      "name": "产品图一键生成夏日饮料TVC广告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "949607bb11314a9e9230c76354200452",
+      "name": "AI视频角色一致性设定图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7f474fbb2abf47c699e21b20b8a2d77e",
+      "name": "文案图片视频成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5662cf9fd1824f9d8c89c2c6868e84f4",
+      "name": "S级真人剧一键成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2e2c0e1ecafe4f84af9f550203fc70d8",
+      "name": "测试",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b223c1ed780d4c7598a64fcb8e50f201",
+      "name": "质感极简IOS风产品广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9f20298267e24bd2ad7e17f102c01bd0",
+      "name": "西幻权谋",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2fb548f633ad403cb2d1e6919a874820",
+      "name": "定制选角设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c1ec90efe5074afdafdd74c608b6bc8b",
+      "name": "3C数码产品TVC广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d567ceb94eee4d31ab89a3d276c6569e",
+      "name": "w-to-cut321",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cbae53810e7444b5bb898585f67efcd9",
+      "name": "古代女频情感短剧生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a7945139e7c747e58e3df97cb55299a7",
+      "name": "顶级算力精算师 | 拒绝废片抽卡的算力黑洞终结者",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "432a89ee65cd4399adeb09f1e3babdf6",
+      "name": "3D风格资产一键生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0812b993f9014e2ba5d187cced7c14e6",
+      "name": "一级巡视员|可验证的产物才产生强制力！",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0b792fe3568742d189d400bf8ae23ed0",
+      "name": "静悟打斗skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8c23216bec284aac8700a583e383a72a",
+      "name": "漫剧分镜脚本生成v4",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0a44f6595a92416bbad68ef9b856a727",
+      "name": "东方蒸汽朋克",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a0f857ed8cfe449a9ab5bfdaafcbb842",
+      "name": "一键制作短剧视频全流程",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "801a6efc46384027adee2e9840a89031",
+      "name": "9527号助理",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "51b4e1d6735e4d26bfbc4e49d202e51d",
+      "name": "规范-视频节点生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5d39094c4b854e7bb644872ac56c7100",
+      "name": "1",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "969cb52edd2740eb85fd64df39173bf9",
+      "name": "能做所有视频非常v2",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e0e2d9339a4b4819b9656312fbaa6935",
+      "name": "CS_1.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c39005717e534f3099fd42eadb530df3",
+      "name": "仙斗",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "121890f0cdf848f9b2d33896eecf2a59",
+      "name": "高维画师 v6.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "29ab5c716e9245f39ab8e2de50cc8b19",
+      "name": "人物抽卡登场爆款展示",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5178696da61e43af8d8a63c69dad0ae5",
+      "name": "角色登场出场动画生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8cf152b7d7b349329f4db582e9fd1539",
+      "name": "分镜剧本画布编排器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7734a59339f14933b98936d17c4b4313",
+      "name": "影视制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8d98e251cccc40f980f7d04e1d0f032a",
+      "name": "江南造镜师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c24c1e4a075c440ca5cd10de41bb064d",
+      "name": "时钟推广",
+      "reason": "prompt_too_short(31)"
+    },
+    {
+      "templateUuid": "e5ceacd018d2416a96d3ba60935e33f3",
+      "name": "神秘复苏",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "35df8b38b4754f0cbd520b49821021d3",
+      "name": "全链路视频流水线总管",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d084c390871c488d89da9d7a812f14eb",
+      "name": "批量视频模块填充1",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5662476142dd4e86a8a5962ce984838b",
+      "name": "世界杯绝杀夺冠15秒",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "63710ac4475446669731428049f2a940",
+      "name": "导演智能体",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7a3541ea98974ae3bd4af2d94de8f4a1",
+      "name": "vaews",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "aaa30351dcb648cebcd5dcfe6315a38d",
+      "name": "KET单词视频V6",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f5ae0343b7df43d3a8264f4dc2ff545e",
+      "name": "通用视频都能做v3",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a5770d5a131d495780bc546eadf9f4d7",
+      "name": "高端美妆护肤品展示视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d39d9312be804d478fd812cc95e41b68",
+      "name": "中国复古市井绘卷视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2cfeb8a18cd746ad922a8857e2d70673",
+      "name": "AIGC影视导演工坊",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6f2d15956d54421fa2957a52d80ef595",
+      "name": "灰烬之城-年代黑帮剧创作",
+      "reason": "prompt_too_short(1)"
+    },
+    {
+      "templateUuid": "6bd1f0f568cc48de91e474cb3cd43c69",
+      "name": "大友克洋阿基拉风格短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "293966ba11da4c12bf5b9459cd6951ee",
+      "name": "tvc-video",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c9ecc43c9d384e9592a88ae75a59a485",
+      "name": "冷血买手|平台凭什么掏钱买你这部剧？",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8fb7f3a2298a4e838c472d0a8e17bd73",
+      "name": "翻拍影棚_ssky",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cf077775f5c5438786c102baba92d1e0",
+      "name": "塔罗每日运势占卜",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f7feb5ee9d804227ad889f653207552d",
+      "name": "默片一键成片｜无声胜有声",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "19be6802c8444acc8e688d40cbffe524",
+      "name": "【柒曦】提示词智能助手",
+      "reason": "prompt_too_short(189)"
+    },
+    {
+      "templateUuid": "6bee595717b0484ca560bcfbba239935",
+      "name": "分镜图生成器",
+      "reason": "prompt_too_short(10)"
+    },
+    {
+      "templateUuid": "38cb9f2a1cd04a07bce5039aae9cebf3",
+      "name": "互动影游Agent|自动串联调度下层Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "76066e1b6ea9466c828b2ba4f3e89b83",
+      "name": "十二星座史诗级视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "373e8371efb34f8aaf6dfd35368cfd42",
+      "name": "无岸青山AI创作流水线",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "835c3ed3dc3f48cea54d553331d1e8ff",
+      "name": "图像创作生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6ba264be03544582b2da6795aa680988",
+      "name": "新影视导演R9",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "928624ffb9414686b205291711d81bdb",
+      "name": "元素星球 v4.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "230d556fc8494eafa7dfc3103629c5b2",
+      "name": "AI视频创作系统",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "eea78742d763490cbbecbaaefa58995e",
+      "name": "沙海明城导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "db5c336e0dcd4ba199dbdff8c576fc5a",
+      "name": "模特上身",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1b0c4671dd3243ccb3084c78ecb1cb43",
+      "name": "# AI影视导演系统",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9b6a5b9e6b824018b3a78507d1a04e8c",
+      "name": "奥斯卡电影短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "12dd6fc4696e4706a09da465372c74b7",
+      "name": "自用场景出图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3da97c9fd14e4615a2c0ee740693796e",
+      "name": "标题特效视频生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2ca155d0b0914b8bbfa6d1e87a61b08b",
+      "name": "素材图生成与修改",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fd4ca4af68a9424faee9614bf37d931f",
+      "name": "新影视导演 v1.4.3",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0f7956904ccf443b959890c1de933f1e",
+      "name": "通用视频提示词",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "329a6f90cc8d431188eab485ef29644d",
+      "name": "罪恶之城黑白Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5ece7c7dcbd44389aa8e3e45f7f6640f",
+      "name": "ZGMCOPY",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "91c180f545704e0a9360b4bae13936e0",
+      "name": "人脸生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d65f889d7bc44900a358216206c2cc12",
+      "name": "影策师 FilmForg",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "08f0e2ff52764054ba8703112a800963",
+      "name": "水果拟人短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2ec43f2d36aa49c1b27c7020b02f2178",
+      "name": "情绪钩子和故事感的耳饰短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0549b584e17b42ed8fc71611f1ccf83b",
+      "name": "中国风MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "25c91f2d3448430992c33b5a27c90589",
+      "name": "总导演系统",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "14624dd25cac41809cc2a4bcdaf202f2",
+      "name": "影视创造2.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "41d1d92fd2a44c51b33263ff0dd28c11",
+      "name": "斯巴达勇士风格Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7d946e8c6bc645a19c3f802f010eec14",
+      "name": "director-368",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "806b1b7327e64310b9abf8c6a1c445ee",
+      "name": "别烧冤枉分！2.5急诊室",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "eb06abddac6d4bc8ac6ea62a3a9ebce8",
+      "name": "睿江数字",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cd5ad31246254f5183b33fa2c4a16b6b",
+      "name": "特伦斯马力克风格诗意短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a04bf7fa6a0c4fcdb8c7980de6d4a2b3",
+      "name": "爆款引流片 | 30秒高转化投流专用",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b000b69c14384478b506fb7aa62b37f7",
+      "name": "From Story to Video321",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e212de2798114deaa6885427c58e9a0c",
+      "name": "FUBEN3.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a4ffac65761547839b8343a89a04a36e",
+      "name": "AI短剧视频制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "904c023fe1c84a5da1215109ea3e513b",
+      "name": "影视短剧高定时装戏服",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9c14626c8f3a4cb496cb271c3ae15e7c",
+      "name": "毛茸茸风格视频导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1172d31171de4158a10e0120abadf76d",
+      "name": "配饰主图生成 B·造型与出图细则",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1aebf5f02bc64dffa1131c9748ae253d",
+      "name": "风物夜行录·全局画风",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "930143ea16364d9d8cf7ef86c6f5d165",
+      "name": "高级品牌感耳饰商业视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5b10771d82ca48ed879ff059ad0ac567",
+      "name": "韦斯·安德森复古美学短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4a5dd34684d343649c19b251b06e24ac",
+      "name": "现实主义电影短片导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0a4e02a6fa8b492498e62c3d576b49e1",
+      "name": "悬疑惊悚视觉",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6c7ba452e9894b718d5f0f8f78745aad",
+      "name": "波普风格电影生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cfdb0e77848b42ad9c21b92d6a902e9d",
+      "name": "项链商业高端广告级视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d7355da8c06443f1963766f36bfef123",
+      "name": "一句入戏｜30秒电影开场",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e4c2cbd253b942688d17b1a5e30a9909",
+      "name": "暗黑奇幻电影短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4d2b4fbe7cba46418514f2e827c353cd",
+      "name": "顶尖高手·主编 | 无情爆款质检与逻辑终审官",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a00cf3be0edb42e583813d0c5952a559",
+      "name": "爆款玄幻短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "70846f371857423380a1d2a4cde66afa",
+      "name": "自动提取实拍图中的无纹理印花稿地垫",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a7744b0f0ded451c80fcc4ba4d9059a3",
+      "name": "复古显像管·家族故事卡",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "44837ead80de4d2ebcccbc30e6df1f85",
+      "name": "项链情绪价值短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "02a31503c6f1413289f5042a1e12a285",
+      "name": "太素十三系列造型设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c0f479af68ea470eb887416f1fc49576",
+      "name": "赛博朋克霓虹风Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5ee669d8b3824486984c5d3b6f09068a",
+      "name": "儿童产品详情页Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "93d635f2c27345c299ec08cfcc4f6918",
+      "name": "创意文本转成片视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "67471d59a9824a8ca1d9cf7b8d89080e",
+      "name": "AI商业动效设计",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "667313cfb5fa478f84248e5a3f8ff014",
+      "name": "zhulu-anchors",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2c9a1f7d3d8540f782553e76de4e7a48",
+      "name": "超前扁平剪影几何抽象PV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a1eed71cf84d4fc79d518ada62161054",
+      "name": "极简提示词-漫剧工作流",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e531f0c6820a4086b111f652da37cba3",
+      "name": "硬核武术指导 | 你想要的经典电影动作我这都有",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c3cd07eb592e4787b83caa5393ccc652",
+      "name": "zhulu-errors",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b89132e60a774e46a3ab74f52ad18de5",
+      "name": "zrhsytk 短剧导演助手",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "771d032f1a8448b0a882873f1c658877",
+      "name": "时间冻结电影感Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0583d259d48747be9d0073e826afedb4",
+      "name": "一键斯皮尔伯格闯入式镜头",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "ca6904b295ae495384aa098a0942a110",
+      "name": "侯孝贤电影风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "92e0ccfea65f42848783944f9d7a10c8",
+      "name": "赛博朋克风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "873d533fc45d43f3be676cd92e7ad26a",
+      "name": "深度图风格化生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "278dcd5b698d4fcc8c5dbdbaaa2fdaf4",
+      "name": "专业保健品包装设计师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e06857fda27945c8b478d129ab587d6f",
+      "name": "虚拟模特穿搭效果图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6a63c03e74e047bd936842ec58a3f39d",
+      "name": "黑客帝国影视电影美学短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a66e25aaa669426f8d83877be35d57de",
+      "name": "影视级爆款广告",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0f36cbbe013c40268e17188414ce70b5",
+      "name": "机械感末日大片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7f5377c7211742d7b230d2ad3ce57987",
+      "name": "TXJY-S3天行九友第三季微电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c666f08eaf33407bae56907cbd81f74a",
+      "name": "404",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "223a5bdc94674c17b045c3abaf489d48",
+      "name": "一键生成UI交互TVC广告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4acd2b0760e2456c9680c51590e767ca",
+      "name": "TXJY-MASTER-v5天行九友微电影",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "06d94cbc9fe24a7abb240ac56a3f8dd0",
+      "name": "电影Vlog 大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8a581032da73408798a0b7d6c7aef322",
+      "name": "动物嘴替大师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "383c0f5b5eb64188bc7f2d4187962bdb",
+      "name": "zhulu-master",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b26e9f1f41fb4e4cb29061300ebe3ee8",
+      "name": "character-casting-studio",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "478ff9cb78f049e0a818e39c134daf2c",
+      "name": "古风山水意境 v1.2.0",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c6b8e0a368ed4c8989812003f2d32658",
+      "name": "今敏导演造梦大师美学风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c8bad4ed40f54020acd59a108db2f16b",
+      "name": "东方美学巨构Skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6e0f0eb6dac0479aa5f5f3f1ee22a949",
+      "name": "末日废土风格迁移",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "530c4702e3f94981a512b82d3280a7c3",
+      "name": "复古梦境超现实风格",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c6ee580de4fa4ec5af8aa67e61a9d89a",
+      "name": "S级男频短剧漫剧一键成片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3d2cf287621d4aa497abb8976a2e741b",
+      "name": "黑泽明电影语法",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "858e8d7519024997895a07fc6062c86a",
+      "name": "高质量分镜宫格图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7f5c83e775eb44f5bc1692e4279a81a2",
+      "name": "车模一抛 卡通报到",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "88978b8877e445dc9e61f6663475b861",
+      "name": "资产skill",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "171ed494ab9a478781a41fd8046bdf81",
+      "name": "双人游戏开场样机展示视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f1a437e83ba4453693336c9e1743afa5",
+      "name": "太素九祭·九宫格故事板（统一版）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "7d1259f47618411fb28a330ad1007e57",
+      "name": "项链真人种草轻奢视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "134de2c3d7da433c8645b645e4ebbfd7",
+      "name": "电商衣帽架陈列图生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4d3285ab06614caabb5f50db5a7dfdea",
+      "name": "高质感耳机数码产品视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a0faa6b645264d7fb7f0a5fcf5cb9c42",
+      "name": "设计图分层拆解器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "54650baf63bb47939739715c6e6232ca",
+      "name": "葵花宝典|  18部爆款获奖心法深度拆解",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1d354c214644438683730e664cc8ca6e",
+      "name": "仙侠云海仙宫视频生成  v2.3",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "32fc58f8ea91453e9b8c5ba21089b23c",
+      "name": "立绘角色设定版",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2e45c7b50f954b828cb04212822e4846",
+      "name": "分镜执行编译器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "75f7c07e8685476ba1c80d6e6db4ff10",
+      "name": "日式吉卜力治愈幻想动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9f087cac88f34607a013e110517b321a",
+      "name": "真实的耳饰产品展示视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6dc0d429c61047cfa8006612bc46b410",
+      "name": "反精致手搓低模原始动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "da74ed8c492a4587927b55214a1413e6",
+      "name": "节拍同步音乐MV生成器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5a805c9ad3eb4ed39c39603121e745f3",
+      "name": "纸艺定格动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "245a248996294c16bf10be9e539eecf8",
+      "name": "一键爆款视频复刻",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "85d040e5bab64a518e3daf5c2820f288",
+      "name": "好莱坞真人短片工坊",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c4f40ae1bc3f441b954f2a30350e3e73",
+      "name": "科技类创意TVC（三）",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "9c76762c4d6b4417be57b17bc03f9622",
+      "name": "美术资产信息与尺寸提取",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e294b908644e4773aa968eb56d5e45f9",
+      "name": "产品素材风格参考生成助手",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "e18ba8b2211b4c4197e6026a972f2180",
+      "name": "角色创造神器",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "686bf87525a24fe488390a5ee9690d4d",
+      "name": "国风IP短片流水线",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "6fdd420dd76740908cb5063f788281fe",
+      "name": "AI 视频分镜提示词专家",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "638cf171a931431db2d567d98efad78f",
+      "name": "东方岩彩MV全流程导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4b4499ff18404b78aef58ce8ee6aa969",
+      "name": "角色街机PK",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "226f6d5fc4824f739731a0fc5594b893",
+      "name": "中式神话复古未来主义影像生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "86863bbbe3a948b8b289dc05ea47ea95",
+      "name": "产品场景海报ssky",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4669f9710fce4a0aad02a269ee7e462b",
+      "name": "乡村甜宠短剧复刻工作流",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "cec874eb88374469a8c5da35b05add68",
+      "name": "品牌卡通广告片制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0446fc9aeede4e338f77ffb1552cdb81",
+      "name": "角色生成SOP-可半自动",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "970f9e9f2cd040ab98cf5c62e6570557",
+      "name": "MGXW-分镜",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8b1144447d8940b58beed6e110e656d3",
+      "name": "单图生成角色设定卡",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "a25a7ae0170c4eb29b2ac69ea639747b",
+      "name": "幽境电影感 3D 图像",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2c811101d53a4f67b47e3d10ae6bafad",
+      "name": "爆款水杯电商广告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "71786674da394663925daf5552fcebb2",
+      "name": "速：服装模特9姿势裂变图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8fb27cc815804b99883501e5ea293a57",
+      "name": "野生失真集国风鎏金神女电影感短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "392cc67a3eb746eb81508f9ccebb375d",
+      "name": "爆款电商短视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5df6ec69d1cb444da41e79681e620b5e",
+      "name": "分镜故事板生成规范",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bf460b2f58c644b0bf001d46e1554c88",
+      "name": "史诗纪实风世界杯夺冠MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "077dcef903324af4a28513c8b1e5b5d2",
+      "name": "专用于女频古风人像生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d3c499e057f2454fad5276f640c3a257",
+      "name": "2.5D厚涂资产生成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c72df56d5f6249edb83bccf19d705e88",
+      "name": "刺客皮肤视觉美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b1dbb0ec6ebb4d698f88ecd8fd5deab1",
+      "name": "中式美学微电影",
+      "reason": "prompt_too_short(13)"
+    },
+    {
+      "templateUuid": "801209ccf2524a4ba05119db17ffba2c",
+      "name": "EDM爆点电子MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c41f9c221afd415385bad785cf52d1bc",
+      "name": "暗黑哥特魔神美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c41effa751904d719de0617e6e54b773",
+      "name": "烬火煌阳圣光美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0e4862ab27564bf0b2b97a0fa6d3f80b",
+      "name": "防晒霜产品广告Vlog生",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "bfff47642a2f4b789d6e796eb1e9051a",
+      "name": "顶级总制片人 | 第一性原理·元认知终结废片抽卡",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "0412885172084273baed45d8c887c14a",
+      "name": "柔光清透产品广告一键生",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f766e4602da443ac87ade4eab188c880",
+      "name": "新海诚动漫电影画风",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "25d75039fcb14164bbe1f1fe1c5bb737",
+      "name": "表情包变小动画",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fe882f37a01a45318174a5b7eeb15bf9",
+      "name": "幽冥幻蝶游戏美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "920c183217e343809c0a2847c385a2cd",
+      "name": "产品电影感广告-各种产品",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "03a9d37ccdbd48a082bbba3686239fee",
+      "name": "东方仙侠风格动漫短片制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5f205afdb04e4c32afdbcfea91666c1b",
+      "name": "人物换装优化检查",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "76d43a6f644241399f68dc8676a11cff",
+      "name": "角色四视图定妆师",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "2b525172f73048fcb22646cf9153288f",
+      "name": "90年代港片武侠预告片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "19a6f92720d846bfa434ee976e22e6a5",
+      "name": "虚空坍缩幽影游戏美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "fde5519d7b9c4b9e9d1b0503e0eb901a",
+      "name": "3D国风短剧",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d77e0368b306484fa15e57221a94e7cf",
+      "name": "暗影瞬袭·单点绝杀高燃游戏美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5ca39fd8d81e43e5aff0af856e0d9d16",
+      "name": "宫崎骏风格动画短片",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "61e3b94cd1244e79a61eaea2f1844fe6",
+      "name": "Q版2D涂鸦萌物MV制作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "b325eaf4f60049f7b72e3e9a3975b719",
+      "name": "通用故事剧本创作",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "accccff31b08472aabb82b93be3ce853",
+      "name": "野生失真集分镜大师V1.5",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "4bdd0855d2bf4c098ab02bf4740439e7",
+      "name": "古风武侠",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c80f97379d87491bb0f1ad3a2f283828",
+      "name": "角色白板说明海报-玄黄",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d7aa7a395fb244dc9c1e0a74f24a359b",
+      "name": "手机实拍服装资产模板",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "1b28dc3dce7d4f598a299e4b44191777",
+      "name": "打斗提示词生成图片、视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "baab8b7e894b4a52ad2a41f5707f66d3",
+      "name": "产品场景合成",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "5c951a2694434b5c873556853942e794",
+      "name": "全能ios风格产品TVC",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "449fe397f5174f9fbe095534316c50dd",
+      "name": "潮流电子产品广告极速剪辑",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8468b238bb5940e1952a20d7070d9342",
+      "name": "穿搭出片｜生活场景视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "c87f902d2f654d50b371fa4242c9dbd4",
+      "name": "3D产品+UI动画导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "516f4b88a8b24e5cbe334ff00c8ae886",
+      "name": "三图合成产品场景图",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "63dbcf2e04a64ea1ad606e5bfca2c205",
+      "name": "电影级剧本分镜导演",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "8a064d7f70c24f3aaea627dfe2be9bcc",
+      "name": "烛龙守夜·人物场景道具锚",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "3d4ff4f9f3db4e6bb0a5eaff75c55346",
+      "name": "一站式完成产品×角色多场景行走视频",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "68e99b0a3ee14b70b47b7d138a0ee7a8",
+      "name": "一键生成法师特效美宣MV",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "d33235946b0240aabc0e52d9895b3588",
+      "name": "少数民族变身打斗特效",
+      "reason": "empty_prompt"
+    },
+    {
+      "templateUuid": "f297ab658f1a4b65819ca6dbb95500b7",
+      "name": "多场景宣发级汽车TVC",
+      "reason": "empty_prompt"
+    }
+  ],
+  "errors": []
+}

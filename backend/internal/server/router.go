@@ -103,7 +103,7 @@ func SetupRouter(
 	}
 
 	// 注册路由
-	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, ipConsistencyService)
+	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, handlers.SkillLibrary, ipConsistencyService)
 
 	return r
 }
@@ -127,6 +127,7 @@ func registerRoutes(
 	redisClient *redis.Client,
 	teamMemberRepo service.TeamMemberRepository,
 	reviewHandler *handler.ReviewHandler,
+	skillLibraryHandler *handler.SkillLibraryHandler,
 	ipConsistencyService *service.IPConsistencyService,
 ) {
 	// 通用路由（健康检查、状态等）
@@ -154,6 +155,9 @@ func registerRoutes(
 	// 审片端点挂在 /v1/reviews（网关 /v1 下是精确路由，不冲突）；建包走登录态。
 	routes.RegisterReviewRoutes(r, reviewHandler, jwtAuth)
 	routes.RegisterReviewPanelRoutes(v1, reviewHandler, jwtAuth, teamMemberRepo)
+
+	// 云端技能库（B1）：只读端点，写入口留给 B2 种子与 B5 投稿流。
+	routes.RegisterSkillLibraryRoutes(v1, skillLibraryHandler, jwtAuth)
 
 	handler.RegisterPageRoutes(v1, cfg.Pricing.DataDir, gin.HandlerFunc(jwtAuth), gin.HandlerFunc(adminAuth), settingService)
 

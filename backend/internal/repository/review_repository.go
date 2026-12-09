@@ -42,6 +42,7 @@ func (r *reviewRepository) Create(ctx context.Context, in *service.Review) error
 		SetManageTokenHash(in.ManageTokenHash).
 		SetTeamID(in.TeamID).
 		SetOwnerUserID(in.OwnerUserID).
+		SetNillableProxyKey(in.ProxyKey).
 		Save(ctx)
 	return err
 }

@@ -86,6 +86,18 @@ type Tx struct {
 	SecuritySecret *SecuritySecretClient
 	// Setting is the client for interacting with the Setting builders.
 	Setting *SettingClient
+	// SkillDefinition is the client for interacting with the SkillDefinition builders.
+	SkillDefinition *SkillDefinitionClient
+	// SkillPack is the client for interacting with the SkillPack builders.
+	SkillPack *SkillPackClient
+	// SkillPackItem is the client for interacting with the SkillPackItem builders.
+	SkillPackItem *SkillPackItemClient
+	// SkillPreset is the client for interacting with the SkillPreset builders.
+	SkillPreset *SkillPresetClient
+	// SkillSubscription is the client for interacting with the SkillSubscription builders.
+	SkillSubscription *SkillSubscriptionClient
+	// SkillWorkflow is the client for interacting with the SkillWorkflow builders.
+	SkillWorkflow *SkillWorkflowClient
 	// SubscriptionPlan is the client for interacting with the SubscriptionPlan builders.
 	SubscriptionPlan *SubscriptionPlanClient
 	// TLSFingerprintProfile is the client for interacting with the TLSFingerprintProfile builders.
@@ -293,6 +305,12 @@ func (tx *Tx) init() {
 	tx.ReviewTarget = NewReviewTargetClient(tx.config)
 	tx.SecuritySecret = NewSecuritySecretClient(tx.config)
 	tx.Setting = NewSettingClient(tx.config)
+	tx.SkillDefinition = NewSkillDefinitionClient(tx.config)
+	tx.SkillPack = NewSkillPackClient(tx.config)
+	tx.SkillPackItem = NewSkillPackItemClient(tx.config)
+	tx.SkillPreset = NewSkillPresetClient(tx.config)
+	tx.SkillSubscription = NewSkillSubscriptionClient(tx.config)
+	tx.SkillWorkflow = NewSkillWorkflowClient(tx.config)
 	tx.SubscriptionPlan = NewSubscriptionPlanClient(tx.config)
 	tx.TLSFingerprintProfile = NewTLSFingerprintProfileClient(tx.config)
 	tx.Team = NewTeamClient(tx.config)
