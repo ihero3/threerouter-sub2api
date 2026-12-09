@@ -94,6 +94,8 @@ type Tx struct {
 	SkillPackItem *SkillPackItemClient
 	// SkillPreset is the client for interacting with the SkillPreset builders.
 	SkillPreset *SkillPresetClient
+	// SkillSubscription is the client for interacting with the SkillSubscription builders.
+	SkillSubscription *SkillSubscriptionClient
 	// SkillWorkflow is the client for interacting with the SkillWorkflow builders.
 	SkillWorkflow *SkillWorkflowClient
 	// SubscriptionPlan is the client for interacting with the SubscriptionPlan builders.
@@ -307,6 +309,7 @@ func (tx *Tx) init() {
 	tx.SkillPack = NewSkillPackClient(tx.config)
 	tx.SkillPackItem = NewSkillPackItemClient(tx.config)
 	tx.SkillPreset = NewSkillPresetClient(tx.config)
+	tx.SkillSubscription = NewSkillSubscriptionClient(tx.config)
 	tx.SkillWorkflow = NewSkillWorkflowClient(tx.config)
 	tx.SubscriptionPlan = NewSubscriptionPlanClient(tx.config)
 	tx.TLSFingerprintProfile = NewTLSFingerprintProfileClient(tx.config)

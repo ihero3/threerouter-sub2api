@@ -233,6 +233,41 @@ func (f *seedFakeRepo) GetPackItemsByItem(_ context.Context, itemType, itemID st
 	return out, nil
 }
 
+// ---- B4 订阅接口：种子命令不订阅任何东西，这里只满足接口 ---------------------
+
+func (f *seedFakeRepo) LatestPackBySlug(_ context.Context, slug string) (*service.SkillPack, error) {
+	for _, entry := range f.packs {
+		if entry.Slug == slug {
+			return entry, nil
+		}
+	}
+	return nil, service.ErrSkillPackNotFound
+}
+
+func (f *seedFakeRepo) ListSubscriptions(context.Context, int64) ([]*service.SkillSubscription, error) {
+	return nil, nil
+}
+
+func (f *seedFakeRepo) GetSubscription(context.Context, int64, string) (*service.SkillSubscription, error) {
+	return nil, nil
+}
+
+func (f *seedFakeRepo) CountSubscriptions(context.Context, int64) (int, error) {
+	return 0, nil
+}
+
+func (f *seedFakeRepo) CreateSubscription(context.Context, *service.SkillSubscription) error {
+	return nil
+}
+
+func (f *seedFakeRepo) UpdateSubscription(context.Context, string, string, string) error {
+	return nil
+}
+
+func (f *seedFakeRepo) DeleteSubscription(context.Context, int64, string) error {
+	return nil
+}
+
 func adminViewer() service.SkillViewer {
 	return service.SkillViewer{UserID: 1, IsAdmin: true}
 }

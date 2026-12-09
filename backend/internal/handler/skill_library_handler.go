@@ -371,3 +371,91 @@ func looksLikeUUID(id string) bool {
 	}
 	return true
 }
+
+// ---- 订阅与同步（B4）--------------------------------------------------------
+
+// subscriptionView 是一条订阅的对外形状。
+//
+// 清单里不放包内容：907 条官方技能全量下发会让面板每次都拉十几 MB。
+// 插件拿 version + fingerprint 就能判断"要不要重新导入"，要内容再取 /packs/:id。
+func subscriptionView(state *service.SkillSubscriptionState) gin.H {
+	sub := state.Subscription
+	view := gin.H{
+		"packSlug":   sub.PackSlug,
+		"available":  state.Available,
+		"subscribed": true,
+	}
+	if !state.Available || state.Pack == nil {
+		// 包已删除或对我不可见：只回 slug，不回名字与内容——名字也可能来自
+		// 我已经看不到的那份条目。记录本身保留，让用户知道"订的东西没了"。
+		return view
+	}
+	view["packId"] = state.Pack.ID
+	view["name"] = state.Pack.Name
+	view["version"] = state.Pack.Version
+	view["visibility"] = state.Pack.Visibility
+	view["teamId"] = state.Pack.TeamID
+	view["fingerprint"] = state.Fingerprint
+	view["counts"] = gin.H{
+		"skills":    state.Counts.Skills,
+		"prompts":   state.Counts.Prompts,
+		"workflows": state.Counts.Workflows,
+	}
+	view["outdated"] = state.Outdated
+	// 订阅时锁定的版本；空表示跟随最新（面板显示"跟随最新"）。
+	view["lockedVersion"] = sub.Version
+	if !sub.UpdatedAt.IsZero() {
+		view["subscribedAt"] = sub.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00")
+	}
+	return view
+}
+
+// Subscribe 订阅 / 取消订阅一个包（幂等）。
+//
+// POST /api/v1/skills/subscribe
+// body: {"packSlug":"official-basic","version":"1.0","subscribed":true}
+//
+// subscribed 省略时按 true 处理；false 等价于取消订阅。
+func (h *SkillLibraryHandler) Subscribe(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	var body service.SubscribeInput
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "INVALID_INPUT", "message": "请求体需要 JSON：{\"packSlug\":\"...\"}",
+		}})
+		return
+	}
+	state, err := h.library.Subscribe(c.Request.Context(), viewer, &body)
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"subscription": subscriptionView(state)})
+}
+
+// Sync 返回我的订阅清单（云端当前版本 + 内容指纹），供插件判断是否需要更新。
+//
+// GET /api/v1/skills/sync
+func (h *SkillLibraryHandler) Sync(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	result, err := h.library.Sync(c.Request.Context(), viewer)
+	if err != nil {
+		writeSkillError(c, err)
+		return
+	}
+	items := make([]gin.H, 0, len(result.Items))
+	for _, state := range result.Items {
+		items = append(items, subscriptionView(state))
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"subscriptions": items,
+		"unavailable":   result.Unavailable,
+		"total":         len(items),
+	})
+}

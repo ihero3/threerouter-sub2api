@@ -26,23 +26,28 @@ import (
 // 冲突返回 ErrSkillEntryConflict、成员顺序按 sort_order。真正的 WHERE 拼装在
 // repository 包（那边由集成/手工验证覆盖），这里只证明 service 与 handler 的行为。
 type fakeSkillRepo struct {
-	definitions map[string]*service.SkillDefinition
-	presets     map[string]*service.SkillPreset
-	workflows   map[string]*service.SkillWorkflow
-	packs       map[string]*service.SkillPack
-	items       map[string][]*service.SkillPackItem
+	definitions   map[string]*service.SkillDefinition
+	presets       map[string]*service.SkillPreset
+	workflows     map[string]*service.SkillWorkflow
+	packs         map[string]*service.SkillPack
+	items         map[string][]*service.SkillPackItem
+	subscriptions map[string]*service.SkillSubscription
 
 	createCalls int
 	updateCalls int
+	// 订阅的写入次数：用来证明"重复订阅同一版本不产生 UPDATE"。
+	subCreateCalls int
+	subUpdateCalls int
 }
 
 func newFakeSkillRepo() *fakeSkillRepo {
 	return &fakeSkillRepo{
-		definitions: map[string]*service.SkillDefinition{},
-		presets:     map[string]*service.SkillPreset{},
-		workflows:   map[string]*service.SkillWorkflow{},
-		packs:       map[string]*service.SkillPack{},
-		items:       map[string][]*service.SkillPackItem{},
+		definitions:   map[string]*service.SkillDefinition{},
+		presets:       map[string]*service.SkillPreset{},
+		workflows:     map[string]*service.SkillWorkflow{},
+		packs:         map[string]*service.SkillPack{},
+		items:         map[string][]*service.SkillPackItem{},
+		subscriptions: map[string]*service.SkillSubscription{},
 	}
 }
 
@@ -169,6 +174,78 @@ func (f *fakeSkillRepo) LatestWorkflowBySlug(_ context.Context, slug string) (*s
 		}
 	}
 	return nil, service.ErrSkillEntryNotFound
+}
+
+func (f *fakeSkillRepo) LatestPackBySlug(_ context.Context, slug string) (*service.SkillPack, error) {
+	var latest *service.SkillPack
+	for _, entry := range f.packs {
+		if entry.Slug != slug {
+			continue
+		}
+		// 与真实仓库同口径：按 updated_at 取最新，不按版本字符串排。
+		if latest == nil || entry.UpdatedAt.After(latest.UpdatedAt) {
+			latest = entry
+		}
+	}
+	if latest == nil {
+		return nil, service.ErrSkillPackNotFound
+	}
+	return latest, nil
+}
+
+// ---- 订阅关系（B4）替身 -----------------------------------------------------
+
+func subscriptionKey(userID int64, packSlug string) string {
+	return fmt.Sprintf("%d/%s", userID, packSlug)
+}
+
+func (f *fakeSkillRepo) ListSubscriptions(_ context.Context, userID int64) ([]*service.SkillSubscription, error) {
+	out := []*service.SkillSubscription{}
+	for _, entry := range f.subscriptions {
+		if entry.UserID == userID {
+			out = append(out, entry)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeSkillRepo) GetSubscription(_ context.Context, userID int64, packSlug string) (*service.SkillSubscription, error) {
+	if entry, ok := f.subscriptions[subscriptionKey(userID, packSlug)]; ok {
+		return entry, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeSkillRepo) CountSubscriptions(_ context.Context, userID int64) (int, error) {
+	count := 0
+	for _, entry := range f.subscriptions {
+		if entry.UserID == userID {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (f *fakeSkillRepo) CreateSubscription(_ context.Context, in *service.SkillSubscription) error {
+	f.subCreateCalls++
+	f.subscriptions[subscriptionKey(in.UserID, in.PackSlug)] = in
+	return nil
+}
+
+func (f *fakeSkillRepo) UpdateSubscription(_ context.Context, id, packID, version string) error {
+	f.subUpdateCalls++
+	for _, entry := range f.subscriptions {
+		if entry.ID == id {
+			entry.PackID, entry.Version = packID, version
+			return nil
+		}
+	}
+	return service.ErrSkillEntryNotFound
+}
+
+func (f *fakeSkillRepo) DeleteSubscription(_ context.Context, userID int64, packSlug string) error {
+	delete(f.subscriptions, subscriptionKey(userID, packSlug))
+	return nil
 }
 
 func (f *fakeSkillRepo) CreateDefinition(_ context.Context, in *service.SkillDefinition) error {

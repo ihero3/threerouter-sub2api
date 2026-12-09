@@ -46,6 +46,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/skillpack"
 	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
 	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
 	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
@@ -2814,6 +2815,68 @@ func init() {
 	// skillpreset.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	skillpreset.IDValidator = func() func(string) error {
 		validators := skillpresetDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	skillsubscriptionFields := schema.SkillSubscription{}.Fields()
+	_ = skillsubscriptionFields
+	// skillsubscriptionDescPackSlug is the schema descriptor for pack_slug field.
+	skillsubscriptionDescPackSlug := skillsubscriptionFields[2].Descriptor()
+	// skillsubscription.PackSlugValidator is a validator for the "pack_slug" field. It is called by the builders before save.
+	skillsubscription.PackSlugValidator = func() func(string) error {
+		validators := skillsubscriptionDescPackSlug.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(pack_slug string) error {
+			for _, fn := range fns {
+				if err := fn(pack_slug); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillsubscriptionDescPackID is the schema descriptor for pack_id field.
+	skillsubscriptionDescPackID := skillsubscriptionFields[3].Descriptor()
+	// skillsubscription.DefaultPackID holds the default value on creation for the pack_id field.
+	skillsubscription.DefaultPackID = skillsubscriptionDescPackID.Default.(string)
+	// skillsubscription.PackIDValidator is a validator for the "pack_id" field. It is called by the builders before save.
+	skillsubscription.PackIDValidator = skillsubscriptionDescPackID.Validators[0].(func(string) error)
+	// skillsubscriptionDescVersion is the schema descriptor for version field.
+	skillsubscriptionDescVersion := skillsubscriptionFields[4].Descriptor()
+	// skillsubscription.DefaultVersion holds the default value on creation for the version field.
+	skillsubscription.DefaultVersion = skillsubscriptionDescVersion.Default.(string)
+	// skillsubscription.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	skillsubscription.VersionValidator = skillsubscriptionDescVersion.Validators[0].(func(string) error)
+	// skillsubscriptionDescCreatedAt is the schema descriptor for created_at field.
+	skillsubscriptionDescCreatedAt := skillsubscriptionFields[5].Descriptor()
+	// skillsubscription.DefaultCreatedAt holds the default value on creation for the created_at field.
+	skillsubscription.DefaultCreatedAt = skillsubscriptionDescCreatedAt.Default.(func() time.Time)
+	// skillsubscriptionDescUpdatedAt is the schema descriptor for updated_at field.
+	skillsubscriptionDescUpdatedAt := skillsubscriptionFields[6].Descriptor()
+	// skillsubscription.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	skillsubscription.DefaultUpdatedAt = skillsubscriptionDescUpdatedAt.Default.(func() time.Time)
+	// skillsubscription.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	skillsubscription.UpdateDefaultUpdatedAt = skillsubscriptionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// skillsubscriptionDescID is the schema descriptor for id field.
+	skillsubscriptionDescID := skillsubscriptionFields[0].Descriptor()
+	// skillsubscription.DefaultID holds the default value on creation for the id field.
+	skillsubscription.DefaultID = skillsubscriptionDescID.Default.(func() string)
+	// skillsubscription.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	skillsubscription.IDValidator = func() func(string) error {
+		validators := skillsubscriptionDescID.Validators
 		fns := [...]func(string) error{
 			validators[0].(func(string) error),
 			validators[1].(func(string) error),

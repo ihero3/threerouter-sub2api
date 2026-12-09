@@ -76,6 +76,9 @@ const (
 	MaxSkillWorkflowBytes         = 512 * 1024
 	MaxSkillPresetFieldCount      = 40
 	MaxSkillPresetFieldLength     = 2_000
+	// MaxSkillSubscriptions 是单个用户能订阅的包数上限。订阅本身只是一行开关，
+	// 但同步接口要逐包装配成员，放开数量等于给自己留一个 O(n) 的慢查询。
+	MaxSkillSubscriptions = 200
 )
 
 // skillVersionPattern 与本地 VERSION_PATTERN 一致：`1` / `1.0` / `2026.12.04` / `1.0.0-beta`。
@@ -265,3 +268,6 @@ func NewSkillPackID() string { return uuid.NewString() }
 
 // NewSkillPackItemID 生成包内成员关系主键。
 func NewSkillPackItemID() string { return uuid.NewString() }
+
+// NewSkillSubscriptionID 生成订阅关系主键。
+func NewSkillSubscriptionID() string { return uuid.NewString() }

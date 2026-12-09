@@ -126,6 +126,9 @@ type SkillPackItem func(*sql.Selector)
 // SkillPreset is the predicate function for skillpreset builders.
 type SkillPreset func(*sql.Selector)
 
+// SkillSubscription is the predicate function for skillsubscription builders.
+type SkillSubscription func(*sql.Selector)
+
 // SkillWorkflow is the predicate function for skillworkflow builders.
 type SkillWorkflow func(*sql.Selector)
 

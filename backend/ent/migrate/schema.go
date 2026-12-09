@@ -2043,6 +2043,34 @@ var (
 			},
 		},
 	}
+	// SkillSubscriptionsColumns holds the columns for the "skill_subscriptions" table.
+	SkillSubscriptionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "pack_slug", Type: field.TypeString, Size: 64},
+		{Name: "pack_id", Type: field.TypeString, Size: 36, Default: ""},
+		{Name: "version", Type: field.TypeString, Size: 20, Default: ""},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// SkillSubscriptionsTable holds the schema information for the "skill_subscriptions" table.
+	SkillSubscriptionsTable = &schema.Table{
+		Name:       "skill_subscriptions",
+		Columns:    SkillSubscriptionsColumns,
+		PrimaryKey: []*schema.Column{SkillSubscriptionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "skillsubscription_user_id_pack_slug",
+				Unique:  true,
+				Columns: []*schema.Column{SkillSubscriptionsColumns[1], SkillSubscriptionsColumns[2]},
+			},
+			{
+				Name:    "skillsubscription_pack_slug",
+				Unique:  false,
+				Columns: []*schema.Column{SkillSubscriptionsColumns[2]},
+			},
+		},
+	}
 	// SkillWorkflowsColumns holds the columns for the "skill_workflows" table.
 	SkillWorkflowsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString, Size: 36},
@@ -3192,6 +3220,7 @@ var (
 		SkillPacksTable,
 		SkillPackItemsTable,
 		SkillPresetsTable,
+		SkillSubscriptionsTable,
 		SkillWorkflowsTable,
 		SubscriptionPlansTable,
 		TLSFingerprintProfilesTable,
@@ -3365,6 +3394,9 @@ func init() {
 	}
 	SkillPresetsTable.Annotation = &entsql.Annotation{
 		Table: "skill_presets",
+	}
+	SkillSubscriptionsTable.Annotation = &entsql.Annotation{
+		Table: "skill_subscriptions",
 	}
 	SkillWorkflowsTable.Annotation = &entsql.Annotation{
 		Table: "skill_workflows",

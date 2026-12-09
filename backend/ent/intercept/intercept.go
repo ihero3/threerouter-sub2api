@@ -49,6 +49,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/skillpack"
 	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
 	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
 	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
@@ -1208,6 +1209,33 @@ func (f TraverseSkillPreset) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.SkillPresetQuery", q)
 }
 
+// The SkillSubscriptionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type SkillSubscriptionFunc func(context.Context, *ent.SkillSubscriptionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f SkillSubscriptionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.SkillSubscriptionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SkillSubscriptionQuery", q)
+}
+
+// The TraverseSkillSubscription type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseSkillSubscription func(context.Context, *ent.SkillSubscriptionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseSkillSubscription) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseSkillSubscription) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.SkillSubscriptionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.SkillSubscriptionQuery", q)
+}
+
 // The SkillWorkflowFunc type is an adapter to allow the use of ordinary function as a Querier.
 type SkillWorkflowFunc func(context.Context, *ent.SkillWorkflowQuery) (ent.Value, error)
 
@@ -1858,6 +1886,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.SkillPackItemQuery, predicate.SkillPackItem, skillpackitem.OrderOption]{typ: ent.TypeSkillPackItem, tq: q}, nil
 	case *ent.SkillPresetQuery:
 		return &query[*ent.SkillPresetQuery, predicate.SkillPreset, skillpreset.OrderOption]{typ: ent.TypeSkillPreset, tq: q}, nil
+	case *ent.SkillSubscriptionQuery:
+		return &query[*ent.SkillSubscriptionQuery, predicate.SkillSubscription, skillsubscription.OrderOption]{typ: ent.TypeSkillSubscription, tq: q}, nil
 	case *ent.SkillWorkflowQuery:
 		return &query[*ent.SkillWorkflowQuery, predicate.SkillWorkflow, skillworkflow.OrderOption]{typ: ent.TypeSkillWorkflow, tq: q}, nil
 	case *ent.SubscriptionPlanQuery:

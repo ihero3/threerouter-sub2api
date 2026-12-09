@@ -194,6 +194,16 @@ type SkillLibraryRepository interface {
 	LatestDefinitionBySlug(ctx context.Context, slug string) (*SkillDefinition, error)
 	LatestPresetBySlug(ctx context.Context, slug string) (*SkillPreset, error)
 	LatestWorkflowBySlug(ctx context.Context, slug string) (*SkillWorkflow, error)
+	LatestPackBySlug(ctx context.Context, slug string) (*SkillPack, error)
+
+	// 订阅关系（B4）。业务键是 (user_id, pack_slug)，同一用户对同一个包只有一行。
+	ListSubscriptions(ctx context.Context, userID int64) ([]*SkillSubscription, error)
+	// GetSubscription 在没订阅时返回 (nil, nil)——"没订阅"是正常状态，不是错误。
+	GetSubscription(ctx context.Context, userID int64, packSlug string) (*SkillSubscription, error)
+	CountSubscriptions(ctx context.Context, userID int64) (int, error)
+	CreateSubscription(ctx context.Context, in *SkillSubscription) error
+	UpdateSubscription(ctx context.Context, id, packID, version string) error
+	DeleteSubscription(ctx context.Context, userID int64, packSlug string) error
 
 	CreateDefinition(ctx context.Context, in *SkillDefinition) error
 	UpdateDefinitionContent(ctx context.Context, id, name, description, prompt, hash string) error

@@ -55,6 +55,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/skillpack"
 	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
 	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
 	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
@@ -165,6 +166,8 @@ type Client struct {
 	SkillPackItem *SkillPackItemClient
 	// SkillPreset is the client for interacting with the SkillPreset builders.
 	SkillPreset *SkillPresetClient
+	// SkillSubscription is the client for interacting with the SkillSubscription builders.
+	SkillSubscription *SkillSubscriptionClient
 	// SkillWorkflow is the client for interacting with the SkillWorkflow builders.
 	SkillWorkflow *SkillWorkflowClient
 	// SubscriptionPlan is the client for interacting with the SubscriptionPlan builders.
@@ -258,6 +261,7 @@ func (c *Client) init() {
 	c.SkillPack = NewSkillPackClient(c.config)
 	c.SkillPackItem = NewSkillPackItemClient(c.config)
 	c.SkillPreset = NewSkillPresetClient(c.config)
+	c.SkillSubscription = NewSkillSubscriptionClient(c.config)
 	c.SkillWorkflow = NewSkillWorkflowClient(c.config)
 	c.SubscriptionPlan = NewSubscriptionPlanClient(c.config)
 	c.TLSFingerprintProfile = NewTLSFingerprintProfileClient(c.config)
@@ -411,6 +415,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		SkillPack:                     NewSkillPackClient(cfg),
 		SkillPackItem:                 NewSkillPackItemClient(cfg),
 		SkillPreset:                   NewSkillPresetClient(cfg),
+		SkillSubscription:             NewSkillSubscriptionClient(cfg),
 		SkillWorkflow:                 NewSkillWorkflowClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
 		TLSFingerprintProfile:         NewTLSFingerprintProfileClient(cfg),
@@ -491,6 +496,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		SkillPack:                     NewSkillPackClient(cfg),
 		SkillPackItem:                 NewSkillPackItemClient(cfg),
 		SkillPreset:                   NewSkillPresetClient(cfg),
+		SkillSubscription:             NewSkillSubscriptionClient(cfg),
 		SkillWorkflow:                 NewSkillWorkflowClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
 		TLSFingerprintProfile:         NewTLSFingerprintProfileClient(cfg),
@@ -551,12 +557,12 @@ func (c *Client) Use(hooks ...Hook) {
 		c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
 		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
 		c.SkillDefinition, c.SkillPack, c.SkillPackItem, c.SkillPreset,
-		c.SkillWorkflow, c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team,
-		c.TeamAuditLog, c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
-		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
-		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
-		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
-		c.UserSubscription, c.VideoTask,
+		c.SkillSubscription, c.SkillWorkflow, c.SubscriptionPlan,
+		c.TLSFingerprintProfile, c.Team, c.TeamAuditLog, c.TeamMember,
+		c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily, c.TeamUsageModelDaily,
+		c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage, c.UsageCleanupTask,
+		c.UsageLog, c.User, c.UserAllowedGroup, c.UserAttributeDefinition,
+		c.UserAttributeValue, c.UserPlatformQuota, c.UserSubscription, c.VideoTask,
 	} {
 		n.Use(hooks...)
 	}
@@ -576,12 +582,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
 		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
 		c.SkillDefinition, c.SkillPack, c.SkillPackItem, c.SkillPreset,
-		c.SkillWorkflow, c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team,
-		c.TeamAuditLog, c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
-		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
-		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
-		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
-		c.UserSubscription, c.VideoTask,
+		c.SkillSubscription, c.SkillWorkflow, c.SubscriptionPlan,
+		c.TLSFingerprintProfile, c.Team, c.TeamAuditLog, c.TeamMember,
+		c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily, c.TeamUsageModelDaily,
+		c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage, c.UsageCleanupTask,
+		c.UsageLog, c.User, c.UserAllowedGroup, c.UserAttributeDefinition,
+		c.UserAttributeValue, c.UserPlatformQuota, c.UserSubscription, c.VideoTask,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -670,6 +676,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.SkillPackItem.mutate(ctx, m)
 	case *SkillPresetMutation:
 		return c.SkillPreset.mutate(ctx, m)
+	case *SkillSubscriptionMutation:
+		return c.SkillSubscription.mutate(ctx, m)
 	case *SkillWorkflowMutation:
 		return c.SkillWorkflow.mutate(ctx, m)
 	case *SubscriptionPlanMutation:
@@ -6946,6 +6954,139 @@ func (c *SkillPresetClient) mutate(ctx context.Context, m *SkillPresetMutation) 
 	}
 }
 
+// SkillSubscriptionClient is a client for the SkillSubscription schema.
+type SkillSubscriptionClient struct {
+	config
+}
+
+// NewSkillSubscriptionClient returns a client for the SkillSubscription from the given config.
+func NewSkillSubscriptionClient(c config) *SkillSubscriptionClient {
+	return &SkillSubscriptionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `skillsubscription.Hooks(f(g(h())))`.
+func (c *SkillSubscriptionClient) Use(hooks ...Hook) {
+	c.hooks.SkillSubscription = append(c.hooks.SkillSubscription, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `skillsubscription.Intercept(f(g(h())))`.
+func (c *SkillSubscriptionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SkillSubscription = append(c.inters.SkillSubscription, interceptors...)
+}
+
+// Create returns a builder for creating a SkillSubscription entity.
+func (c *SkillSubscriptionClient) Create() *SkillSubscriptionCreate {
+	mutation := newSkillSubscriptionMutation(c.config, OpCreate)
+	return &SkillSubscriptionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SkillSubscription entities.
+func (c *SkillSubscriptionClient) CreateBulk(builders ...*SkillSubscriptionCreate) *SkillSubscriptionCreateBulk {
+	return &SkillSubscriptionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SkillSubscriptionClient) MapCreateBulk(slice any, setFunc func(*SkillSubscriptionCreate, int)) *SkillSubscriptionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SkillSubscriptionCreateBulk{err: fmt.Errorf("calling to SkillSubscriptionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SkillSubscriptionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SkillSubscriptionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SkillSubscription.
+func (c *SkillSubscriptionClient) Update() *SkillSubscriptionUpdate {
+	mutation := newSkillSubscriptionMutation(c.config, OpUpdate)
+	return &SkillSubscriptionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SkillSubscriptionClient) UpdateOne(_m *SkillSubscription) *SkillSubscriptionUpdateOne {
+	mutation := newSkillSubscriptionMutation(c.config, OpUpdateOne, withSkillSubscription(_m))
+	return &SkillSubscriptionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SkillSubscriptionClient) UpdateOneID(id string) *SkillSubscriptionUpdateOne {
+	mutation := newSkillSubscriptionMutation(c.config, OpUpdateOne, withSkillSubscriptionID(id))
+	return &SkillSubscriptionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SkillSubscription.
+func (c *SkillSubscriptionClient) Delete() *SkillSubscriptionDelete {
+	mutation := newSkillSubscriptionMutation(c.config, OpDelete)
+	return &SkillSubscriptionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SkillSubscriptionClient) DeleteOne(_m *SkillSubscription) *SkillSubscriptionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SkillSubscriptionClient) DeleteOneID(id string) *SkillSubscriptionDeleteOne {
+	builder := c.Delete().Where(skillsubscription.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SkillSubscriptionDeleteOne{builder}
+}
+
+// Query returns a query builder for SkillSubscription.
+func (c *SkillSubscriptionClient) Query() *SkillSubscriptionQuery {
+	return &SkillSubscriptionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSkillSubscription},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SkillSubscription entity by its id.
+func (c *SkillSubscriptionClient) Get(ctx context.Context, id string) (*SkillSubscription, error) {
+	return c.Query().Where(skillsubscription.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SkillSubscriptionClient) GetX(ctx context.Context, id string) *SkillSubscription {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SkillSubscriptionClient) Hooks() []Hook {
+	return c.hooks.SkillSubscription
+}
+
+// Interceptors returns the client interceptors.
+func (c *SkillSubscriptionClient) Interceptors() []Interceptor {
+	return c.inters.SkillSubscription
+}
+
+func (c *SkillSubscriptionClient) mutate(ctx context.Context, m *SkillSubscriptionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SkillSubscriptionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SkillSubscriptionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SkillSubscriptionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SkillSubscriptionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SkillSubscription mutation op: %q", m.Op())
+	}
+}
+
 // SkillWorkflowClient is a client for the SkillWorkflow schema.
 type SkillWorkflowClient struct {
 	config
@@ -10655,7 +10796,7 @@ type (
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
 		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review,
 		ReviewNote, ReviewTarget, SecuritySecret, Setting, SkillDefinition, SkillPack,
-		SkillPackItem, SkillPreset, SkillWorkflow, SubscriptionPlan,
+		SkillPackItem, SkillPreset, SkillSubscription, SkillWorkflow, SubscriptionPlan,
 		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
 		TeamUsageDeptDaily, TeamUsageModelDaily, TeamUsageTeamDaily, Ticket,
 		TicketMessage, UsageCleanupTask, UsageLog, User, UserAllowedGroup,
@@ -10671,7 +10812,7 @@ type (
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
 		PendingAuthSession, PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review,
 		ReviewNote, ReviewTarget, SecuritySecret, Setting, SkillDefinition, SkillPack,
-		SkillPackItem, SkillPreset, SkillWorkflow, SubscriptionPlan,
+		SkillPackItem, SkillPreset, SkillSubscription, SkillWorkflow, SubscriptionPlan,
 		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
 		TeamUsageDeptDaily, TeamUsageModelDaily, TeamUsageTeamDaily, Ticket,
 		TicketMessage, UsageCleanupTask, UsageLog, User, UserAllowedGroup,

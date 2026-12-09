@@ -9,6 +9,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/skillpack"
 	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
 	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillsubscription"
 	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -681,5 +682,98 @@ func packFromEnt(entity *dbent.SkillPack) *service.SkillPack {
 		Labels:       entity.Labels,
 		CreatedAt:    entity.CreatedAt,
 		UpdatedAt:    entity.UpdatedAt,
+	}
+}
+
+// LatestPackBySlug 取该 slug 最近更新的那一版（与 Latest*BySlug 口径一致：
+// 不按版本字符串排序，"1.10" < "1.9" 会排错，语义化版本比较不在这里做）。
+func (r *skillLibraryRepository) LatestPackBySlug(ctx context.Context, slug string) (*service.SkillPack, error) {
+	client := clientFromContext(ctx, r.client)
+	entity, err := client.SkillPack.Query().
+		Where(skillpack.SlugEQ(slug)).
+		Order(dbent.Desc(skillpack.FieldUpdatedAt)).
+		First(ctx)
+	if err != nil {
+		if dbent.IsNotFound(err) {
+			return nil, service.ErrSkillPackNotFound
+		}
+		return nil, err
+	}
+	return packFromEnt(entity), nil
+}
+
+// ---- 订阅关系（B4）----------------------------------------------------------
+
+func (r *skillLibraryRepository) ListSubscriptions(ctx context.Context, userID int64) ([]*service.SkillSubscription, error) {
+	client := clientFromContext(ctx, r.client)
+	entities, err := client.SkillSubscription.Query().
+		Where(skillsubscription.UserIDEQ(userID)).
+		Order(dbent.Asc(skillsubscription.FieldPackSlug)).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*service.SkillSubscription, 0, len(entities))
+	for _, entity := range entities {
+		out = append(out, subscriptionFromEnt(entity))
+	}
+	return out, nil
+}
+
+func (r *skillLibraryRepository) GetSubscription(ctx context.Context, userID int64, packSlug string) (*service.SkillSubscription, error) {
+	client := clientFromContext(ctx, r.client)
+	entity, err := client.SkillSubscription.Query().
+		Where(skillsubscription.UserIDEQ(userID), skillsubscription.PackSlugEQ(packSlug)).
+		First(ctx)
+	if err != nil {
+		if dbent.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return subscriptionFromEnt(entity), nil
+}
+
+func (r *skillLibraryRepository) CountSubscriptions(ctx context.Context, userID int64) (int, error) {
+	client := clientFromContext(ctx, r.client)
+	return client.SkillSubscription.Query().Where(skillsubscription.UserIDEQ(userID)).Count(ctx)
+}
+
+func (r *skillLibraryRepository) CreateSubscription(ctx context.Context, in *service.SkillSubscription) error {
+	client := clientFromContext(ctx, r.client)
+	return client.SkillSubscription.Create().
+		SetID(in.ID).
+		SetUserID(in.UserID).
+		SetPackSlug(in.PackSlug).
+		SetPackID(in.PackID).
+		SetVersion(in.Version).
+		Exec(ctx)
+}
+
+func (r *skillLibraryRepository) UpdateSubscription(ctx context.Context, id, packID, version string) error {
+	client := clientFromContext(ctx, r.client)
+	return client.SkillSubscription.UpdateOneID(id).
+		SetPackID(packID).
+		SetVersion(version).
+		Exec(ctx)
+}
+
+func (r *skillLibraryRepository) DeleteSubscription(ctx context.Context, userID int64, packSlug string) error {
+	client := clientFromContext(ctx, r.client)
+	_, err := client.SkillSubscription.Delete().
+		Where(skillsubscription.UserIDEQ(userID), skillsubscription.PackSlugEQ(packSlug)).
+		Exec(ctx)
+	return err
+}
+
+func subscriptionFromEnt(entity *dbent.SkillSubscription) *service.SkillSubscription {
+	return &service.SkillSubscription{
+		ID:        entity.ID,
+		UserID:    entity.UserID,
+		PackSlug:  entity.PackSlug,
+		PackID:    entity.PackID,
+		Version:   entity.Version,
+		CreatedAt: entity.CreatedAt,
+		UpdatedAt: entity.UpdatedAt,
 	}
 }
