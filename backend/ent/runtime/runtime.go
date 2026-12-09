@@ -42,6 +42,11 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/schema"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
+	"github.com/Wei-Shaw/sub2api/ent/skilldefinition"
+	"github.com/Wei-Shaw/sub2api/ent/skillpack"
+	"github.com/Wei-Shaw/sub2api/ent/skillpackitem"
+	"github.com/Wei-Shaw/sub2api/ent/skillpreset"
+	"github.com/Wei-Shaw/sub2api/ent/skillworkflow"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/team"
 	"github.com/Wei-Shaw/sub2api/ent/teamauditlog"
@@ -2390,6 +2395,558 @@ func init() {
 	setting.DefaultUpdatedAt = settingDescUpdatedAt.Default.(func() time.Time)
 	// setting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	setting.UpdateDefaultUpdatedAt = settingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	skilldefinitionFields := schema.SkillDefinition{}.Fields()
+	_ = skilldefinitionFields
+	// skilldefinitionDescSlug is the schema descriptor for slug field.
+	skilldefinitionDescSlug := skilldefinitionFields[1].Descriptor()
+	// skilldefinition.SlugValidator is a validator for the "slug" field. It is called by the builders before save.
+	skilldefinition.SlugValidator = func() func(string) error {
+		validators := skilldefinitionDescSlug.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(slug string) error {
+			for _, fn := range fns {
+				if err := fn(slug); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skilldefinitionDescKind is the schema descriptor for kind field.
+	skilldefinitionDescKind := skilldefinitionFields[2].Descriptor()
+	// skilldefinition.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	skilldefinition.KindValidator = func() func(string) error {
+		validators := skilldefinitionDescKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(kind string) error {
+			for _, fn := range fns {
+				if err := fn(kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skilldefinitionDescName is the schema descriptor for name field.
+	skilldefinitionDescName := skilldefinitionFields[3].Descriptor()
+	// skilldefinition.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	skilldefinition.NameValidator = skilldefinitionDescName.Validators[0].(func(string) error)
+	// skilldefinitionDescDescription is the schema descriptor for description field.
+	skilldefinitionDescDescription := skilldefinitionFields[4].Descriptor()
+	// skilldefinition.DefaultDescription holds the default value on creation for the description field.
+	skilldefinition.DefaultDescription = skilldefinitionDescDescription.Default.(string)
+	// skilldefinitionDescPrompt is the schema descriptor for prompt field.
+	skilldefinitionDescPrompt := skilldefinitionFields[5].Descriptor()
+	// skilldefinition.PromptValidator is a validator for the "prompt" field. It is called by the builders before save.
+	skilldefinition.PromptValidator = skilldefinitionDescPrompt.Validators[0].(func(string) error)
+	// skilldefinitionDescVersion is the schema descriptor for version field.
+	skilldefinitionDescVersion := skilldefinitionFields[6].Descriptor()
+	// skilldefinition.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	skilldefinition.VersionValidator = func() func(string) error {
+		validators := skilldefinitionDescVersion.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(version string) error {
+			for _, fn := range fns {
+				if err := fn(version); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skilldefinitionDescContentSha256 is the schema descriptor for content_sha256 field.
+	skilldefinitionDescContentSha256 := skilldefinitionFields[7].Descriptor()
+	// skilldefinition.ContentSha256Validator is a validator for the "content_sha256" field. It is called by the builders before save.
+	skilldefinition.ContentSha256Validator = func() func(string) error {
+		validators := skilldefinitionDescContentSha256.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(content_sha256 string) error {
+			for _, fn := range fns {
+				if err := fn(content_sha256); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skilldefinitionDescVisibility is the schema descriptor for visibility field.
+	skilldefinitionDescVisibility := skilldefinitionFields[8].Descriptor()
+	// skilldefinition.DefaultVisibility holds the default value on creation for the visibility field.
+	skilldefinition.DefaultVisibility = skilldefinitionDescVisibility.Default.(string)
+	// skilldefinition.VisibilityValidator is a validator for the "visibility" field. It is called by the builders before save.
+	skilldefinition.VisibilityValidator = skilldefinitionDescVisibility.Validators[0].(func(string) error)
+	// skilldefinitionDescOrigin is the schema descriptor for origin field.
+	skilldefinitionDescOrigin := skilldefinitionFields[11].Descriptor()
+	// skilldefinition.DefaultOrigin holds the default value on creation for the origin field.
+	skilldefinition.DefaultOrigin = skilldefinitionDescOrigin.Default.(string)
+	// skilldefinition.OriginValidator is a validator for the "origin" field. It is called by the builders before save.
+	skilldefinition.OriginValidator = skilldefinitionDescOrigin.Validators[0].(func(string) error)
+	// skilldefinitionDescCreatedAt is the schema descriptor for created_at field.
+	skilldefinitionDescCreatedAt := skilldefinitionFields[14].Descriptor()
+	// skilldefinition.DefaultCreatedAt holds the default value on creation for the created_at field.
+	skilldefinition.DefaultCreatedAt = skilldefinitionDescCreatedAt.Default.(func() time.Time)
+	// skilldefinitionDescUpdatedAt is the schema descriptor for updated_at field.
+	skilldefinitionDescUpdatedAt := skilldefinitionFields[15].Descriptor()
+	// skilldefinition.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	skilldefinition.DefaultUpdatedAt = skilldefinitionDescUpdatedAt.Default.(func() time.Time)
+	// skilldefinition.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	skilldefinition.UpdateDefaultUpdatedAt = skilldefinitionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// skilldefinitionDescID is the schema descriptor for id field.
+	skilldefinitionDescID := skilldefinitionFields[0].Descriptor()
+	// skilldefinition.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	skilldefinition.IDValidator = func() func(string) error {
+		validators := skilldefinitionDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	skillpackFields := schema.SkillPack{}.Fields()
+	_ = skillpackFields
+	// skillpackDescSlug is the schema descriptor for slug field.
+	skillpackDescSlug := skillpackFields[1].Descriptor()
+	// skillpack.SlugValidator is a validator for the "slug" field. It is called by the builders before save.
+	skillpack.SlugValidator = func() func(string) error {
+		validators := skillpackDescSlug.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(slug string) error {
+			for _, fn := range fns {
+				if err := fn(slug); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpackDescName is the schema descriptor for name field.
+	skillpackDescName := skillpackFields[2].Descriptor()
+	// skillpack.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	skillpack.NameValidator = func() func(string) error {
+		validators := skillpackDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpackDescDescription is the schema descriptor for description field.
+	skillpackDescDescription := skillpackFields[3].Descriptor()
+	// skillpack.DefaultDescription holds the default value on creation for the description field.
+	skillpack.DefaultDescription = skillpackDescDescription.Default.(string)
+	// skillpackDescVersion is the schema descriptor for version field.
+	skillpackDescVersion := skillpackFields[4].Descriptor()
+	// skillpack.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	skillpack.VersionValidator = func() func(string) error {
+		validators := skillpackDescVersion.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(version string) error {
+			for _, fn := range fns {
+				if err := fn(version); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpackDescVisibility is the schema descriptor for visibility field.
+	skillpackDescVisibility := skillpackFields[5].Descriptor()
+	// skillpack.DefaultVisibility holds the default value on creation for the visibility field.
+	skillpack.DefaultVisibility = skillpackDescVisibility.Default.(string)
+	// skillpack.VisibilityValidator is a validator for the "visibility" field. It is called by the builders before save.
+	skillpack.VisibilityValidator = skillpackDescVisibility.Validators[0].(func(string) error)
+	// skillpackDescOrigin is the schema descriptor for origin field.
+	skillpackDescOrigin := skillpackFields[8].Descriptor()
+	// skillpack.DefaultOrigin holds the default value on creation for the origin field.
+	skillpack.DefaultOrigin = skillpackDescOrigin.Default.(string)
+	// skillpack.OriginValidator is a validator for the "origin" field. It is called by the builders before save.
+	skillpack.OriginValidator = skillpackDescOrigin.Validators[0].(func(string) error)
+	// skillpackDescCreatedAt is the schema descriptor for created_at field.
+	skillpackDescCreatedAt := skillpackFields[10].Descriptor()
+	// skillpack.DefaultCreatedAt holds the default value on creation for the created_at field.
+	skillpack.DefaultCreatedAt = skillpackDescCreatedAt.Default.(func() time.Time)
+	// skillpackDescUpdatedAt is the schema descriptor for updated_at field.
+	skillpackDescUpdatedAt := skillpackFields[11].Descriptor()
+	// skillpack.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	skillpack.DefaultUpdatedAt = skillpackDescUpdatedAt.Default.(func() time.Time)
+	// skillpack.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	skillpack.UpdateDefaultUpdatedAt = skillpackDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// skillpackDescID is the schema descriptor for id field.
+	skillpackDescID := skillpackFields[0].Descriptor()
+	// skillpack.DefaultID holds the default value on creation for the id field.
+	skillpack.DefaultID = skillpackDescID.Default.(func() string)
+	// skillpack.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	skillpack.IDValidator = func() func(string) error {
+		validators := skillpackDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	skillpackitemFields := schema.SkillPackItem{}.Fields()
+	_ = skillpackitemFields
+	// skillpackitemDescPackID is the schema descriptor for pack_id field.
+	skillpackitemDescPackID := skillpackitemFields[1].Descriptor()
+	// skillpackitem.PackIDValidator is a validator for the "pack_id" field. It is called by the builders before save.
+	skillpackitem.PackIDValidator = func() func(string) error {
+		validators := skillpackitemDescPackID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(pack_id string) error {
+			for _, fn := range fns {
+				if err := fn(pack_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpackitemDescItemType is the schema descriptor for item_type field.
+	skillpackitemDescItemType := skillpackitemFields[2].Descriptor()
+	// skillpackitem.ItemTypeValidator is a validator for the "item_type" field. It is called by the builders before save.
+	skillpackitem.ItemTypeValidator = func() func(string) error {
+		validators := skillpackitemDescItemType.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(item_type string) error {
+			for _, fn := range fns {
+				if err := fn(item_type); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpackitemDescItemID is the schema descriptor for item_id field.
+	skillpackitemDescItemID := skillpackitemFields[3].Descriptor()
+	// skillpackitem.ItemIDValidator is a validator for the "item_id" field. It is called by the builders before save.
+	skillpackitem.ItemIDValidator = func() func(string) error {
+		validators := skillpackitemDescItemID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(item_id string) error {
+			for _, fn := range fns {
+				if err := fn(item_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpackitemDescSortOrder is the schema descriptor for sort_order field.
+	skillpackitemDescSortOrder := skillpackitemFields[4].Descriptor()
+	// skillpackitem.DefaultSortOrder holds the default value on creation for the sort_order field.
+	skillpackitem.DefaultSortOrder = skillpackitemDescSortOrder.Default.(int)
+	// skillpackitem.SortOrderValidator is a validator for the "sort_order" field. It is called by the builders before save.
+	skillpackitem.SortOrderValidator = skillpackitemDescSortOrder.Validators[0].(func(int) error)
+	// skillpackitemDescID is the schema descriptor for id field.
+	skillpackitemDescID := skillpackitemFields[0].Descriptor()
+	// skillpackitem.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	skillpackitem.IDValidator = func() func(string) error {
+		validators := skillpackitemDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	skillpresetFields := schema.SkillPreset{}.Fields()
+	_ = skillpresetFields
+	// skillpresetDescSlug is the schema descriptor for slug field.
+	skillpresetDescSlug := skillpresetFields[1].Descriptor()
+	// skillpreset.SlugValidator is a validator for the "slug" field. It is called by the builders before save.
+	skillpreset.SlugValidator = func() func(string) error {
+		validators := skillpresetDescSlug.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(slug string) error {
+			for _, fn := range fns {
+				if err := fn(slug); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpresetDescName is the schema descriptor for name field.
+	skillpresetDescName := skillpresetFields[2].Descriptor()
+	// skillpreset.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	skillpreset.NameValidator = func() func(string) error {
+		validators := skillpresetDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpresetDescText is the schema descriptor for text field.
+	skillpresetDescText := skillpresetFields[3].Descriptor()
+	// skillpreset.TextValidator is a validator for the "text" field. It is called by the builders before save.
+	skillpreset.TextValidator = skillpresetDescText.Validators[0].(func(string) error)
+	// skillpresetDescCategory is the schema descriptor for category field.
+	skillpresetDescCategory := skillpresetFields[4].Descriptor()
+	// skillpreset.CategoryValidator is a validator for the "category" field. It is called by the builders before save.
+	skillpreset.CategoryValidator = skillpresetDescCategory.Validators[0].(func(string) error)
+	// skillpresetDescVersion is the schema descriptor for version field.
+	skillpresetDescVersion := skillpresetFields[6].Descriptor()
+	// skillpreset.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	skillpreset.VersionValidator = func() func(string) error {
+		validators := skillpresetDescVersion.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(version string) error {
+			for _, fn := range fns {
+				if err := fn(version); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpresetDescContentSha256 is the schema descriptor for content_sha256 field.
+	skillpresetDescContentSha256 := skillpresetFields[7].Descriptor()
+	// skillpreset.ContentSha256Validator is a validator for the "content_sha256" field. It is called by the builders before save.
+	skillpreset.ContentSha256Validator = func() func(string) error {
+		validators := skillpresetDescContentSha256.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(content_sha256 string) error {
+			for _, fn := range fns {
+				if err := fn(content_sha256); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillpresetDescVisibility is the schema descriptor for visibility field.
+	skillpresetDescVisibility := skillpresetFields[8].Descriptor()
+	// skillpreset.DefaultVisibility holds the default value on creation for the visibility field.
+	skillpreset.DefaultVisibility = skillpresetDescVisibility.Default.(string)
+	// skillpreset.VisibilityValidator is a validator for the "visibility" field. It is called by the builders before save.
+	skillpreset.VisibilityValidator = skillpresetDescVisibility.Validators[0].(func(string) error)
+	// skillpresetDescOrigin is the schema descriptor for origin field.
+	skillpresetDescOrigin := skillpresetFields[11].Descriptor()
+	// skillpreset.DefaultOrigin holds the default value on creation for the origin field.
+	skillpreset.DefaultOrigin = skillpresetDescOrigin.Default.(string)
+	// skillpreset.OriginValidator is a validator for the "origin" field. It is called by the builders before save.
+	skillpreset.OriginValidator = skillpresetDescOrigin.Validators[0].(func(string) error)
+	// skillpresetDescCreatedAt is the schema descriptor for created_at field.
+	skillpresetDescCreatedAt := skillpresetFields[14].Descriptor()
+	// skillpreset.DefaultCreatedAt holds the default value on creation for the created_at field.
+	skillpreset.DefaultCreatedAt = skillpresetDescCreatedAt.Default.(func() time.Time)
+	// skillpresetDescUpdatedAt is the schema descriptor for updated_at field.
+	skillpresetDescUpdatedAt := skillpresetFields[15].Descriptor()
+	// skillpreset.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	skillpreset.DefaultUpdatedAt = skillpresetDescUpdatedAt.Default.(func() time.Time)
+	// skillpreset.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	skillpreset.UpdateDefaultUpdatedAt = skillpresetDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// skillpresetDescID is the schema descriptor for id field.
+	skillpresetDescID := skillpresetFields[0].Descriptor()
+	// skillpreset.DefaultID holds the default value on creation for the id field.
+	skillpreset.DefaultID = skillpresetDescID.Default.(func() string)
+	// skillpreset.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	skillpreset.IDValidator = func() func(string) error {
+		validators := skillpresetDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	skillworkflowFields := schema.SkillWorkflow{}.Fields()
+	_ = skillworkflowFields
+	// skillworkflowDescSlug is the schema descriptor for slug field.
+	skillworkflowDescSlug := skillworkflowFields[1].Descriptor()
+	// skillworkflow.SlugValidator is a validator for the "slug" field. It is called by the builders before save.
+	skillworkflow.SlugValidator = func() func(string) error {
+		validators := skillworkflowDescSlug.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(slug string) error {
+			for _, fn := range fns {
+				if err := fn(slug); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillworkflowDescName is the schema descriptor for name field.
+	skillworkflowDescName := skillworkflowFields[2].Descriptor()
+	// skillworkflow.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	skillworkflow.NameValidator = func() func(string) error {
+		validators := skillworkflowDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillworkflowDescDescription is the schema descriptor for description field.
+	skillworkflowDescDescription := skillworkflowFields[3].Descriptor()
+	// skillworkflow.DefaultDescription holds the default value on creation for the description field.
+	skillworkflow.DefaultDescription = skillworkflowDescDescription.Default.(string)
+	// skillworkflowDescVersion is the schema descriptor for version field.
+	skillworkflowDescVersion := skillworkflowFields[6].Descriptor()
+	// skillworkflow.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	skillworkflow.VersionValidator = func() func(string) error {
+		validators := skillworkflowDescVersion.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(version string) error {
+			for _, fn := range fns {
+				if err := fn(version); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillworkflowDescContentSha256 is the schema descriptor for content_sha256 field.
+	skillworkflowDescContentSha256 := skillworkflowFields[7].Descriptor()
+	// skillworkflow.ContentSha256Validator is a validator for the "content_sha256" field. It is called by the builders before save.
+	skillworkflow.ContentSha256Validator = func() func(string) error {
+		validators := skillworkflowDescContentSha256.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(content_sha256 string) error {
+			for _, fn := range fns {
+				if err := fn(content_sha256); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// skillworkflowDescVisibility is the schema descriptor for visibility field.
+	skillworkflowDescVisibility := skillworkflowFields[8].Descriptor()
+	// skillworkflow.DefaultVisibility holds the default value on creation for the visibility field.
+	skillworkflow.DefaultVisibility = skillworkflowDescVisibility.Default.(string)
+	// skillworkflow.VisibilityValidator is a validator for the "visibility" field. It is called by the builders before save.
+	skillworkflow.VisibilityValidator = skillworkflowDescVisibility.Validators[0].(func(string) error)
+	// skillworkflowDescOrigin is the schema descriptor for origin field.
+	skillworkflowDescOrigin := skillworkflowFields[11].Descriptor()
+	// skillworkflow.DefaultOrigin holds the default value on creation for the origin field.
+	skillworkflow.DefaultOrigin = skillworkflowDescOrigin.Default.(string)
+	// skillworkflow.OriginValidator is a validator for the "origin" field. It is called by the builders before save.
+	skillworkflow.OriginValidator = skillworkflowDescOrigin.Validators[0].(func(string) error)
+	// skillworkflowDescCreatedAt is the schema descriptor for created_at field.
+	skillworkflowDescCreatedAt := skillworkflowFields[14].Descriptor()
+	// skillworkflow.DefaultCreatedAt holds the default value on creation for the created_at field.
+	skillworkflow.DefaultCreatedAt = skillworkflowDescCreatedAt.Default.(func() time.Time)
+	// skillworkflowDescUpdatedAt is the schema descriptor for updated_at field.
+	skillworkflowDescUpdatedAt := skillworkflowFields[15].Descriptor()
+	// skillworkflow.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	skillworkflow.DefaultUpdatedAt = skillworkflowDescUpdatedAt.Default.(func() time.Time)
+	// skillworkflow.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	skillworkflow.UpdateDefaultUpdatedAt = skillworkflowDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// skillworkflowDescID is the schema descriptor for id field.
+	skillworkflowDescID := skillworkflowFields[0].Descriptor()
+	// skillworkflow.DefaultID holds the default value on creation for the id field.
+	skillworkflow.DefaultID = skillworkflowDescID.Default.(func() string)
+	// skillworkflow.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	skillworkflow.IDValidator = func() func(string) error {
+		validators := skillworkflowDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	subscriptionplanFields := schema.SubscriptionPlan{}.Fields()
 	_ = subscriptionplanFields
 	// subscriptionplanDescName is the schema descriptor for name field.

@@ -57,6 +57,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		provideReviewBlobStore,
 		provideReviewService,
 
+		// Skill library (云端技能库) providers
+		repository.NewSkillLibraryRepository,
+		service.NewSkillLibraryService,
+
 		// BuildInfo provider
 		provideServiceBuildInfo,
 		providePluginHostInfo,
