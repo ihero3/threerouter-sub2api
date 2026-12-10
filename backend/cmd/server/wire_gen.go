@@ -293,6 +293,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	linkedClusterRiskScanService.SetAffiliateNotifier(affiliateService)
 	linkedClusterRiskScanService.Start()
 	adminUserHandler := admin.NewUserHandler(adminService, concurrencyService, serviceUserPlatformQuotaRepository, billingCache, totpService, userService, settingService)
+	adminUserHandler.SetEmailService(emailService)
 	groupCapacityService := service.NewGroupCapacityService(accountRepository, groupRepository, concurrencyService, sessionLimitCache, rpmCache)
 	groupHandler := admin.NewGroupHandlerWithConfig(adminService, dashboardService, groupCapacityService, configConfig)
 	claudeUsageFetcher := repository.NewClaudeUsageFetcher(httpUpstream)

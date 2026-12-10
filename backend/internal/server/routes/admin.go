@@ -445,6 +445,8 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		users.POST("/:id/balance", h.Admin.User.UpdateBalance)
 		// 管理员复核放行待复核账号（给前端的固定契约，勿改名）。
 		users.POST("/:id/risk-review", h.Admin.User.ReviewRisk)
+		// 管理员给指定用户发送自定义邮件（复用统一 SMTP 轮换与发信额度）。
+		users.POST("/:id/send-email", h.Admin.User.SendEmail)
 		users.GET("/:id/api-keys", h.Admin.User.GetUserAPIKeys)
 		users.GET("/:id/usage", h.Admin.User.GetUserUsage)
 		users.GET("/:id/balance-history", h.Admin.User.GetBalanceHistory)

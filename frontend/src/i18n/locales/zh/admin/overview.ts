@@ -871,6 +871,20 @@ export default {
       balanceHistory: '充值记录',
       // 邀请关系（跳转到邀请关系页查看该用户上下级）
       inviteRelations: '邀请关系',
+      // 给该用户发送自定义邮件（管理员外呼）
+      sendEmail: '发送邮件',
+      sendEmailTitle: '给用户发送邮件',
+      sendEmailTo: '收件人',
+      sendEmailToPlaceholder: '收件人邮箱地址',
+      sendEmailSubject: '主题',
+      sendEmailBody: '正文',
+      sendEmailSend: '发送',
+      sendEmailSending: '发送中...',
+      sendEmailSuccess: '邮件发送成功',
+      sendEmailFailed: '邮件发送失败',
+      sendEmailDefaultSubject: '欢迎使用 Threerouter！',
+      sendEmailDefaultBody:
+        '欢迎使用 Threerouter！欢迎您充值。充值后，您的并发上限将被提升，使用额度也将解锁，即可无限制自由使用。\n\n此致\nThreerouter',
       balanceHistoryTip: '点击查看充值记录',
       columnAlwaysVisible: '该列固定显示，不可隐藏',
       // 平台用量明细（悬浮显示）

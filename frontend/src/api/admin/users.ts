@@ -442,6 +442,22 @@ export async function reviewUserRisk(id: number): Promise<void> {
   await apiClient.post(`/admin/users/${id}/risk-review`)
 }
 
+/**
+ * Send a custom email to a user (admin action). Reuses the platform SMTP
+ * rotation and daily send quota. `to` may be omitted to default to the
+ * user's email on file.
+ */
+export async function sendEmail(
+  id: number,
+  payload: { to?: string; subject: string; body: string }
+): Promise<{ user_id: number; to: string }> {
+  const { data } = await apiClient.post<{ user_id: number; to: string }>(
+    `/admin/users/${id}/send-email`,
+    payload
+  )
+  return data
+}
+
 export const usersAPI = {
   list,
   getById,
@@ -463,6 +479,7 @@ export const usersAPI = {
   updatePlatformQuotas,
   resetPlatformQuotaWindow,
   reviewUserRisk,
+  sendEmail,
 }
 
 export default usersAPI

@@ -35,6 +35,15 @@ type UserHandler struct {
 	totpService           *service.TotpService                // 角色提升为管理员的 step-up 门控
 	userService           *service.UserService
 	settingService        *service.SettingService // step-up 功能开关
+	emailService          *service.EmailService   // 管理员给用户发邮件（复用统一发信额度/轮换）
+}
+
+// SetEmailService 注入邮件服务（setter 注入，避免改动构造函数签名波及大量测试）。
+func (h *UserHandler) SetEmailService(s *service.EmailService) {
+	if h == nil {
+		return
+	}
+	h.emailService = s
 }
 
 // NewUserHandler creates a new admin user handler
@@ -489,6 +498,59 @@ func (h *UserHandler) ReviewRisk(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"user_id": userID, "status": service.StatusActive})
+}
+
+// SendEmailRequest 管理员给指定用户发邮件的请求体。
+// to 留空时默认使用该用户在库的邮箱；subject/body 为必填。
+type SendEmailRequest struct {
+	To      string `json:"to" binding:"omitempty,email"`
+	Subject string `json:"subject" binding:"required,max=200"`
+	Body    string `json:"body" binding:"required,max=10000"`
+}
+
+// SendEmail 管理员给用户发送自定义邮件（复用统一 SMTP 轮换与每日发信额度）。
+// POST /api/v1/admin/users/:id/send-email
+func (h *UserHandler) SendEmail(c *gin.Context) {
+	userID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || userID <= 0 {
+		response.BadRequest(c, "Invalid user ID")
+		return
+	}
+	if h.emailService == nil {
+		response.Error(c, 503, "email service not available")
+		return
+	}
+
+	var req SendEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid email request")
+		return
+	}
+
+	// 先确认用户存在，并取其在库邮箱作为默认收件人。
+	user, err := h.adminService.GetUser(c.Request.Context(), userID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	to := strings.TrimSpace(req.To)
+	if to == "" {
+		to = user.Email
+	}
+	if to == "" {
+		response.BadRequest(c, "User has no email address")
+		return
+	}
+
+	subject := strings.TrimSpace(req.Subject)
+	body := req.Body
+	if err := h.emailService.SendEmail(c.Request.Context(), to, subject, body); err != nil {
+		slog.Warn("admin send email failed", "admin_id", currentAdminUserID(c), "user_id", userID, "to", to, "subject", subject, "error", err)
+		response.ErrorFrom(c, err)
+		return
+	}
+	slog.Info("admin send email success", "admin_id", currentAdminUserID(c), "user_id", userID, "to", to, "subject", subject)
+	response.Success(c, gin.H{"user_id": userID, "to": to})
 }
 
 // GetUserAPIKeys handles getting user's API keys

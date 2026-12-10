@@ -754,6 +754,17 @@
         <div class="py-1">
           <template v-for="user in users" :key="user.id">
             <template v-if="user.id === activeMenuId">
+              <!-- Send Email -->
+              <button
+                @click="handleSendEmail(user); closeActionMenu()"
+                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+              >
+                <Icon name="mail" size="sm" class="text-blue-500" :stroke-width="2" />
+                {{ t('admin.users.sendEmail') }}
+              </button>
+
+              <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
+
               <!-- View API Keys -->
               <button
                 @click="handleViewApiKeys(user); closeActionMenu()"
@@ -875,6 +886,11 @@
     <UserBalanceModal :show="showBalanceModal" :user="balanceUser" :operation="balanceOperation" @close="closeBalanceModal" @success="loadUsers" />
     <UserBalanceHistoryModal :show="showBalanceHistoryModal" :user="balanceHistoryUser" @close="closeBalanceHistoryModal" @deposit="handleDepositFromHistory" @withdraw="handleWithdrawFromHistory" />
     <GroupReplaceModal :show="showGroupReplaceModal" :user="groupReplaceUser" :old-group="groupReplaceOldGroup" :all-groups="allGroups" @close="closeGroupReplaceModal" @success="loadUsers" />
+    <SendEmailModal
+      :show="showSendEmailModal"
+      :user="sendEmailUser"
+      @close="showSendEmailModal = false; sendEmailUser = null"
+    />
     <UserAttributesConfigModal :show="showAttributesModal" @close="handleAttributesModalClose" />
   </AppLayout>
 </template>
@@ -922,6 +938,7 @@ import UserAllowedGroupsModal from '@/components/admin/user/UserAllowedGroupsMod
 import UserBalanceModal from '@/components/admin/user/UserBalanceModal.vue'
 import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryModal.vue'
 import GroupReplaceModal from '@/components/admin/user/GroupReplaceModal.vue'
+import SendEmailModal from '@/components/admin/user/SendEmailModal.vue'
 
 const appStore = useAppStore()
 
@@ -1482,6 +1499,8 @@ const riskReviewUser = ref<AdminUser | null>(null)
 const showRiskReviewDialog = ref(false)
 const viewingUser = ref<AdminUser | null>(null)
 const platformQuotaUser = ref<AdminUser | null>(null)
+const showSendEmailModal = ref(false)
+const sendEmailUser = ref<AdminUser | null>(null)
 
 const handlePlatformQuota = (user: AdminUser) => {
   platformQuotaUser.value = user
@@ -1871,6 +1890,11 @@ const handleEdit = (user: AdminUser) => {
 const closeEditModal = () => {
   showEditModal.value = false
   editingUser.value = null
+}
+
+const handleSendEmail = (user: AdminUser) => {
+  sendEmailUser.value = user
+  showSendEmailModal.value = true
 }
 
 const handleToggleStatus = async (user: AdminUser) => {

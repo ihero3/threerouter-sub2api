@@ -870,6 +870,20 @@ export default {
       balanceHistory: 'Recharge History',
       // Invite relations (jump to the relations page for this user)
       inviteRelations: 'Invite Relations',
+      // Send a custom email to this user (admin outreach)
+      sendEmail: 'Send Email',
+      sendEmailTitle: 'Send Email to User',
+      sendEmailTo: 'Recipient',
+      sendEmailToPlaceholder: 'Recipient email address',
+      sendEmailSubject: 'Subject',
+      sendEmailBody: 'Content',
+      sendEmailSend: 'Send',
+      sendEmailSending: 'Sending...',
+      sendEmailSuccess: 'Email sent successfully',
+      sendEmailFailed: 'Failed to send email',
+      sendEmailDefaultSubject: 'Welcome to Threerouter!',
+      sendEmailDefaultBody:
+        "Welcome to Threerouter! You're welcome to top up. After topping up, your concurrency limit will be raised and your usage quota will be unlocked, so you can use it freely without restrictions.\n\nBR\nThreerouter",
       balanceHistoryTip: 'Click to open recharge history',
       columnAlwaysVisible: 'This column is always visible',
       // Per-platform usage breakdown (hover tooltip)
