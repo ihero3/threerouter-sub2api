@@ -883,7 +883,7 @@ export default {
       sendEmailFailed: 'Failed to send email',
       sendEmailDefaultSubject: 'Welcome to Threerouter!',
       sendEmailDefaultBody:
-        "Welcome to Threerouter! You're welcome to top up. After topping up, your concurrency limit will be raised and your usage quota will be unlocked, so you can use it freely without restrictions.\n\nBR\nThreerouter",
+        "Welcome to Threerouter! You're welcome to top up. After topping up, your concurrency limit will be raised and your usage quota will be unlocked, so you can use it freely without restrictions.\n\nYou can also submit a ticket. We will reply to all of them once we see them.\n\nBR\nThreerouter",
       balanceHistoryTip: 'Click to open recharge history',
       columnAlwaysVisible: 'This column is always visible',
       // Per-platform usage breakdown (hover tooltip)

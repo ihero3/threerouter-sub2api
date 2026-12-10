@@ -93,7 +93,6 @@
     <SendEmailModal
       :show="showSendEmail"
       :user="sendEmailUser"
-      :default-body="SEND_EMAIL_DEFAULT_BODY"
       @close="showSendEmail = false; sendEmailUser = null"
     />
   </div>
@@ -154,17 +153,6 @@ let reqSeq = 0
 
 const fmtTokens = (v: number) => formatCompactNumber(v)
 const fmtCost = (v: number) => formatCostFixed(v, 4)
-
-// 排行页"发邮件"复用的默认正文（含提交工单引导），管理员可在弹窗中修改。
-const SEND_EMAIL_DEFAULT_BODY = [
-  "Welcome to Threerouter! You're welcome to top up. After topping up, your concurrency limit will be raised and your usage quota will be unlocked, so you can use it freely without restrictions.",
-  '',
-  'You can also submit a ticket. We will reply to all of them once we see them.',
-  '',
-  'BR',
-  '',
-  'Threerouter'
-].join('\n')
 
 const showSendEmail = ref(false)
 const sendEmailUser = ref<{ id: number; email: string } | null>(null)

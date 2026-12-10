@@ -884,7 +884,7 @@ export default {
       sendEmailFailed: '邮件发送失败',
       sendEmailDefaultSubject: '欢迎使用 Threerouter！',
       sendEmailDefaultBody:
-        '欢迎使用 Threerouter！欢迎您充值。充值后，您的并发上限将被提升，使用额度也将解锁，即可无限制自由使用。\n\n此致\nThreerouter',
+        '欢迎使用 Threerouter！欢迎您充值。充值后，您的并发上限将被提升，使用额度也将解锁，即可无限制自由使用。\n\n您也可以提交工单，我们看到后会逐一回复。\n\n此致\nThreerouter',
       balanceHistoryTip: '点击查看充值记录',
       columnAlwaysVisible: '该列固定显示，不可隐藏',
       // 平台用量明细（悬浮显示）

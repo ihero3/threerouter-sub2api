@@ -60,9 +60,6 @@ interface EmailRecipient {
 const props = defineProps<{
   show: boolean
   user: EmailRecipient | null
-  // 可选自定义默认主题/正文；不传则回退到 i18n 的默认文案（用户管理页行为不变）。
-  defaultSubject?: string
-  defaultBody?: string
 }>()
 const emit = defineEmits(['close', 'success'])
 const { t } = useI18n()
@@ -74,10 +71,10 @@ watch(
   () => props.show,
   (v) => {
     if (!v) return
-    // 每次打开都重置为默认内容，管理员可在此基础上修改
+    // 每次打开都重置为默认内容，管理员可在此基础上修改（两处入口共用同一份 i18n 默认）
     form.to = props.user?.email ?? ''
-    form.subject = props.defaultSubject ?? t('admin.users.sendEmailDefaultSubject')
-    form.body = props.defaultBody ?? t('admin.users.sendEmailDefaultBody')
+    form.subject = t('admin.users.sendEmailDefaultSubject')
+    form.body = t('admin.users.sendEmailDefaultBody')
   }
 )
 
