@@ -7,7 +7,7 @@
         </div>
         <div class="flex-1">
           <p class="font-medium text-gray-900 dark:text-gray-100">{{ user.email }}</p>
-          <p class="text-sm text-gray-500 dark:text-gray-400">#{{ user.id }} · {{ user.username }}</p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">#{{ user.id }}<template v-if="user.username"> · {{ user.username }}</template></p>
         </div>
       </div>
 
@@ -46,15 +46,26 @@
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
-import { adminAPI } from '@/api/admin'
+import { sendEmail } from '@/api/admin/users'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import type { AdminUser } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 
-const props = defineProps<{ show: boolean; user: AdminUser | null }>()
+// 最小用户契约：用户管理页传完整 AdminUser，用量排行页只有 id/email 也能复用。
+interface EmailRecipient {
+  id: number
+  email: string
+  username?: string
+}
+
+const props = defineProps<{
+  show: boolean
+  user: EmailRecipient | null
+  // 可选自定义默认主题/正文；不传则回退到 i18n 的默认文案（用户管理页行为不变）。
+  defaultSubject?: string
+  defaultBody?: string
+}>()
 const emit = defineEmits(['close', 'success'])
 const { t } = useI18n()
-const appStore = useAppStore()
 
 const submitting = ref(false)
 const form = reactive({ to: '', subject: '', body: '' })
@@ -65,20 +76,22 @@ watch(
     if (!v) return
     // 每次打开都重置为默认内容，管理员可在此基础上修改
     form.to = props.user?.email ?? ''
-    form.subject = t('admin.users.sendEmailDefaultSubject')
-    form.body = t('admin.users.sendEmailDefaultBody')
+    form.subject = props.defaultSubject ?? t('admin.users.sendEmailDefaultSubject')
+    form.body = props.defaultBody ?? t('admin.users.sendEmailDefaultBody')
   }
 )
 
 const handleSubmit = async () => {
   if (!props.user) return
+  // 延迟到提交时再取 store，避免组件仅挂载（如列表页初始渲染）时强依赖 Pinia。
+  const appStore = useAppStore()
   if (!form.to || !form.subject || !form.body) {
     appStore.showError(t('admin.users.sendEmailFailed'))
     return
   }
   submitting.value = true
   try {
-    await adminAPI.users.sendEmail(props.user.id, {
+    await sendEmail(props.user.id, {
       to: form.to,
       subject: form.subject,
       body: form.body

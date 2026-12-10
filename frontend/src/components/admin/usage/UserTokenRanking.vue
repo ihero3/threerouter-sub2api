@@ -33,16 +33,19 @@
               {{ t(col.label) }}
               <span v-if="sortBy === col.key" aria-hidden="true">↓</span>
             </th>
+            <th class="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400">
+              {{ t('admin.usage.tokenRanking.columns.actions') }}
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
           <tr v-if="loading">
-            <td :colspan="sortableColumns.length + 2" class="py-12 text-center">
+            <td :colspan="sortableColumns.length + 3" class="py-12 text-center">
               <LoadingSpinner />
             </td>
           </tr>
           <tr v-else-if="items.length === 0">
-            <td :colspan="sortableColumns.length + 2" class="py-12 text-center text-sm text-gray-400">
+            <td :colspan="sortableColumns.length + 3" class="py-12 text-center text-sm text-gray-400">
               {{ t('admin.dashboard.noDataAvailable') }}
             </td>
           </tr>
@@ -72,10 +75,27 @@
             <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.cache_tokens) }}</td>
             <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-gray-900 dark:text-gray-100">{{ fmtTokens(item.total_tokens) }}</td>
             <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-green-600 dark:text-green-400">${{ fmtCost(item.actual_cost) }}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-right">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
+                @click.stop="openSendEmail(item)"
+              >
+                <Icon name="mail" size="xs" :stroke-width="2" />
+                {{ t('admin.users.sendEmail') }}
+              </button>
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
+
+    <SendEmailModal
+      :show="showSendEmail"
+      :user="sendEmailUser"
+      :default-body="SEND_EMAIL_DEFAULT_BODY"
+      @close="showSendEmail = false; sendEmailUser = null"
+    />
   </div>
 </template>
 
@@ -87,6 +107,8 @@ import { formatCompactNumber, formatCostFixed } from '@/utils/format'
 import type { UserBreakdownItem } from '@/types'
 import Select from '@/components/common/Select.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import Icon from '@/components/icons/Icon.vue'
+import SendEmailModal from '@/components/admin/user/SendEmailModal.vue'
 
 const props = defineProps<{
   startDate: string
@@ -132,6 +154,25 @@ let reqSeq = 0
 
 const fmtTokens = (v: number) => formatCompactNumber(v)
 const fmtCost = (v: number) => formatCostFixed(v, 4)
+
+// 排行页"发邮件"复用的默认正文（含提交工单引导），管理员可在弹窗中修改。
+const SEND_EMAIL_DEFAULT_BODY = [
+  "Welcome to Threerouter! You're welcome to top up. After topping up, your concurrency limit will be raised and your usage quota will be unlocked, so you can use it freely without restrictions.",
+  '',
+  'You can also submit a ticket. We will reply to all of them once we see them.',
+  '',
+  'BR',
+  '',
+  'Threerouter'
+].join('\n')
+
+const showSendEmail = ref(false)
+const sendEmailUser = ref<{ id: number; email: string } | null>(null)
+
+const openSendEmail = (item: UserBreakdownItem) => {
+  sendEmailUser.value = { id: item.user_id, email: item.email }
+  showSendEmail.value = true
+}
 
 const setSort = (key: SortKey) => {
   if (sortBy.value === key) return

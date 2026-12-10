@@ -588,7 +588,8 @@ export default {
           outputTokens: '输出 Token',
           cacheTokens: '缓存 Token',
           totalTokens: '总 Token',
-          cost: '费用'
+          cost: '费用',
+          actions: '操作'
         }
       },
       ipRanking: {

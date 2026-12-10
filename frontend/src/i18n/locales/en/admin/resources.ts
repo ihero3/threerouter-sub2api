@@ -591,7 +591,8 @@ export default {
           outputTokens: 'Output Tokens',
           cacheTokens: 'Cache Tokens',
           totalTokens: 'Total Tokens',
-          cost: 'Cost'
+          cost: 'Cost',
+          actions: 'Actions'
         }
       },
       ipRanking: {
