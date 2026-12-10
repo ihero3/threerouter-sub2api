@@ -338,7 +338,27 @@ type RiskExemptionCheck interface {
 // suspect 会触发 RiskAccessBlocked，并在管理端复核队列中可见；与旧 ip_suspect
 // 轻标记完全不同的处置档位。独立成窄接口便于测试与可选注入。
 type NewUserRiskMarker interface {
-	MarkUserRisk(ctx context.Context, userID int64, level string, reasons []string)
+	// MarkUserRisk 返回 true 表示本次确实新增了风险证据（等级提升或原因新增），
+	// false 表示已是同档且原因已存在（只升不降的重复命中）。调用方据此决定是否记
+	// WARN 日志，避免同一账号在同一窗口内每次请求都刷一条「marked suspect」。
+	MarkUserRisk(ctx context.Context, userID int64, level string, reasons []string) bool
+}
+
+// logRiskMarkEvent 按「是否新增证据」选择日志级别：
+//   - 新增 → WARN + audit=true，进运维审计流；
+//   - 重复命中 → DEBUG，默认不输出，按需排查时仍可见。
+//
+// suspect 只升不降，同一账号在窗口内反复命中时重复 WARN 没有信息增量且会刷屏
+// （线上 7118/7120 曾在 7 分钟内刷出多条）。
+func logRiskMarkEvent(ctx context.Context, newEvidence bool, msg string, args ...any) {
+	level := slog.LevelDebug
+	if newEvidence {
+		level = slog.LevelWarn
+	}
+	logArgs := make([]any, 0, len(args)+4)
+	logArgs = append(logArgs, "audit", newEvidence, "new_evidence", newEvidence)
+	logArgs = append(logArgs, args...)
+	slog.Log(ctx, level, msg, logArgs...)
 }
 
 // IPConsistencyPenaltyLocker 处罚幂等锁（由 repository 的 IP 窗口缓存实现）。
@@ -535,8 +555,9 @@ func (s *IPConsistencyService) CheckNewUserFirstUseIP(
 		return nil
 	}
 
+	newEvidence := s.newUserRiskMarker == nil
 	if s.newUserRiskMarker != nil {
-		s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{newUserIPMismatchReason})
+		newEvidence = s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{newUserIPMismatchReason})
 	}
 	// 统一处置（用户拍板 2026-11-21）：suspect + 扣到 floor + 邮件，不再自动禁用账号；
 	// suspect 触发的待复核冻结闸门（禁建 Key + 网关 403）承担后续拦截。
@@ -545,12 +566,10 @@ func (s *IPConsistencyService) CheckNewUserFirstUseIP(
 	s.scheduleBalancePenaltyWithKey(ctx, userID, settings.BalancePenaltyFloor,
 		settings.PenaltyNotifyEmail, ipConsistencyNewUserPenaltyKeyPrefix+fmt.Sprintf("%d", userID))
 
-	slog.Warn("account marked suspect: new-user client ip differs from registration ip within guard window",
-		"audit", true,
-		"user_id", userID,
-		"current_ip", clientIP,
-		"register_ip", registerIP,
-	)
+	// suspect 只升不降：同一用户每次命中都打 WARN 只会刷屏（见 7118/7120 工单）。
+	// 只有真的新增证据才记审计级 WARN；重复命中降级 DEBUG，按需排查时仍可见。
+	logRiskMarkEvent(ctx, newEvidence, "account marked suspect: new-user client ip differs from registration ip within guard window",
+		"user_id", userID, "current_ip", clientIP, "register_ip", registerIP)
 	return &IPConsistencyViolation{
 		UserID:    userID,
 		CurrentIP: clientIP,
@@ -631,11 +650,13 @@ func (s *IPConsistencyService) CheckUser(ctx context.Context, userID int64, role
 	// 功能A：写真实 suspect 标记（进人工复核队列，并由待复核冻结闸门拦截后续调用），
 	// 中断本次请求。不再自动禁用账号（用户拍板 2026-11-21）。
 	if settings.Enabled {
+		newEvidence := s.newUserRiskMarker == nil
 		if s.newUserRiskMarker != nil {
-			s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{ipInconsistencyReason})
+			newEvidence = s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{ipInconsistencyReason})
 		}
-		slog.Warn("user marked suspect: threshold client ips within monitoring window",
-			"audit", true,
+		// 同一账号在 10min/1h 窗口内每次请求都会命中这条规则，但 suspect 只升不降，
+		// 重复 WARN 既无信息增量又刷屏。只在状态跃迁时记审计级 WARN，重复命中降级 DEBUG。
+		logRiskMarkEvent(ctx, newEvidence, "user marked suspect: threshold client ips within monitoring window",
 			"user_id", userID,
 			"current_ip", clientIP,
 			"known_ips", hitIPs,

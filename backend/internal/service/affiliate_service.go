@@ -618,16 +618,18 @@ func NewAffiliateService(repo AffiliateRepository, settingService *SettingServic
 
 // MarkUserRisk 写入单条风险标记（只升不降的旁路能力），失败仅记日志、不影响主流程。
 // 用于注册网关的实时软性标记（如同 IP 关联账号数超阈值），区别于批量扫描与邀请绑定评估。
-func (s *AffiliateService) MarkUserRisk(ctx context.Context, userID int64, level string, reasons []string) {
+// 返回值表示本次是否真的新增了证据：供热路径调用方只在状态跃迁时记 WARN，避免刷屏。
+func (s *AffiliateService) MarkUserRisk(ctx context.Context, userID int64, level string, reasons []string) bool {
 	if s == nil || s.repo == nil || userID <= 0 || level == "" {
-		return
+		return false
 	}
 	marks := []UserRiskMark{{UserID: userID, Level: level, Reasons: reasons}}
 	applied, _ := s.bumpRiskMarks(ctx, marks)
 	if len(applied) == 0 {
-		return
+		return false
 	}
 	s.invalidateRiskMarkedCaches(ctx, applied)
+	return true
 }
 
 // BumpUserRiskMarksBatch 批量写入风险标记（只升不降），供共享 IP 等周期性风控扫描调用。

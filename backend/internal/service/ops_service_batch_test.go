@@ -148,3 +148,44 @@ func TestOpsServiceRecordErrorPersistsExplicitAccountAuthStatusZero(t *testing.T
 func strPtr(v string) *string {
 	return &v
 }
+
+// ops_error_logs.severity is NOT NULL. Async paths (failover EnqueueError) build
+// entries without a severity; the persistence boundary must fill one so the
+// insert never fails with "null value in column severity".
+func TestOpsServiceRecordError_FillsMissingSeverity(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		status   int
+		severity string
+		want     string
+	}{
+		{name: "failover 500", status: 500, want: "P1"},
+		{name: "failover 429", status: 429, want: "P1"},
+		{name: "failover 403", status: 403, want: "P2"},
+		{name: "failover 404", status: 404, want: "P2"},
+		{name: "no status", status: 0, want: "P3"},
+		{name: "explicit wins", status: 500, severity: "P3", want: "P3"},
+		{name: "whitespace treated as missing", status: 500, severity: "  ", want: "P1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var captured *OpsInsertErrorLogInput
+			repo := &opsRepoMock{
+				InsertErrorLogFn: func(_ context.Context, input *OpsInsertErrorLogInput) (int64, error) {
+					captured = input
+					return 1, nil
+				},
+			}
+			svc := NewOpsService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			err := svc.RecordError(context.Background(), &OpsInsertErrorLogInput{
+				StatusCode: tc.status,
+				Severity:   tc.severity,
+			})
+			require.NoError(t, err)
+			require.NotNil(t, captured)
+			require.Equal(t, tc.want, captured.Severity)
+		})
+	}
+}

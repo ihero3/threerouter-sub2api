@@ -10,9 +10,11 @@ import (
 // 用于断言首用路径发的是邀请风险邮件、而不是处罚服务自带的笼统 IP 异常邮件。
 type fakeInviteRiskEmailSender struct {
 	fakeNewUserRiskMarker
-	mu     sync.Mutex
-	sent   []int64
-	dedupe []bool
+	mu            sync.Mutex
+	sent          []int64
+	dedupe        []bool
+	clusterSent   []int64
+	clusterDedupe []bool
 }
 
 func (f *fakeInviteRiskEmailSender) SendInviteRiskEmails(_ context.Context, dedupe bool, userIDs ...int64) {
@@ -22,6 +24,15 @@ func (f *fakeInviteRiskEmailSender) SendInviteRiskEmails(_ context.Context, dedu
 	f.dedupe = append(f.dedupe, dedupe)
 }
 
+// SendClusterRiskEmails 实现 AffiliateRiskEmailSender 的团伙场景分支。
+// 单独记录，用于断言首用路径绝不会误发关联集群文案。
+func (f *fakeInviteRiskEmailSender) SendClusterRiskEmails(_ context.Context, dedupe bool, userIDs ...int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.clusterSent = append(f.clusterSent, userIDs...)
+	f.clusterDedupe = append(f.clusterDedupe, dedupe)
+}
+
 func (f *fakeInviteRiskEmailSender) snapshot() ([]int64, []bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -29,6 +40,16 @@ func (f *fakeInviteRiskEmailSender) snapshot() ([]int64, []bool) {
 	copy(ids, f.sent)
 	dedupe := make([]bool, len(f.dedupe))
 	copy(dedupe, f.dedupe)
+	return ids, dedupe
+}
+
+func (f *fakeInviteRiskEmailSender) clusterSnapshot() ([]int64, []bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := make([]int64, len(f.clusterSent))
+	copy(ids, f.clusterSent)
+	dedupe := make([]bool, len(f.clusterDedupe))
+	copy(dedupe, f.clusterDedupe)
 	return ids, dedupe
 }
 
@@ -109,6 +130,10 @@ func TestInviterFirstUse_SendsInviteRiskEmailNotIPEmail(t *testing.T) {
 	}
 	if len(dedupe) != 1 || !dedupe[0] {
 		t.Fatalf("email must be deduped (24h), got %v", dedupe)
+	}
+	// 邀请行为必须走邀请文案，绝不能串到「关联账号集群」文案。
+	if clusterIDs, _ := sender.clusterSnapshot(); len(clusterIDs) != 0 {
+		t.Fatalf("invite-first-use must not send cluster-risk email, got %v", clusterIDs)
 	}
 }
 

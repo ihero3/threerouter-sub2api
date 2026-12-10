@@ -13,14 +13,29 @@ type fakeNewUserRiskMarker struct {
 		level   string
 		reasons []string
 	}
+	// dedupe=true 模拟生产「只升不降」：同一用户第二次起返回 false（无新证据）。
+	// 默认 false 保持原有测试语义，避免大批量改动既有断言。
+	dedupe bool
+	seen   map[int64]struct{}
 }
 
-func (f *fakeNewUserRiskMarker) MarkUserRisk(_ context.Context, userID int64, level string, reasons []string) {
+func (f *fakeNewUserRiskMarker) MarkUserRisk(_ context.Context, userID int64, level string, reasons []string) bool {
 	f.calls = append(f.calls, struct {
 		userID  int64
 		level   string
 		reasons []string
 	}{userID: userID, level: level, reasons: reasons})
+	if !f.dedupe {
+		return true
+	}
+	if f.seen == nil {
+		f.seen = make(map[int64]struct{})
+	}
+	if _, ok := f.seen[userID]; ok {
+		return false
+	}
+	f.seen[userID] = struct{}{}
+	return true
 }
 
 func newNewUserFixture() (*IPConsistencyService, *fakePenaltyLocker, *fakePenalty, *fakeNewUserRiskMarker) {

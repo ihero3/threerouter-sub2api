@@ -99,10 +99,12 @@ type LinkedClusterRiskScanService struct {
 	db        *sql.DB
 }
 
-// AffiliateRiskEmailSender 给指定 userID 集合发邀请风险提示邮件的能力。
-// *AffiliateService.SendInviteRiskEmails 实现了该窄接口。
+// AffiliateRiskEmailSender 给指定 userID 集合发风险提示邮件的能力。
+// *AffiliateService 实现了该窄接口：团伙扫描走 SendClusterRiskEmails（关联集群
+// 文案），邀请人首用走 SendInviteRiskEmails（邀请行为文案），两种场景不串味。
 // dedupe=true 时按「同一账号 24h 内最多一封」去重（Redis SETNX，见 AffiliateService）。
 type AffiliateRiskEmailSender interface {
+	SendClusterRiskEmails(ctx context.Context, dedupe bool, userIDs ...int64)
 	SendInviteRiskEmails(ctx context.Context, dedupe bool, userIDs ...int64)
 }
 
@@ -217,7 +219,7 @@ func (s *LinkedClusterRiskScanService) runOnce() {
 		}
 		if s.penalty != nil {
 			// notify=false：不发 ApplyIPBalancePenalty 里的英文 IP 异常邮件，
-			// 循环结束后统一走 affiliateNotifier 发邀请风险中文双语邮件。
+			// 循环结束后统一走 affiliateNotifier 发关联集群中文双语邮件。
 			if err := s.penalty.ApplyIPBalancePenalty(ctx, userID, floor, notes, false); err != nil {
 				slog.Warn("linked cluster risk scan: penalty failed",
 					"audit", true, "user_id", userID, "error", err)
@@ -226,10 +228,11 @@ func (s *LinkedClusterRiskScanService) runOnce() {
 			penalized++
 		}
 	}
-	// 循环结束后统一发邀请风险提示邮件（异步，AffiliateService 内部再异步一层）。
+	// 循环结束后统一发「关联账号集群」提示邮件（异步，AffiliateService 内部再异步一层）。
+	// 团伙命中的账号可能从未邀请过任何人，必须用 cluster 文案，不能复用邀请行为文案。
 	// dedupe=true：团伙扫描是周期任务，同一账号在 24h 窗口内只提醒一次。
 	if s.affiliateNotifier != nil && len(ids) > 0 {
-		s.affiliateNotifier.SendInviteRiskEmails(ctx, true, ids...)
+		s.affiliateNotifier.SendClusterRiskEmails(ctx, true, ids...)
 	}
 	slog.Info("linked cluster risk scan completed",
 		"audit", true,

@@ -18,6 +18,7 @@ import (
 //   - 本文件的规则往 users.risk_level / risk_reasons 写标记，且标记会真正生效：
 //     suspect / abnormal 拦住建 Key 与网关调用（见 User.RiskAccessBlocked）；
 //     abnormal 打标时同步把 status 置 disabled（管理员账号除外，见 BumpUserRiskMarks）。
+//
 // abnormal 不能通过普通编辑或内容风控解封复活，唯一放行入口是管理员人工复核
 // POST /api/v1/admin/users/:id/risk-review（见 AdminReviewUserRisk）。
 //
@@ -29,16 +30,19 @@ import (
 //  5. chain_contagion   链路上/下 1 跳内存在已判异常的账号
 //
 // 另有两道独立于本引擎、在注册网关实时生效的规则（见 email_risk.go / auth_service.go）：
-//  - temp_mail_mx_cluster      解析邮箱域 MX，命中已知一次性邮箱服务集群直接拒绝注册；
-//  - registration_ip_correlation 同注册 IP 24h 关联账号数超阈值 → 软性存疑。
+//   - temp_mail_mx_cluster      解析邮箱域 MX，命中已知一次性邮箱服务集群直接拒绝注册；
+//   - registration_ip_correlation 同注册 IP 24h 关联账号数超阈值 → 软性存疑。
 //
 // 邀请风险邮件常量：当 24h 邀请爆发、邀请链深、链路传染、多维团伙等规则命中时，
 // 给被打标的邀请人发一封提示邮件，默认英文在前、中文在后。
 // 不绑定单一惩罚路径（扣款 / 停用），仅作提前警示，让用户知道自己为什么被标记、
 // 如何解封。
 const (
-	// AffiliateInviteRiskEmailSubject 默认英文邮件主题。
+	// AffiliateInviteRiskEmailSubject 默认英文邮件主题（真实邀请行为命中）。
 	AffiliateInviteRiskEmailSubject = "Security Notice: Suspicious Invitation Behavior"
+	// AffiliateClusterRiskEmailSubject 关联团伙命中专用主题：与邀请行为区分，
+	// 避免「我明明没邀请过人」的用户误以为系统乱发邮件（见 2242195115@qq.com 工单）。
+	AffiliateClusterRiskEmailSubject = "Security Notice: Linked Account Cluster Detected"
 )
 
 // AffiliateInviteRiskEmailBody 邀请风险提示邮件正文（英中双语，英文在前）。
@@ -63,6 +67,33 @@ If you continue this activity, your account may be reviewed and permanently disa
 - 属于多维关联团伙（新注册账号通过 IP 互相串联）
 
 如果继续此类行为，您的账号可能会被复核并永久禁用。如您认为这是误判，请联系我们提交工单进行人工复核。同时建议完成真实充值以证明您的正常使用意图。`
+
+// AffiliateClusterRiskEmailBody 关联团伙提示邮件（英中双语，英文在前）。
+// 与邀请行为文案分开：团伙命中只说明「账号被关联到同一网络/IP 的多账号集群」，
+// 用户可能从未邀请过任何人（如共用代理/VPN 出口），必须点明这一点并给出可操作解释，
+// 否则标题写「邀请行为异常」会让用户完全对不上号、只能提工单。
+var AffiliateClusterRiskEmailBody = `Security Notice: Linked Account Cluster Detected
+
+Our security system detected that your account is connected to a cluster of accounts created from the same network or IP address. This is an automated association check — it does NOT mean you sent any invitations or referral links.
+
+Common causes include:
+- Sharing a proxy, VPN, or corporate/public network exit IP with other users
+- Several accounts being registered from the same device or network
+- Another account in the same cluster being flagged for abnormal activity
+
+As a precaution we temporarily limited this account and notified you. If this was a shared or public IP, you can request a manual review by submitting a support ticket, or complete a real payment to demonstrate legitimate usage. We will restore access promptly once reviewed.
+
+-------------------------
+安全提醒：检测到关联账号集群
+
+我们的安全系统检测到您的账号与同一网络或 IP 地址下注册的多个账号存在关联。这是自动化的关联检测，**并不表示您发送过任何邀请或推广链接**。
+
+常见原因包括：
+- 与其他用户共用代理、VPN 或公司/公共网络出口 IP
+- 多个账号在同一设备或网络下注册
+- 同一关联集群中的其他账号被标记为异常
+
+出于安全考虑，我们临时限制了该账号并通知您。如果确实是因为共用 IP 等正常场景，您可以提交工单申请人工复核，或完成真实充值以证明正常使用意图。复核通过后我们会尽快恢复您的访问权限。`
 
 // 设计约束：
 //   - 标记只升不降：扫描不会把已标记的用户改回正常，避免证据被后续扫描抹掉。
@@ -578,18 +609,17 @@ func (s *AffiliateService) sendInviteRiskEmailsForMarks(ctx context.Context, mar
 	}()
 }
 
-// SendInviteRiskEmails 给指定 userID 集合发送邀请风险提示邮件。
-// 供链接团伙扫描（linked_cluster）等旁路调用方使用——它们只有 userID、没有 signals，
-// 所以内部会再走一次 CollectAffiliateRiskSignals 拿邮箱。
-// dedupeInDB=true 时按「同一账号 24h 内最多一封」去重（Redis SETNX 实现）。
+// sendRiskEmailByUserIDs 是「按 userID 集合发风险邮件」的共用内核：收集邮箱 →
+// 可选 24h 去重 → 脱离 ctx 异步发送。subject/body 由调用方按命中场景给出，
+// 保证邀请行为与关联团伙两种场景文案互不串味。
 // fail-open：任一环节失败只记日志，绝不返回错误。
-func (s *AffiliateService) SendInviteRiskEmails(ctx context.Context, dedupeInDB bool, userIDs ...int64) {
+func (s *AffiliateService) sendRiskEmailByUserIDs(ctx context.Context, dedupeInDB bool, subject, body, label string, userIDs ...int64) {
 	if s == nil || s.repo == nil || s.emailService == nil || len(userIDs) == 0 {
 		return
 	}
 	signals, err := s.repo.CollectAffiliateRiskSignals(ctx, userIDs)
 	if err != nil {
-		logger.LegacyPrintf("service.affiliate", "[Affiliate] SendInviteRiskEmails: collect signals failed: %v", err)
+		logger.LegacyPrintf("service.affiliate", "[Affiliate] %s: collect signals failed: %v", label, err)
 		return
 	}
 	var toSend []inviteRiskEmailEntry
@@ -608,17 +638,33 @@ func (s *AffiliateService) SendInviteRiskEmails(ctx context.Context, dedupeInDB 
 			return
 		}
 	}
-	// 同样脱离请求/扫描 ctx 并加超时：linked_cluster 的 ctx 来自定时任务，
+	// 脱离请求/扫描 ctx 并加超时：linked_cluster 的 ctx 来自定时任务，
 	// 任务结束后 cancel 会让邮件发不出去。
 	mailCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), AffiliateRiskEmailTimeout)
 	go func() {
 		defer cancel()
 		for _, e := range toSend {
-			if err := s.emailService.SendEmail(mailCtx, e.email, AffiliateInviteRiskEmailSubject, AffiliateInviteRiskEmailBody); err != nil {
-				logger.LegacyPrintf("service.affiliate", "[Affiliate] Failed to send invite risk email to user %d (%s): %v", e.userID, e.email, err)
+			if err := s.emailService.SendEmail(mailCtx, e.email, subject, body); err != nil {
+				logger.LegacyPrintf("service.affiliate", "[Affiliate] Failed to send %s email to user %d (%s): %v", label, e.userID, e.email, err)
 			} else {
-				logger.LegacyPrintf("service.affiliate", "[Affiliate] Sent invite risk email to user %d (%s)", e.userID, e.email)
+				logger.LegacyPrintf("service.affiliate", "[Affiliate] Sent %s email to user %d (%s)", label, e.userID, e.email)
 			}
 		}
 	}()
+}
+
+// SendInviteRiskEmails 给指定 userID 集合发送「邀请行为异常」提示邮件。
+// 供邀请人首用评估等真实邀请行为命中场景使用。
+// dedupeInDB=true 时按「同一账号 24h 内最多一封」去重（Redis SETNX 实现）。
+func (s *AffiliateService) SendInviteRiskEmails(ctx context.Context, dedupeInDB bool, userIDs ...int64) {
+	s.sendRiskEmailByUserIDs(ctx, dedupeInDB,
+		AffiliateInviteRiskEmailSubject, AffiliateInviteRiskEmailBody, "invite risk", userIDs...)
+}
+
+// SendClusterRiskEmails 给指定 userID 集合发送「关联账号集群」提示邮件。
+// 供团伙扫描（linked_cluster）使用：这些账号可能从未邀请过任何人，只是共用
+// 代理/VPN 出口 IP 而被关联，必须使用与邀请行为不同的文案，避免用户误解。
+func (s *AffiliateService) SendClusterRiskEmails(ctx context.Context, dedupeInDB bool, userIDs ...int64) {
+	s.sendRiskEmailByUserIDs(ctx, dedupeInDB,
+		AffiliateClusterRiskEmailSubject, AffiliateClusterRiskEmailBody, "cluster risk", userIDs...)
 }

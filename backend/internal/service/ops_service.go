@@ -504,6 +504,19 @@ func (s *OpsService) RecordErrorBatch(ctx context.Context, entries []*OpsInsertE
 	return nil
 }
 
+// opsSeverityFromStatus maps an HTTP status to the P1/P2/P3 scale stored in
+// ops_error_logs. Kept in service (not handler) so async persistence paths can
+// reuse it; mirrors handler.classifyOpsSeverity's status-based branches.
+func opsSeverityFromStatus(status int) string {
+	if status >= 500 || status == 429 {
+		return "P1"
+	}
+	if status >= 400 {
+		return "P2"
+	}
+	return "P3"
+}
+
 func (s *OpsService) prepareErrorLogInput(ctx context.Context, entry *OpsInsertErrorLogInput) (*OpsInsertErrorLogInput, bool, error) {
 	if entry == nil {
 		return nil, false, nil
@@ -528,6 +541,15 @@ func (s *OpsService) prepareErrorLogInput(ctx context.Context, entry *OpsInsertE
 	}
 	if entry.ErrorType == "" {
 		entry.ErrorType = "api_error"
+	}
+	// Severity is NOT NULL in ops_error_logs. Callers on async paths (e.g. failover
+	// EnqueueError) construct entries without it, and opsNullString("") would write
+	// SQL NULL and fail the insert ("null value in column severity violates not-null
+	// constraint"). Derive it from the same P1/P2/P3 scale used by the request-scoped
+	// handler, so every persistence path is safe even if a caller forgets to set it.
+	entry.Severity = strings.TrimSpace(entry.Severity)
+	if entry.Severity == "" {
+		entry.Severity = opsSeverityFromStatus(entry.StatusCode)
 	}
 
 	// Credential acquisition is a gateway/account-auth stage, not an inference
