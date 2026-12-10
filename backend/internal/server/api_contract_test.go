@@ -1158,7 +1158,7 @@ func TestAPIContracts(t *testing.T) {
 		"site_profiles": {
 			"site_a": {
 				"footer_html": "",
-				"logo": "/logo.webp",
+				"logo": "",
 				"name": "Three Router",
 				"promo": {
 					"badge": "",
@@ -1171,7 +1171,7 @@ func TestAPIContracts(t *testing.T) {
 			},
 			"site_b": {
 				"footer_html": "© 三路由 · 保留所有权利 · 安全合规的 AI API 服务",
-				"logo": "/logo.webp",
+				"logo": "",
 				"name": "三路由",
 				"promo": {
 					"badge": "限时特惠",
@@ -1615,7 +1615,7 @@ func TestAPIContracts(t *testing.T) {
 		"site_profiles": {
 			"site_a": {
 				"footer_html": "",
-				"logo": "/logo.webp",
+				"logo": "",
 				"name": "Three Router",
 				"promo": {
 					"badge": "",
@@ -1628,7 +1628,7 @@ func TestAPIContracts(t *testing.T) {
 			},
 			"site_b": {
 				"footer_html": "© 三路由 · 保留所有权利 · 安全合规的 AI API 服务",
-				"logo": "/logo.webp",
+				"logo": "",
 				"name": "三路由",
 				"promo": {
 					"badge": "限时特惠",

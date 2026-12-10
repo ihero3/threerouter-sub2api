@@ -24,6 +24,8 @@ export default {
         siteB: 'Site B (Chinese)',
         name: 'Site name',
         logo: 'Site logo (image path)',
+        logoPlaceholder: 'Leave blank to inherit the general logo',
+        logoHint: 'When blank, the logo uploaded under General Settings is used; a value here overrides it for this site only.',
         subtitle: 'Site subtitle',
         footerHtml: 'Custom footer HTML',
         footerHtmlHint: 'Leave blank to use the default footer. Admin-only; do not paste untrusted scripts.',

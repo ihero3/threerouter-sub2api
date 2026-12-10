@@ -24,6 +24,8 @@ export default {
         siteB: '站点 B（中文站）',
         name: '站点名称',
         logo: '站点 Logo（图片路径）',
+        logoPlaceholder: '留空则继承通用设置 Logo',
+        logoHint: '留空时使用「通用设置 → 站点 Logo」中上传的图片；填写后仅覆盖当前站点。',
         subtitle: '站点副标题',
         footerHtml: '自定义页脚 HTML',
         footerHtmlHint: '留空则使用默认页脚。仅管理员可编辑，请勿粘贴不可信脚本。',
