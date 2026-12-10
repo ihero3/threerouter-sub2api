@@ -48,6 +48,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { sendEmail } from '@/api/admin/users'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { pickRandomWelcomeEmailBody } from '@/utils/userEmailTemplates'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 
 // 最小用户契约：用户管理页传完整 AdminUser，用量排行页只有 id/email 也能复用。
@@ -71,10 +72,11 @@ watch(
   () => props.show,
   (v) => {
     if (!v) return
-    // 每次打开都重置为默认内容，管理员可在此基础上修改（两处入口共用同一份 i18n 默认）
+    // 每次打开都重置为默认内容，管理员可在此基础上修改
+    // 正文从预置欢迎文案中随机取一条（两处入口共用同一份模板池）
     form.to = props.user?.email ?? ''
     form.subject = t('admin.users.sendEmailDefaultSubject')
-    form.body = t('admin.users.sendEmailDefaultBody')
+    form.body = pickRandomWelcomeEmailBody()
   }
 )
 

@@ -45,6 +45,25 @@ const (
 	AffiliateClusterRiskEmailSubject = "Security Notice: Linked Account Cluster Detected"
 )
 
+// riskEmailTopUpWelcomeBlock 追加到风险提示邮件末尾的「欢迎 + 充值引导」双语段落。
+// 风控提醒语气偏冷，用户容易一头雾水；补一段友好说明：充值可提升并发、解除用量上限，
+// 有问题随时提交工单，与系统自动标注风险的原提示内容结合，降低误判带来的流失。
+const riskEmailTopUpWelcomeBlock = `
+
+-------------------------
+Welcome to Threerouter! 👋
+Glad you're here. If the free tier feels limiting, topping up is the easiest fix — your concurrency goes up right away and the usage caps come off, so you can use the service freely. And if anything ever comes up, just open a ticket; a real person will get back to you as soon as we see it.
+
+BR
+Threerouter
+
+-------------------------
+欢迎使用 Threerouter！👋
+欢迎加入。如果免费额度让您觉得受限，充值是最简单的解决办法——充值后并发立即提升、使用额度上限解除，即可自由使用。如有任何问题，随时提交工单，我们看到后会尽快回复您。
+
+此致
+Threerouter`
+
 // AffiliateInviteRiskEmailBody 邀请风险提示邮件正文（英中双语，英文在前）。
 // 所有邀请风险规则统一复用此文案，避免各规则各写一份重复、未来改一条漏一条。
 var AffiliateInviteRiskEmailBody = `Security Notice: Suspicious Invitation Behavior
@@ -66,7 +85,7 @@ If you continue this activity, your account may be reviewed and permanently disa
 - 您的账号与其他已标记异常的账号存在关联
 - 属于多维关联团伙（新注册账号通过 IP 互相串联）
 
-如果继续此类行为，您的账号可能会被复核并永久禁用。如您认为这是误判，请联系我们提交工单进行人工复核。同时建议完成真实充值以证明您的正常使用意图。`
+如果继续此类行为，您的账号可能会被复核并永久禁用。如您认为这是误判，请联系我们提交工单进行人工复核。同时建议完成真实充值以证明您的正常使用意图。` + riskEmailTopUpWelcomeBlock
 
 // AffiliateClusterRiskEmailBody 关联团伙提示邮件（英中双语，英文在前）。
 // 与邀请行为文案分开：团伙命中只说明「账号被关联到同一网络/IP 的多账号集群」，
@@ -93,7 +112,7 @@ As a precaution we temporarily limited this account and notified you. If this wa
 - 多个账号在同一设备或网络下注册
 - 同一关联集群中的其他账号被标记为异常
 
-出于安全考虑，我们临时限制了该账号并通知您。如果确实是因为共用 IP 等正常场景，您可以提交工单申请人工复核，或完成真实充值以证明正常使用意图。复核通过后我们会尽快恢复您的访问权限。`
+出于安全考虑，我们临时限制了该账号并通知您。如果确实是因为共用 IP 等正常场景，您可以提交工单申请人工复核，或完成真实充值以证明正常使用意图。复核通过后我们会尽快恢复您的访问权限。` + riskEmailTopUpWelcomeBlock
 
 // 设计约束：
 //   - 标记只升不降：扫描不会把已标记的用户改回正常，避免证据被后续扫描抹掉。
