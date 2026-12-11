@@ -42,6 +42,15 @@ func TestSkillLibraryMigrationsMatchEntSchema(t *testing.T) {
 				migrate.SkillSubscriptionsTable,
 			},
 		},
+		{
+			// P2-3 L2：一个迁移建三张表（项目 / 版本快照 / 成员）。
+			fileName: "283_create_project_sync.sql",
+			tables: []*schema.Table{
+				migrate.ProjectsTable,
+				migrate.ProjectRevisionsTable,
+				migrate.ProjectMembersTable,
+			},
+		},
 	}
 
 	for _, testCase := range cases {
@@ -81,11 +90,27 @@ func TestSkillLibraryMigrationsMatchEntSchema(t *testing.T) {
 		t.Fatal("skill_subscriptions unique index on (user_id, pack_slug) is missing")
 	}
 
+	// P2-3 L2 的复合唯一键：建项目幂等靠 (owner, clientKey)，版本唯一靠 (project, revision)。
+	projects, err := migrations.FS.ReadFile("283_create_project_sync.sql")
+	if err != nil {
+		t.Fatalf("read 283_create_project_sync.sql: %v", err)
+	}
+	for _, want := range []string{
+		"ON projects (owner_user_id, client_key)",
+		"ON project_revisions (project_id, revision)",
+		"ON project_members (project_id, user_id)",
+	} {
+		if !strings.Contains(string(projects), want) {
+			t.Fatalf("283_create_project_sync.sql missing unique index: %s", want)
+		}
+	}
+
 	// 迁移文件必须是 LF：CRLF 会让启动时的 checksum 校验失败（发版硬坑）。
 	for _, name := range []string{
 		"280_create_skill_library.sql",
 		"281_create_skill_subscriptions.sql",
 		"282_add_skill_pack_review.sql",
+		"283_create_project_sync.sql",
 	} {
 		data, err := migrations.FS.ReadFile(name)
 		if err != nil {

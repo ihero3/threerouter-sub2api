@@ -398,7 +398,14 @@ const { localeSwitcherVisible: showLanguageSwitcher } = useLocaleAccess()
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const dashboardPath = computed(() => authStore.isAuthenticated ? (authStore.isAdmin ? '/admin' : '/dashboard') : '/login')
-const siteLogo = computed(() => sanitizeUrl(appStore.activeSiteProfile?.logo || appStore.cachedPublicSettings?.site_logo || '', { allowRelative: true, allowDataUrl: true }))
+// 站点 Logo 是可选覆盖项：留空（或仍是历史默认 /logo.webp）时，
+// 使用「通用设置」上传的站点 Logo。
+const siteLogo = computed(() => {
+  const profileLogo = appStore.activeSiteProfile?.logo || ''
+  const sharedLogo = appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || ''
+  const preferred = profileLogo && profileLogo !== '/logo.webp' ? profileLogo : sharedLogo
+  return sanitizeUrl(preferred, { allowRelative: true, allowDataUrl: true })
+})
 
 type PageTheme = 'dark' | 'light'
 const THEME_KEY = 'site-b-theme'

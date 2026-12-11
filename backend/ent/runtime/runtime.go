@@ -32,6 +32,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
 	"github.com/Wei-Shaw/sub2api/ent/paymentproviderinstance"
 	"github.com/Wei-Shaw/sub2api/ent/pendingauthsession"
+	"github.com/Wei-Shaw/sub2api/ent/project"
+	"github.com/Wei-Shaw/sub2api/ent/projectmember"
+	"github.com/Wei-Shaw/sub2api/ent/projectrevision"
 	"github.com/Wei-Shaw/sub2api/ent/promocode"
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
@@ -1932,6 +1935,174 @@ func init() {
 	pendingauthsessionDescCompletionCodeHash := pendingauthsessionFields[12].Descriptor()
 	// pendingauthsession.DefaultCompletionCodeHash holds the default value on creation for the completion_code_hash field.
 	pendingauthsession.DefaultCompletionCodeHash = pendingauthsessionDescCompletionCodeHash.Default.(string)
+	projectFields := schema.Project{}.Fields()
+	_ = projectFields
+	// projectDescClientKey is the schema descriptor for client_key field.
+	projectDescClientKey := projectFields[2].Descriptor()
+	// project.ClientKeyValidator is a validator for the "client_key" field. It is called by the builders before save.
+	project.ClientKeyValidator = func() func(string) error {
+		validators := projectDescClientKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(client_key string) error {
+			for _, fn := range fns {
+				if err := fn(client_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectDescName is the schema descriptor for name field.
+	projectDescName := projectFields[3].Descriptor()
+	// project.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	project.NameValidator = projectDescName.Validators[0].(func(string) error)
+	// projectDescRevision is the schema descriptor for revision field.
+	projectDescRevision := projectFields[4].Descriptor()
+	// project.DefaultRevision holds the default value on creation for the revision field.
+	project.DefaultRevision = projectDescRevision.Default.(int64)
+	// project.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
+	project.RevisionValidator = projectDescRevision.Validators[0].(func(int64) error)
+	// projectDescCreatedAt is the schema descriptor for created_at field.
+	projectDescCreatedAt := projectFields[5].Descriptor()
+	// project.DefaultCreatedAt holds the default value on creation for the created_at field.
+	project.DefaultCreatedAt = projectDescCreatedAt.Default.(func() time.Time)
+	// projectDescUpdatedAt is the schema descriptor for updated_at field.
+	projectDescUpdatedAt := projectFields[6].Descriptor()
+	// project.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	project.DefaultUpdatedAt = projectDescUpdatedAt.Default.(func() time.Time)
+	// project.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	project.UpdateDefaultUpdatedAt = projectDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// projectDescID is the schema descriptor for id field.
+	projectDescID := projectFields[0].Descriptor()
+	// project.DefaultID holds the default value on creation for the id field.
+	project.DefaultID = projectDescID.Default.(func() string)
+	// project.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	project.IDValidator = func() func(string) error {
+		validators := projectDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	projectmemberFields := schema.ProjectMember{}.Fields()
+	_ = projectmemberFields
+	// projectmemberDescProjectID is the schema descriptor for project_id field.
+	projectmemberDescProjectID := projectmemberFields[1].Descriptor()
+	// projectmember.ProjectIDValidator is a validator for the "project_id" field. It is called by the builders before save.
+	projectmember.ProjectIDValidator = func() func(string) error {
+		validators := projectmemberDescProjectID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(project_id string) error {
+			for _, fn := range fns {
+				if err := fn(project_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectmemberDescRole is the schema descriptor for role field.
+	projectmemberDescRole := projectmemberFields[3].Descriptor()
+	// projectmember.RoleValidator is a validator for the "role" field. It is called by the builders before save.
+	projectmember.RoleValidator = func() func(string) error {
+		validators := projectmemberDescRole.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(role string) error {
+			for _, fn := range fns {
+				if err := fn(role); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectmemberDescCreatedAt is the schema descriptor for created_at field.
+	projectmemberDescCreatedAt := projectmemberFields[4].Descriptor()
+	// projectmember.DefaultCreatedAt holds the default value on creation for the created_at field.
+	projectmember.DefaultCreatedAt = projectmemberDescCreatedAt.Default.(func() time.Time)
+	projectrevisionFields := schema.ProjectRevision{}.Fields()
+	_ = projectrevisionFields
+	// projectrevisionDescProjectID is the schema descriptor for project_id field.
+	projectrevisionDescProjectID := projectrevisionFields[1].Descriptor()
+	// projectrevision.ProjectIDValidator is a validator for the "project_id" field. It is called by the builders before save.
+	projectrevision.ProjectIDValidator = func() func(string) error {
+		validators := projectrevisionDescProjectID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(project_id string) error {
+			for _, fn := range fns {
+				if err := fn(project_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectrevisionDescRevision is the schema descriptor for revision field.
+	projectrevisionDescRevision := projectrevisionFields[2].Descriptor()
+	// projectrevision.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
+	projectrevision.RevisionValidator = projectrevisionDescRevision.Validators[0].(func(int64) error)
+	// projectrevisionDescContentHash is the schema descriptor for content_hash field.
+	projectrevisionDescContentHash := projectrevisionFields[3].Descriptor()
+	// projectrevision.ContentHashValidator is a validator for the "content_hash" field. It is called by the builders before save.
+	projectrevision.ContentHashValidator = func() func(string) error {
+		validators := projectrevisionDescContentHash.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(content_hash string) error {
+			for _, fn := range fns {
+				if err := fn(content_hash); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectrevisionDescCreatedAt is the schema descriptor for created_at field.
+	projectrevisionDescCreatedAt := projectrevisionFields[7].Descriptor()
+	// projectrevision.DefaultCreatedAt holds the default value on creation for the created_at field.
+	projectrevision.DefaultCreatedAt = projectrevisionDescCreatedAt.Default.(func() time.Time)
+	// projectrevisionDescID is the schema descriptor for id field.
+	projectrevisionDescID := projectrevisionFields[0].Descriptor()
+	// projectrevision.DefaultID holds the default value on creation for the id field.
+	projectrevision.DefaultID = projectrevisionDescID.Default.(func() string)
+	// projectrevision.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	projectrevision.IDValidator = func() func(string) error {
+		validators := projectrevisionDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	promocodeFields := schema.PromoCode{}.Fields()
 	_ = promocodeFields
 	// promocodeDescCode is the schema descriptor for code field.

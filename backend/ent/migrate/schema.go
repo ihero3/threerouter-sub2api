@@ -1571,6 +1571,89 @@ var (
 			},
 		},
 	}
+	// ProjectsColumns holds the columns for the "projects" table.
+	ProjectsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 40},
+		{Name: "owner_user_id", Type: field.TypeInt64},
+		{Name: "client_key", Type: field.TypeString, Size: 64},
+		{Name: "name", Type: field.TypeString, Size: 60, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "revision", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// ProjectsTable holds the schema information for the "projects" table.
+	ProjectsTable = &schema.Table{
+		Name:       "projects",
+		Columns:    ProjectsColumns,
+		PrimaryKey: []*schema.Column{ProjectsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "project_owner_user_id_client_key",
+				Unique:  true,
+				Columns: []*schema.Column{ProjectsColumns[1], ProjectsColumns[2]},
+			},
+			{
+				Name:    "project_owner_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProjectsColumns[1]},
+			},
+		},
+	}
+	// ProjectMembersColumns holds the columns for the "project_members" table.
+	ProjectMembersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "project_id", Type: field.TypeString, Size: 40},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "role", Type: field.TypeString, Size: 16},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// ProjectMembersTable holds the schema information for the "project_members" table.
+	ProjectMembersTable = &schema.Table{
+		Name:       "project_members",
+		Columns:    ProjectMembersColumns,
+		PrimaryKey: []*schema.Column{ProjectMembersColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "projectmember_project_id_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{ProjectMembersColumns[1], ProjectMembersColumns[2]},
+			},
+			{
+				Name:    "projectmember_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProjectMembersColumns[2]},
+			},
+		},
+	}
+	// ProjectRevisionsColumns holds the columns for the "project_revisions" table.
+	ProjectRevisionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 40},
+		{Name: "project_id", Type: field.TypeString, Size: 40},
+		{Name: "revision", Type: field.TypeInt64},
+		{Name: "content_hash", Type: field.TypeString, Size: 64},
+		{Name: "summary_json", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "sync_json", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "account_name", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// ProjectRevisionsTable holds the schema information for the "project_revisions" table.
+	ProjectRevisionsTable = &schema.Table{
+		Name:       "project_revisions",
+		Columns:    ProjectRevisionsColumns,
+		PrimaryKey: []*schema.Column{ProjectRevisionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "projectrevision_project_id_revision",
+				Unique:  true,
+				Columns: []*schema.Column{ProjectRevisionsColumns[1], ProjectRevisionsColumns[2]},
+			},
+			{
+				Name:    "projectrevision_project_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProjectRevisionsColumns[1]},
+			},
+		},
+	}
 	// PromoCodesColumns holds the columns for the "promo_codes" table.
 	PromoCodesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -3216,6 +3299,9 @@ var (
 		PaymentOrdersTable,
 		PaymentProviderInstancesTable,
 		PendingAuthSessionsTable,
+		ProjectsTable,
+		ProjectMembersTable,
+		ProjectRevisionsTable,
 		PromoCodesTable,
 		PromoCodeUsagesTable,
 		ProxiesTable,
@@ -3359,6 +3445,15 @@ func init() {
 	PendingAuthSessionsTable.ForeignKeys[0].RefTable = UsersTable
 	PendingAuthSessionsTable.Annotation = &entsql.Annotation{
 		Table: "pending_auth_sessions",
+	}
+	ProjectsTable.Annotation = &entsql.Annotation{
+		Table: "projects",
+	}
+	ProjectMembersTable.Annotation = &entsql.Annotation{
+		Table: "project_members",
+	}
+	ProjectRevisionsTable.Annotation = &entsql.Annotation{
+		Table: "project_revisions",
 	}
 	PromoCodesTable.Annotation = &entsql.Annotation{
 		Table: "promo_codes",

@@ -61,6 +61,11 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		repository.NewSkillLibraryRepository,
 		service.NewSkillLibraryService,
 
+		// Project sync (P2-3 L2 云端元数据镜像) providers
+		repository.NewProjectSyncRepository,
+		service.NewProjectSyncService,
+		handler.NewProjectSyncHandler,
+
 		// BuildInfo provider
 		provideServiceBuildInfo,
 		providePluginHostInfo,

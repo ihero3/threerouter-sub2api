@@ -63,7 +63,8 @@
             </div>
             <div>
               <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.sites.logo") }}</label>
-              <input v-model="profiles[site].logo" type="text" placeholder="/logo.webp" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-dark-600 dark:bg-dark-800 dark:text-white" />
+              <input v-model="profiles[site].logo" type="text" :placeholder="t('admin.settings.sites.logoPlaceholder')" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-dark-600 dark:bg-dark-800 dark:text-white" />
+              <p class="mt-1 text-xs text-gray-400">{{ t("admin.settings.sites.logoHint") }}</p>
             </div>
             <div>
               <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.settings.sites.subtitle") }}</label>
