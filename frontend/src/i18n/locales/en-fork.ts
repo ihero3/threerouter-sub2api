@@ -271,7 +271,44 @@ export default {
     tickets: 'My Tickets',
     ticketManagement: 'Ticket Management',
     governance: 'AI Governance',
-    batchImage: 'Batch Image'
+    batchImage: 'Batch Image',
+    myProjects: 'My Videos'
+  },
+  projectLibrary: {
+    title: 'My video library',
+    subtitle: 'Projects submitted from the workbench and the videos uploaded for them. This page is read-only — editing and submitting happen in the plugin.',
+    empty: 'No cloud project yet. Submit once from the plugin’s "Cloud sync" panel.',
+    emptyCta: 'Get the plugin',
+    loadFailed: 'Could not load the video library',
+    reload: 'Reload',
+    revision: 'v{revision}',
+    updatedAt: 'Updated {time}',
+    open: 'Open',
+    role: {
+      owner: 'Owner',
+      editor: 'Editor',
+      viewer: 'Viewer'
+    },
+    detail: {
+      back: 'Back to library',
+      readOnly: 'Read-only here: uploading videos and submitting new versions happen in the workbench plugin.',
+      noMedia: 'No video uploaded for this project yet.',
+      noMediaHint: 'Use "Cloud sync → Cloud deliverables" in the workbench plugin to upload one.',
+      mediaTitle: 'Videos',
+      video: 'Video',
+      uploadedAt: 'Uploaded {time} by {name}',
+      version: 'Built from v{revision}',
+      revisionsTitle: 'Version history',
+      revisionsEmpty: 'No version recorded yet.',
+      structureTitle: 'Project structure (read-only)',
+      structureMissing: 'Could not parse the project structure: the syncJson is written by the plugin and only displayed here.',
+      counts: '{assets} assets · {timelines} timelines · {workflows} workflows',
+      totalDuration: 'Total {time}',
+      missing: 'The plugin recorded {count} media file(s) missing on the author’s machine (media never syncs).',
+      clips: '{count} clips',
+      loadFailed: 'Could not load this project',
+      notFound: 'This project does not exist, or you are not a member of it.'
+    }
   },
   review: {
     pageTitle: 'Review',

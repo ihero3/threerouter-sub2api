@@ -272,7 +272,44 @@ export default {
     tickets: '我的工单',
     ticketManagement: '工单管理',
     governance: 'AI 治理与合规',
-    promptAudit: 'Prompt 审核'
+    promptAudit: 'Prompt 审核',
+    myProjects: '我的成片'
+  },
+  projectLibrary: {
+    title: '我的成片库',
+    subtitle: '工作台提交的项目与上传的成片都在这里；网页端只读，编辑与提交在插件里。',
+    empty: '还没有云端项目。先在工作台插件的「云端同步」面板提交一次。',
+    emptyCta: '去下载插件',
+    loadFailed: '成片库加载失败',
+    reload: '重新加载',
+    revision: 'v{revision}',
+    updatedAt: '更新于 {time}',
+    open: '打开',
+    role: {
+      owner: '拥有者',
+      editor: '可编辑',
+      viewer: '只读'
+    },
+    detail: {
+      back: '返回成片库',
+      readOnly: '这里只读：上传成片、提交新版本都在工作台插件里做，网页端没有写入口。',
+      noMedia: '这个项目还没有上传成片。',
+      noMediaHint: '在工作台插件的「云端同步 → 云端成片」里点上传。',
+      mediaTitle: '成片',
+      video: '视频',
+      uploadedAt: '{time} 由 {name} 上传',
+      version: '对应 v{revision}',
+      revisionsTitle: '版本历史',
+      revisionsEmpty: '还没有版本记录。',
+      structureTitle: '项目结构（只读）',
+      structureMissing: '项目结构解析失败：这是插件写下的 syncJson，网页端只做展示。',
+      counts: '{assets} 素材 · {timelines} 时间轴 · {workflows} 工作流',
+      totalDuration: '总时长 {time}',
+      missing: '插件记录了 {count} 个本机缺失的素材文件（不会同步到云端）。',
+      clips: '{count} 个片段',
+      loadFailed: '项目加载失败',
+      notFound: '项目不存在，或者你不在这个项目的成员名单里。'
+    }
   },
   review: {
     pageTitle: '审片',

@@ -221,6 +221,28 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // 成片库（P2-4 L3-A7）：登录后看自己在工作台提交过的项目与上传的成片。
+    // 只读——上传与提交都在插件里，网页端不提供写入口（单一真源）。
+    path: '/projects',
+    name: 'ProjectLibrary',
+    component: () => import('@/views/ProjectLibraryView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'My Videos',
+      titleKey: 'projectLibrary.title'
+    }
+  },
+  {
+    path: '/projects/:id',
+    name: 'ProjectDetail',
+    component: () => import('@/views/ProjectDetailView.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'Project',
+      titleKey: 'projectLibrary.title'
+    }
+  },
+  {
     path: '/compliance',
     name: 'Compliance',
     component: () => import('@/views/ComplianceView.vue'),
@@ -1061,7 +1083,7 @@ let authInitialized = false
 const navigationLoading = useNavigationLoadingState()
 // 延迟初始化预加载，传入 router 实例
 let routePrefetch: ReturnType<typeof useRoutePrefetch> | null = null
-const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/home', '/admin/models', '/enterprise', '/review']
+const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/home', '/admin/models', '/enterprise', '/review', '/projects']
 const BACKEND_MODE_CALLBACK_PATHS = [
   '/auth/callback',
   '/auth/linuxdo/callback',
