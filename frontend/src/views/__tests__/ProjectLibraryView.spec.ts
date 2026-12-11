@@ -112,4 +112,19 @@ describe('成片库详情页（L3-A7）', () => {
     expect(wrapper.find('video').exists()).toBe(false)
     expect(wrapper.text()).toContain('projectLibrary.detail.noMediaHint')
   })
+
+  it('项目还没提交过版本时不显示 Go 零值时间', async () => {
+    // 真机踩过：没有任何提交时后端回 createdAt="0001-01-01T00:00:00Z"，
+    // 直接格式化会渲染成 "1-01-01 08:05"。
+    getProjectSnapshot.mockResolvedValue({
+      revision: 0, contentHash: '', summary: { projectName: '空项目', assets: 0, timelines: 0, workflows: 0, totalDurationMs: 0, missing: 0 },
+      syncJson: '', accountName: '', createdAt: '0001-01-01T00:00:00Z',
+    })
+    listProjectRevisions.mockResolvedValue([])
+    const wrapper = mount(ProjectDetailView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('projectLibrary.revision:{"revision":0}')
+    expect(wrapper.text()).not.toContain('1-01-01')
+    expect(wrapper.text()).not.toContain('projectLibrary.updatedAt')
+  })
 })

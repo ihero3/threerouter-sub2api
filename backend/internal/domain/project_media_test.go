@@ -10,9 +10,13 @@ func TestProjectMediaObjectKey(t *testing.T) {
 	projectID := "pj_11111111-2222-3333-4444-555555555555"
 	mediaID := "pm_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 	got := ProjectMediaObjectKey(projectID, mediaID, ".MP4")
-	want := "projects/" + projectID + "/media/" + mediaID + ".mp4"
+	want := "reviews/project-media/" + projectID + "/" + mediaID + ".mp4"
 	if got != want {
 		t.Fatalf("key: got %q, want %q", got, want)
+	}
+	// 前缀必须落在 reviews/ 下：生产桶只授权 reviews/* 的对象级写权限。
+	if !strings.HasPrefix(got, "reviews/") {
+		t.Fatalf("key 必须挂在 reviews/ 前缀下，实际 %q", got)
 	}
 
 	// 逃逸与非法字符一律产不出 key，而不是"过滤后照用"。
@@ -35,6 +39,8 @@ func TestProjectMediaObjectKey(t *testing.T) {
 	}
 }
 
+// 白名单必须是"按 kind 分别校验"：有扩展名但不在名单里就拒绝（返回空串），
+// 只有完全没扩展名时才按 kind 取默认。
 func TestProjectMediaExtFor(t *testing.T) {
 	cases := []struct {
 		kind string
@@ -42,12 +48,20 @@ func TestProjectMediaExtFor(t *testing.T) {
 		want string
 	}{
 		{ProjectMediaKindVideo, "第01集 成片.MP4", "mp4"},
-		{ProjectMediaKindVideo, "无扩展名", "mp4"},
+		{ProjectMediaKindVideo, "第01集 成片", "mp4"}, // 无扩展名 → 按 kind 兜底
+		{ProjectMediaKindVideo, "clip.mov", "mov"},
+		{ProjectMediaKindVideo, "clip.webm", "webm"},
 		{ProjectMediaKindCover, "cover.webp", "webp"},
 		{ProjectMediaKindCover, "cover", "png"},
 		{ProjectMediaKindSubtitle, "a.srt", "srt"},
-		{ProjectMediaKindSubtitle, "a.txt", "srt"},
-		{ProjectMediaKindVideo, "evil.exe", "mp4"},
+		{ProjectMediaKindSubtitle, "a.vtt", "vtt"},
+		// 以下的"空"就是调用方要 422 的依据，不能回落成 mp4/png/srt。
+		{ProjectMediaKindVideo, "evil.exe", ""},
+		{ProjectMediaKindVideo, "clip.mkv", ""},   // 浏览器放不了 matroska
+		{ProjectMediaKindVideo, "cover.png", ""},  // 跨 kind 也不收
+		{ProjectMediaKindCover, "cover.txt", ""},
+		{ProjectMediaKindSubtitle, "a.txt", ""},
+		{"", "a.mp4", ""},
 	}
 	for _, c := range cases {
 		if got := ProjectMediaExtFor(c.kind, c.name); got != c.want {

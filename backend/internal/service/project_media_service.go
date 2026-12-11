@@ -161,7 +161,8 @@ func (s *ProjectMediaService) CreateUpload(ctx context.Context, userID int64, pr
 	fileName := domain.SanitizeProjectMediaFileName(in.FileName)
 	ext := domain.ProjectMediaExtFor(kind, fileName)
 	if ext == "" {
-		return nil, projectSyncFail(http.StatusUnprocessableEntity, "MEDIA_BAD_NAME", "文件名扩展名不支持")
+		return nil, projectSyncFail(http.StatusUnprocessableEntity, "MEDIA_BAD_NAME",
+			fmt.Sprintf("扩展名不支持，%s 只收 %s", kind, domain.ProjectMediaSupportedExts(kind)))
 	}
 	mediaID := domain.NewProjectMediaID()
 	objectKey := domain.ProjectMediaObjectKey(projectID, mediaID, ext)

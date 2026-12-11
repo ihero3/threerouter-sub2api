@@ -84,6 +84,16 @@ func ValidProjectMediaKind(kind string) bool {
 	}
 }
 
+// ProjectMediaObjectPrefix 是成片对象的公共前缀。
+//
+// 注意它挂在 reviews/ 下而不是顶层 projects/：生产桶的 RAM 授权只放开
+// `threevideo/reviews/*` 的对象级 PutObject/GetObject/DeleteObject，顶层
+// `projects/` 会被 OSS 以 "AccessDenied / bucket acl" 拒掉（2026-12-11 实测：
+// PUT reviews/... 200，PUT projects/... 403，桶根 403）。当前 AK 没有桶管理权，
+// 改不了策略，所以复用已授权前缀，并用 project-media/ 这一段与审片包隔离。
+// object_key 是逐行落库的（不是每次现算），将来桶策略放开后换前缀只影响新行。
+const ProjectMediaObjectPrefix = "reviews/project-media/"
+
 // ProjectMediaObjectKey 是成片直传目标 key。id 非法（长得像路径、含分隔符、
 // 过长）一律返回空串——空 key 在仓储层会被拒，绝不能把对象写到桶根或越权前缀。
 func ProjectMediaObjectKey(projectID, mediaID, ext string) string {
@@ -94,7 +104,7 @@ func ProjectMediaObjectKey(projectID, mediaID, ext string) string {
 	if !validMediaExt(clean) {
 		return ""
 	}
-	return "projects/" + projectID + "/media/" + mediaID + "." + clean
+	return ProjectMediaObjectPrefix + projectID + "/" + mediaID + "." + clean
 }
 
 // ValidProjectMediaID 只放行 [A-Za-z0-9_-]，长度 1–40。
@@ -126,25 +136,52 @@ func validMediaExt(ext string) bool {
 	}
 }
 
+// mediaExtsForKind 是每种 kind 允许的扩展名。故意不含 mkv：浏览器 <video> 基本
+// 放不了 matroska，收进来只会变成"能在列表里看到、点了放不了"的成片。
+func mediaExtsForKind(kind string) []string {
+	switch kind {
+	case ProjectMediaKindVideo:
+		return []string{"mp4", "mov", "webm", "m4v"}
+	case ProjectMediaKindCover:
+		return []string{"png", "jpg", "jpeg", "webp"}
+	case ProjectMediaKindSubtitle:
+		return []string{"srt", "vtt"}
+	default:
+		return nil
+	}
+}
+
+// ProjectMediaSupportedExts 给错误信息用，例如 "mp4/mov/webm/m4v"。
+func ProjectMediaSupportedExts(kind string) string {
+	return strings.Join(mediaExtsForKind(kind), "/")
+}
+
 // ProjectMediaExtFor 按 kind + 文件名推扩展名；推不出就返回空串（调用方拒绝）。
+//
+// 规则分两种情况，不能混：
+//   - 文件名根本没有扩展名 → 按 kind 取默认（成片 mp4 / 封面 png / 字幕 srt）。
+//     这是为了照顾 `第01集 成片` 这种导出命名。
+//   - 有扩展名但不在该 kind 的白名单里 → 返回空串让调用方 422。
+//     绝不能回落成默认值：`a.exe` 回落成 mp4 就等于绕过白名单收任意文件。
 func ProjectMediaExtFor(kind, fileName string) string {
+	allowed := mediaExtsForKind(kind)
+	if len(allowed) == 0 {
+		return ""
+	}
+	defaultExt := allowed[0]
 	ext := ""
 	if idx := strings.LastIndex(fileName, "."); idx >= 0 {
 		ext = strings.ToLower(fileName[idx+1:])
 	}
-	if validMediaExt(ext) {
-		return ext
+	if ext == "" {
+		return defaultExt
 	}
-	switch kind {
-	case ProjectMediaKindVideo:
-		return "mp4"
-	case ProjectMediaKindCover:
-		return "png"
-	case ProjectMediaKindSubtitle:
-		return "srt"
-	default:
-		return ""
+	for _, candidate := range allowed {
+		if candidate == ext {
+			return ext
+		}
 	}
+	return ""
 }
 
 // SanitizeProjectMediaFileName 压平路径分隔符并截断，只用于展示。

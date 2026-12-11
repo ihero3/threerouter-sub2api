@@ -12,8 +12,10 @@
             </h1>
             <p v-if="snapshot" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
               <span class="font-mono">{{ t('projectLibrary.revision', { revision: snapshot.revision }) }}</span>
-              <span class="mx-1">·</span>
-              <span>{{ t('projectLibrary.updatedAt', { time: shortTime(snapshot.createdAt) }) }}</span>
+              <template v-if="snapshotTime">
+                <span class="mx-1">·</span>
+                <span>{{ t('projectLibrary.updatedAt', { time: snapshotTime }) }}</span>
+              </template>
               <span v-if="snapshot.accountName" class="mx-1">·</span>
               <span v-if="snapshot.accountName">{{ snapshot.accountName }}</span>
             </p>
@@ -236,11 +238,15 @@ function summaryCountsText(summary: ProjectSummary | null): string {
 
 function shortTime(stamp: string): string {
   const parsed = Date.parse(stamp)
-  if (Number.isNaN(parsed)) return stamp
+  // 项目还没有任何提交时后端回的是 Go 零值时间，格式化出来是 "1-01-01 08:05"，
+  // 比空字符串更像 bug，所以这里当没时间处理。
+  if (Number.isNaN(parsed) || new Date(parsed).getFullYear() < 1970) return ''
   const date = new Date(parsed)
   const pad = (value: number): string => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
+
+const snapshotTime = computed(() => shortTime(snapshot.value?.createdAt ?? ''))
 
 function selectMedia(item: CloudProjectMediaItem): void {
   currentMedia.value = item

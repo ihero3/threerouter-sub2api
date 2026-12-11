@@ -83,6 +83,11 @@ var requiredCSPDirectiveValues = []struct {
 	{"style-src", AirwallexDemoStaticDomain},
 	{"style-src", AirwallexDemoCheckoutDomain},
 	{"frame-src", AirwallexDemoCheckoutDomain},
+	// 成片/审片的 <video> 用的是对象存储的 presigned 地址（跨域），
+	// 没有 media-src 时它会回落到 default-src 'self'，被浏览器以
+	// "Media load rejected by URL safety check" 直接拒掉（2026-12-11 实测）。
+	// 与已经放开的 img-src / connect-src 的 https: 保持同一口径。
+	{"media-src", "https:"},
 }
 
 // GenerateNonce generates a cryptographically secure random nonce.
