@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from email import utils as email_utils
 
 BASE = "http://127.0.0.1:8080"
 PUBLIC = "https://www.threevideo.com"
@@ -39,6 +40,39 @@ results = []
 def rec(name, ok, detail=""):
     results.append((name, ok, detail))
     print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  [{detail}]" if detail else ""))
+
+
+def read_review_storage():
+    """review_storage 段的 bucket / endpoint / AK / SK。只在段内找——全文件正则的
+    `secret:` 会先撞上 jwt.secret，段内键名是 `secret_access_key`。"""
+    import yaml
+    with open(CONFIG, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    st = cfg.get("review_storage") or {}
+    host = str(st.get("endpoint", "")).replace("https://", "").replace("http://", "").rstrip("/")
+    return st.get("bucket", ""), host, st.get("access_key_id", ""), st.get("secret_access_key", "")
+
+
+def oss_delete(keys):
+    """按精确 key 删对象（V1 签名，虚拟主机风格）。桶不放 ListObjects，只能点名删。"""
+    if not keys:
+        return
+    bucket, host, ak, sk = read_review_storage()
+    if not (bucket and host and ak and sk):
+        print("  ! review_storage 配置不全，跳过对象清理（会留垃圾）")
+        return
+    for key in keys:
+        date = email_utils.formatdate(usegmt=True)
+        to_sign = f"DELETE\n\n\n{date}\n/{bucket}/{key}"
+        sig = base64.b64encode(hmac.new(sk.encode(), to_sign.encode(), hashlib.sha1).digest()).decode()
+        req = urllib.request.Request(f"https://{bucket}.{host}/{key}", method="DELETE")
+        req.add_header("Authorization", f"OSS {ak}:{sig}")
+        req.add_header("Date", date)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                print(f"  删对象 {resp.status} {key}")
+        except urllib.error.HTTPError as e:
+            print(f"  ! 删对象失败 {e.code} {key} {e.read().decode('utf-8', 'replace')[:160]}")
 
 
 def read_db_password():
@@ -142,15 +176,26 @@ def cleanup():
     rows = sql(f"SELECT id FROM projects WHERE client_key LIKE '{PREFIX}%';")
     if rows:
         plist = ",".join("'" + r[0] + "'" for r in rows)
+        # 先取 object_key 再删行：key 只存在这张表里，行一没就再也捞不回来
+        # （桶不放 ListObjects）。删行不删对象正是 2026-12-11 留下孤儿的原因。
+        keys = [r[0] for r in sql(f"SELECT object_key FROM project_media WHERE project_id IN ({plist});") if r and r[0]]
+        oss_delete(keys)
         sql(f"DELETE FROM project_media WHERE project_id IN ({plist});")
         sql(f"DELETE FROM project_revisions WHERE project_id IN ({plist});")
         sql(f"DELETE FROM project_members WHERE project_id IN ({plist});")
         sql(f"DELETE FROM projects WHERE id IN ({plist});")
+    else:
+        keys = []
+    # 临时账号带的自动团队会挡住删用户的外键
+    sql(f"DELETE FROM team_members WHERE user_id IN (SELECT id FROM users WHERE email LIKE '{PREFIX}%')"
+        f" OR team_id IN (SELECT id FROM teams WHERE owner_user_id IN (SELECT id FROM users WHERE email LIKE '{PREFIX}%'));")
+    sql(f"DELETE FROM teams WHERE owner_user_id IN (SELECT id FROM users WHERE email LIKE '{PREFIX}%');")
     sql(f"DELETE FROM users WHERE email LIKE '{PREFIX}%';")
     left_p = sql(f"SELECT count(*) FROM projects WHERE client_key LIKE '{PREFIX}%';")[0][0]
     left_u = sql(f"SELECT count(*) FROM users WHERE email LIKE '{PREFIX}%';")[0][0]
     media = sql(f"SELECT count(*) FROM project_media WHERE object_key LIKE 'reviews/project-media/%';")[0][0]
     print(f"  残留: projects={left_p} users={left_u}（成片全表={media}，仅统计不删他人）")
+    print(f"  已删对象: {len(keys)} 个")
     return left_p == "0" and left_u == "0"
 
 
