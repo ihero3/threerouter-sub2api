@@ -330,15 +330,22 @@ func (h *SkillLibraryHandler) GetPack(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "缺少包 id"}})
 		return
 	}
-	// :id 既接受 slug（带 ?version=）也接受 uuid：面板里点的是 slug，脚本里可能用 uuid。
+	// :id 既接受 uuid 也接受 slug（slug 可带 ?version= 锁定版本）。
+	// 面板列表下发的是 uuid + version，uuid 必须按主键查；早先版本非空就走
+	// slug 查询，把 uuid 当 slug 找，稳定的 404「技能包不存在」。
 	var (
 		bundle *service.SkillPackBundle
 		err    error
 	)
-	if version := strings.TrimSpace(c.Query("version")); version != "" || !looksLikeUUID(id) {
-		bundle, err = h.library.GetPack(c.Request.Context(), viewer, id, version)
-	} else {
+	version := strings.TrimSpace(c.Query("version"))
+	if looksLikeUUID(id) {
 		bundle, err = h.library.GetPackByID(c.Request.Context(), viewer, id)
+		// uuid 指向一行固定的包；version 只作锁定校验，不满足就当没这份包。
+		if err == nil && version != "" && bundle.Pack.Version != version {
+			err = service.ErrSkillPackNotFound
+		}
+	} else {
+		bundle, err = h.library.GetPack(c.Request.Context(), viewer, id, version)
 	}
 	if err != nil {
 		writeSkillError(c, err)

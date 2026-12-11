@@ -655,6 +655,27 @@ func TestSkillLibraryPackVisibility(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
+// 面板「导入此包」传的是列表里的 uuid + version：uuid 必须按主键查，
+// 不能因为带 version 就把它当 slug 查（那会稳定 404「技能包不存在」）。
+func TestSkillLibraryGetPackUUIDWithVersion(t *testing.T) {
+	repo := newFakeSkillRepo()
+	seedOfficial(repo)
+	const packUUID = "de752200-098a-4e0b-830e-2c0e3ffe3c81"
+	repo.packs[packUUID] = &service.SkillPack{
+		ID: packUUID, Slug: "official-uuid", Name: "UUID 包", Version: "1.0.0",
+		Visibility: domain.SkillVisibilityOfficial, AuthorUserID: 1, Origin: domain.SkillOriginBuiltin,
+	}
+
+	router := newSkillRouter(t, repo, 42, false, nil)
+	recorder, payload := doSkillRequest(router, "/api/v1/skills/packs/"+packUUID+"?version=1.0.0")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "UUID 包", payload["name"])
+
+	// uuid 指向固定一行，版本对不上按「没这份包」处理，不静默给最新版。
+	recorder, _ = doSkillRequest(router, "/api/v1/skills/packs/"+packUUID+"?version=9.9.9")
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+}
+
 // 同 (kind, slug, version) 再写一次：默认冲突，显式 overwrite 才覆盖正文。
 func TestSkillDefinitionVersionConflictAndOverwrite(t *testing.T) {
 	repo := newFakeSkillRepo()
