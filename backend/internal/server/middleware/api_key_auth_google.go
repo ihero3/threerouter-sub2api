@@ -71,6 +71,12 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				abortWithGoogleError(c, 503, "API key authentication is temporarily unavailable")
 				return
 			}
+			if logAPIKeyValidationFailure(c, err) {
+				// 与主中间件同口径：客户端已断开，不写响应体，标 499。
+				c.Status(499)
+				c.Abort()
+				return
+			}
 			abortWithGoogleError(c, 500, "Failed to validate API key")
 			return
 		}

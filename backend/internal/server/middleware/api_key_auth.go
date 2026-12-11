@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -16,6 +17,23 @@ import (
 )
 
 const maxAPIKeyAuthorizationHeaderBytes = service.MaxAPIKeyCredentialBytes + 128
+
+// logAPIKeyValidationFailure 记录 GetByKey 失败的底层根因。
+// 此前这条分支直接返回 500，底层 err 完全被吞：journal 只有 access log、
+// Ops 只有通用文案，无法区分客户端断开与 DB/缓存故障。
+// 返回值表示是否为客户端主动取消——调用方按网关既有口径标 499，
+// 让 IgnoreContextCanceled 规则跳过，避免误报成 P1 服务端故障。
+// 客户端可见文案不在这里产生，保持纯英语且不变。
+func logAPIKeyValidationFailure(c *gin.Context, err error) bool {
+	requestID, _ := c.Request.Context().Value(ctxkey.RequestID).(string)
+	slog.Warn("failed to validate API key",
+		"request_id", requestID,
+		"client_ip", SecurityClientIP(c),
+		"path", c.Request.URL.Path,
+		"error", err,
+	)
+	return errors.Is(err, context.Canceled)
+}
 
 // NewAPIKeyAuthMiddleware 创建 API Key 认证中间件。
 // ipConsistency 为可选的 IP 一致性风控服务（保持既有测试调用兼容）。
@@ -123,6 +141,13 @@ func apiKeyAuthWithSubscription(
 			if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
 				MarkIngressRejected(c, IngressRejectAPIKeyAuthOverloaded)
 				AbortWithError(c, http.StatusServiceUnavailable, "API_KEY_AUTH_OVERLOADED", "API key authentication is temporarily unavailable")
+				return
+			}
+			if logAPIKeyValidationFailure(c, err) {
+				// 客户端在鉴权查询期间断开：按网关既有口径标 499，让
+				// IgnoreContextCanceled 规则跳过，不再误报成 P1 服务端故障。
+				c.Status(499)
+				c.Abort()
 				return
 			}
 			AbortWithError(c, 500, "INTERNAL_ERROR", "Failed to validate API key")
