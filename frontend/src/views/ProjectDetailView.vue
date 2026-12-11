@@ -62,6 +62,11 @@
               </span>
               <span>{{ fileBytes(currentMedia.bytes) }}</span>
               <span class="font-mono">{{ t('projectLibrary.detail.version', { revision: currentMedia.revision }) }}</span>
+              <span
+                v-if="mediaSpecText(currentMedia) !== ''"
+                class="font-mono"
+                data-project-media-spec
+              >{{ mediaSpecText(currentMedia) }}</span>
               <span>
                 {{ t('projectLibrary.detail.uploadedAt', {
                   time: shortTime(currentMedia.createdAt),
@@ -153,7 +158,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import {
-  fileBytes, getProjectSnapshot, listProjectMedia, listProjectRevisions, projectErrorMessage, timecode,
+  fileBytes, getProjectSnapshot, listProjectMedia, listProjectRevisions, mediaSpecText,
+  projectErrorMessage, timecode,
   type CloudProjectMediaItem, type CloudProjectRevisionItem, type CloudProjectSnapshot, type ProjectSummary,
 } from '@/api/projects'
 

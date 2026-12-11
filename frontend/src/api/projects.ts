@@ -122,6 +122,24 @@ export function fileBytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
+/**
+ * 成片规格文案：`0:30 · 1280×720`。
+ *
+ * 三项都可能为 0——服务端确认只做 HEAD（拿字节数），时长/分辨率是**插件上传时
+ * 探测后送来的**；插件没探到（没装 ffmpeg / 格式不认识）或历史行都是 0。
+ * 0 一律不显示，绝不出 "0:00" 这种看起来像"零秒成片"的假信息。
+ * 两项都缺时返回空串，调用方据此整段隐藏。
+ */
+export function mediaSpecText(item: { durationMs?: number; width?: number; height?: number }): string {
+  const parts: string[] = []
+  const durationMs = item.durationMs ?? 0
+  if (durationMs > 0) parts.push(timecode(durationMs))
+  const width = item.width ?? 0
+  const height = item.height ?? 0
+  if (width > 0 && height > 0) parts.push(`${width}×${height}`)
+  return parts.join(' · ')
+}
+
 export const projectsAPI = {
   listProjects,
   getProjectSnapshot,

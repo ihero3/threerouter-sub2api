@@ -248,7 +248,10 @@ def main():
     media = body.get("media") or {}
     rec("确认登记", st == 200, f"status={st}")
     rec("回填真实字节", media.get("bytes") == len(payload), f"bytes={media.get('bytes')}")
-    rec("回填时长/分辨率", media.get("durationMs") == DURATION_MS
+    # 注意这条**不是**在验探测：服务端 Confirm 只做 HEAD（拿字节数），时长/分辨率
+    # 是客户端在申请体里送的，这里只是"送什么回来什么"。真正的探测由插件的
+    # `tests/live-project-media.test.ts` 验（本地 ffmpeg 探 → 送 → 网页显示 0:02 · 640×360）。
+    rec("申请体里的时长/分辨率原样回读", media.get("durationMs") == DURATION_MS
         and media.get("width") == WIDTH and media.get("height") == HEIGHT,
         f"{media.get('durationMs')}ms {media.get('width')}x{media.get('height')}")
 

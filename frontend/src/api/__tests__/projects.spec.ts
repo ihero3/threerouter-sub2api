@@ -8,7 +8,7 @@ vi.mock('@/api/client', () => ({
 
 import {
   fileBytes, getProjectSnapshot, listProjectMedia, listProjectRevisions, listProjects,
-  projectErrorMessage, timecode,
+  mediaSpecText, projectErrorMessage, timecode,
 } from '../projects'
 
 describe('成片库 API（P2-4 L3-A）', () => {
@@ -54,5 +54,18 @@ describe('成片库 API（P2-4 L3-A）', () => {
     expect(fileBytes(2048)).toBe('2 KB')
     expect(fileBytes(5 * 1024 * 1024)).toBe('5.0 MB')
     expect(fileBytes(2 * 1024 * 1024 * 1024)).toBe('2.00 GB')
+  })
+
+  it('成片规格：三项齐全才写全，0 一律不显示（不出 0:00 / 0×0）', () => {
+    expect(mediaSpecText({ durationMs: 30_000, width: 1280, height: 720 })).toBe('0:30 · 1280×720')
+    // 探测不到时长（没装 ffmpeg / 历史行）时只显示分辨率
+    expect(mediaSpecText({ durationMs: 0, width: 1280, height: 720 })).toBe('1280×720')
+    // 只有时长也不拼出空的 ×
+    expect(mediaSpecText({ durationMs: 65_000, width: 0, height: 0 })).toBe('1:05')
+    // 全 0 / 全缺 → 空串，调用方整段隐藏（绝不渲染 "0:00 · 0×0"）
+    expect(mediaSpecText({ durationMs: 0, width: 0, height: 0 })).toBe('')
+    expect(mediaSpecText({})).toBe('')
+    // 宽高只有一个算不上规格
+    expect(mediaSpecText({ width: 1280, height: 0 })).toBe('')
   })
 })
