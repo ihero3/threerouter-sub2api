@@ -1,9 +1,11 @@
 package middleware
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -33,16 +35,106 @@ type CountryLookup interface {
 //   - fail-open：GeoIP 库缺失 / 损坏 / 未启用、私有 IP、查不到国家代码、
 //     查询报错，一律放行，绝不因风控组件异常把整站打挂。
 //   - 配置走进程内缓存（60s TTL + singleflight），热路径零 DB 访问。
-//   - 命中时写结构化审计日志（audit=true），供事后回溯。
+//   - 命中时写结构化审计日志（audit=true），供事后回溯；错误请求日志按窗口聚合，
+//     不再每个被拒请求都落一条，避免互联网背景流量把 ops_error_logs 冲爆。
 type CountryGuard struct {
 	settingService *service.SettingService
 	geoIP          CountryLookup
-	opsService     *service.OpsService
+	blockLogs      *countryBlockLogAggregator
 }
+
+// defaultCountryBlockLogWindow 是「错误请求」日志的聚合窗口。
+// 命中仍会逐次返回 403 并写 journal 审计；这里只决定多久往 ops_error_logs
+// 汇总写一条带次数的记录。10 分钟足以压掉爬虫/favicon 噪音，又不会让突发
+// 攻击在后台完全看不见。
+const defaultCountryBlockLogWindow = 10 * time.Minute
 
 // NewCountryGuard 创建全站国家/地区封禁中间件。
 func NewCountryGuard(settingService *service.SettingService, geoIP CountryLookup, opsService *service.OpsService) *CountryGuard {
-	return &CountryGuard{settingService: settingService, geoIP: geoIP, opsService: opsService}
+	g := &CountryGuard{settingService: settingService, geoIP: geoIP}
+	if opsService != nil {
+		g.blockLogs = newCountryBlockLogAggregator(opsService, defaultCountryBlockLogWindow)
+	}
+	return g
+}
+
+// countryBlockLogBucket 是一个「国家 + 路径组」窗口内的汇总。
+// sample 保存窗口内首条命中的现场（IP/UA/来源），只把 errorMessage 换成带次数的汇总文案。
+type countryBlockLogBucket struct {
+	country string
+	count   int
+	sample  *service.OpsInsertErrorLogInput
+	timer   *time.Timer
+}
+
+// countryBlockLogAggregator 把高频、低价值的地区封禁命中聚合成少量错误请求日志。
+// 每个 key 一个一次性定时器：窗口内累计次数，到期写一条汇总并删除 bucket；
+// 到期后新命中会开新窗口。定时器一次性且随 bucket 结束，没有常驻后台 goroutine。
+type countryBlockLogAggregator struct {
+	mu      sync.Mutex
+	ops     *service.OpsService
+	window  time.Duration
+	buckets map[string]*countryBlockLogBucket
+}
+
+func newCountryBlockLogAggregator(ops *service.OpsService, window time.Duration) *countryBlockLogAggregator {
+	if window <= 0 {
+		window = defaultCountryBlockLogWindow
+	}
+	return &countryBlockLogAggregator{
+		ops:     ops,
+		window:  window,
+		buckets: make(map[string]*countryBlockLogBucket),
+	}
+}
+
+func (a *countryBlockLogAggregator) record(country, path string, entry *service.OpsInsertErrorLogInput) {
+	if a == nil || a.ops == nil || entry == nil {
+		return
+	}
+	key := country + "\x00" + path
+	a.mu.Lock()
+	b := a.buckets[key]
+	if b == nil {
+		b = &countryBlockLogBucket{country: country, sample: entry}
+		a.buckets[key] = b
+		b.timer = time.AfterFunc(a.window, func() { a.flush(key) })
+	}
+	b.count++
+	a.mu.Unlock()
+}
+
+func (a *countryBlockLogAggregator) flush(key string) {
+	a.mu.Lock()
+	b, ok := a.buckets[key]
+	if !ok {
+		a.mu.Unlock()
+		return
+	}
+	delete(a.buckets, key)
+	count := b.count
+	country := b.country
+	entry := *b.sample
+	a.mu.Unlock()
+
+	entry.ErrorMessage = fmt.Sprintf("Region blocked: %s (%d requests in %s)", country, count, a.window)
+	a.ops.EnqueueError(&entry)
+}
+
+// countryBlockLogPath 把命中路径收敛成少量分组，避免 /blog/593 这类动态路径
+// 让每个 URL 都生成一个 bucket。保留 API / 网关原路径，便于定位具体被打的接口。
+func countryBlockLogPath(path string) string {
+	if path == "/" || path == "/favicon.ico" || path == "/robots.txt" ||
+		strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/blog/") {
+		return "web/static"
+	}
+	if strings.HasPrefix(path, "/api/v1/auth/") {
+		return "/api/v1/auth/*"
+	}
+	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/v1beta/") {
+		return path
+	}
+	return "web/spa"
 }
 
 // Middleware 返回 gin 中间件。应挂在 SessionBindingContext 之后。
@@ -100,10 +192,14 @@ func (p *CountryGuard) Middleware() gin.HandlerFunc {
 // 网关路由、豁免静态前端；国家封禁按运营要求覆盖**所有路径**——包括首页 `/`、
 // 静态资源、SPA 前端路由、支付回调与所有 API/网关端点，命中即 403。
 //
-// 仅保留两类必要豁免：
+// 仅保留三类必要豁免：
 //   - /api/v1/admin：管理员自助通道。管理员误把自己所在地区拉黑后，仍需能进后台
 //     撤销，否则只能进数据库手工改。注意后台「页面」是 SPA 路由（挂在 `/`），
 //     从被封地区仍打不开页面，但可用非被封出口或直接调豁免的 admin API 自救。
+//   - /api/v1/auth/me：后台 SPA 刷新会话用的只读身份查询。它不发放新凭据、不授予
+//     任何权限，但 admin API 已豁免；若单独拦它，管理员从被封地区进后台会一边
+//     正常调 admin API、一边每次刷新会话吃 403，并刷屏错误日志。登录/注册
+//     （/api/v1/auth/login、/register）仍然照常拦截。
 //   - /health、/setup/status：部署探针。若探针出口在被封地区，拦截会导致实例被
 //     误判宕机并反复重启。
 //
@@ -111,6 +207,9 @@ func (p *CountryGuard) Middleware() gin.HandlerFunc {
 // 返回 index.html），不能只精确匹配 `/`。
 func countryGuardAppliesToPath(path string) bool {
 	if strings.HasPrefix(path, "/api/v1/admin") {
+		return false
+	}
+	if path == "/api/v1/auth/me" {
 		return false
 	}
 	if path == "/health" || path == "/setup/status" {
@@ -124,16 +223,19 @@ func isAuthPath(path string) bool {
 	return strings.HasPrefix(path, "/api/v1/auth")
 }
 
-// recordCountryBlock 把国家/地区封禁命中写入「错误请求」日志（ops_error_logs）。
+// recordCountryBlock 把国家/地区封禁命中交给聚合器写入「错误请求」日志。
+// 每个被拒请求仍会写 journal 审计（见 Middleware 的 slog.Warn），但错误请求
+// 日志按窗口聚合，避免爬虫/favicon 这类背景流量把真正需要排查的日志冲掉。
 // 登录/注册被拦截时通常没有已认证用户，归属统一记 admin(id=1)，便于在
 // 「使用记录 → 错误请求」中观测，防止登录坍塌毫不知情。
 func (p *CountryGuard) recordCountryBlock(c *gin.Context, country, path string) {
-	if p.opsService == nil {
+	if p.blockLogs == nil {
 		return
 	}
 	clientIP := SecurityClientIP(c)
 	uid := int64(authErrorDefaultUserID)
 	cp := clientIP
+	bucketPath := countryBlockLogPath(path)
 	entry := &service.OpsInsertErrorLogInput{
 		UserID:          &uid,
 		ErrorPhase:      "auth",
@@ -141,13 +243,13 @@ func (p *CountryGuard) recordCountryBlock(c *gin.Context, country, path string) 
 		StatusCode:      http.StatusForbidden,
 		ErrorMessage:    "Region blocked: " + country,
 		ClientIP:        &cp,
-		RequestPath:     path,
-		InboundEndpoint: path,
+		RequestPath:     bucketPath,
+		InboundEndpoint: bucketPath,
 		Platform:        platformForPath(path),
 		UserAgent:       c.GetHeader("User-Agent"),
 		CreatedAt:       time.Now(),
 	}
-	p.opsService.EnqueueError(entry)
+	p.blockLogs.record(country, bucketPath, entry)
 }
 
 // countryBlocklisted 判断国家/地区代码是否命中名单（大小写不敏感）。

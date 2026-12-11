@@ -63,8 +63,13 @@ func newCountryGuardTestRouterWithOps(t *testing.T, settingsJSON string, geoIP C
 		repo.values = map[string]string{service.SettingKeySecurityCountryBlocklist: settingsJSON}
 	}
 	svc := service.NewSettingService(repo, &config.Config{})
+	guard := NewCountryGuard(svc, geoIP, ops)
+	if guard.blockLogs != nil {
+		// 测试里把聚合窗口缩到 100ms，避免为了断言等 10 分钟。
+		guard.blockLogs.window = 100 * time.Millisecond
+	}
 	router := gin.New()
-	router.Use(NewCountryGuard(svc, geoIP, ops).Middleware())
+	router.Use(guard.Middleware())
 	for _, path := range []string{
 		"/api/v1/auth/register",
 		"/api/v1/auth/login",
@@ -74,6 +79,9 @@ func newCountryGuardTestRouterWithOps(t *testing.T, settingsJSON string, geoIP C
 		"/api/v1/payment/webhook/easypay",
 		"/health",
 		"/assets/index.js",
+		"/favicon.ico",
+		"/blog/593",
+		"/blog/597",
 		"/",
 	} {
 		router.GET(path, func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) })
@@ -111,8 +119,9 @@ func newIPBlacklistTestRouterWithOps(t *testing.T, settingsJSON string, ops *ser
 
 // TestCountryGuardBlockRecordsOpsErrorLog 验证国家/地区封禁命中时：
 //   - 登录/注册入口 403 文案点名登录/注册；
-//   - 命中写入「错误请求」日志，归属兜底记为 admin(id=1)，phase=auth，type=region_blocked；
-//   - 网关路径同样落库，但 platform 留空。
+//   - 窗口到期后写入一条聚合的「错误请求」日志，归属兜底记为 admin(id=1)，
+//     phase=auth，type=region_blocked，文案带命中次数；
+//   - 网关路径单独一个 bucket 落库，但 platform 留空。
 func TestCountryGuardBlockRecordsOpsErrorLog(t *testing.T) {
 	geo := &fakeCountryLookup{available: true, country: "CN"}
 	ops, repo := newCapturingOpsService()
@@ -139,6 +148,7 @@ func TestCountryGuardBlockRecordsOpsErrorLog(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, entry.StatusCode)
 	require.Contains(t, entry.ErrorMessage, "Region blocked")
 	require.Contains(t, entry.ErrorMessage, "CN")
+	require.Contains(t, entry.ErrorMessage, "1 requests in")
 	require.NotNil(t, entry.ClientIP)
 	require.Equal(t, "panel", entry.Platform, "面板认证路径落库 platform 应标记 panel")
 
@@ -152,6 +162,37 @@ func TestCountryGuardBlockRecordsOpsErrorLog(t *testing.T) {
 	require.Len(t, entries, 2)
 	require.Equal(t, "", entries[1].Platform, "网关路径落库 platform 应留空")
 	require.Equal(t, "region_blocked", entries[1].ErrorType)
+}
+
+// TestCountryGuardBlockLogAggregatesNoisyPaths 覆盖「背景流量不刷屏」：
+// 同一聚合窗口内，favicon / 博客文章等静态请求归同一个 bucket，登录入口单独一个
+// bucket；每个 bucket 只写一条带次数的日志，而不是每个被拒请求都落库。
+func TestCountryGuardBlockLogAggregatesNoisyPaths(t *testing.T) {
+	geo := &fakeCountryLookup{available: true, country: "CN"}
+	ops, repo := newCapturingOpsService()
+	router, _ := newCountryGuardTestRouterWithOps(t, `{"enabled":true,"countries":["CN"]}`, geo, ops)
+
+	for _, path := range []string{
+		"/favicon.ico", "/favicon.ico", "/favicon.ico", "/favicon.ico", "/favicon.ico",
+		"/blog/593", "/blog/597", "/blog/593",
+		"/api/v1/auth/login", "/api/v1/auth/login",
+	} {
+		resp := performCountryGuardRequest(router, http.MethodGet, path, "198.51.100.7:1000")
+		require.Equal(t, http.StatusForbidden, resp.Code)
+	}
+
+	require.Eventually(t, func() bool {
+		return len(repo.snapshot()) >= 2
+	}, 3*time.Second, 10*time.Millisecond)
+	entries := repo.snapshot()
+	require.Len(t, entries, 2, "10 blocked requests must collapse into 2 aggregated entries")
+
+	byPath := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		byPath[entry.RequestPath] = entry.ErrorMessage
+	}
+	require.Contains(t, byPath["web/static"], "8 requests", "favicon + blog hits share one bucket")
+	require.Contains(t, byPath["/api/v1/auth/*"], "2 requests", "auth endpoints keep their own bucket")
 }
 
 // TestIPBlacklistBlockRecordsOpsErrorLog 验证 IP 黑名单命中时写入「错误请求」日志，

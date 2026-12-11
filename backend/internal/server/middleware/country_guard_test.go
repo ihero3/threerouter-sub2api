@@ -42,6 +42,7 @@ func newCountryGuardTestRouter(t *testing.T, settingsJSON string, geoIP CountryL
 	for _, path := range []string{
 		"/api/v1/auth/register",
 		"/api/v1/auth/login",
+		"/api/v1/auth/me",
 		"/v1/chat/completions",
 		"/v1beta/models",
 		"/api/v1/admin/settings",
@@ -129,16 +130,22 @@ func TestCountryGuardExemptPaths(t *testing.T) {
 	geo := &fakeCountryLookup{available: true, country: "CN"}
 	router, _ := newCountryGuardTestRouter(t, `{"enabled":true,"countries":["CN"]}`, geo)
 
-	// 仅两类豁免：管理端 API（管理员自救）+ 健康检查（探针）。
+	// 三类豁免：管理端 API（管理员自救）+ 后台会话查询（只读、不发放凭据）+ 健康检查（探针）。
 	require.Equal(t, http.StatusOK,
 		performCountryGuardRequest(router, http.MethodGet, "/api/v1/admin/settings", "203.0.113.9:1000").Code)
+	require.Equal(t, http.StatusOK,
+		performCountryGuardRequest(router, http.MethodGet, "/api/v1/auth/me", "203.0.113.9:1000").Code)
 	require.Equal(t, http.StatusOK,
 		performCountryGuardRequest(router, http.MethodGet, "/health", "203.0.113.9:1000").Code)
 	require.Equal(t, http.StatusOK,
 		performCountryGuardRequest(router, http.MethodGet, "/setup/status", "203.0.113.9:1000").Code)
 	require.Equal(t, 0, geo.lookups, "豁免路径不该触发 GeoIP 查询")
 
-	// 其余所有路径全部拦截：支付回调、静态资源、首页、SPA 路由。
+	// 其余所有路径全部拦截：登录/注册（会话查询豁免不能变成登录放行）、支付回调、静态资源、首页、SPA 路由。
+	require.Equal(t, http.StatusForbidden,
+		performCountryGuardRequest(router, http.MethodPost, "/api/v1/auth/login", "203.0.113.9:1000").Code)
+	require.Equal(t, http.StatusForbidden,
+		performCountryGuardRequest(router, http.MethodPost, "/api/v1/auth/register", "203.0.113.9:1000").Code)
 	require.Equal(t, http.StatusForbidden,
 		performCountryGuardRequest(router, http.MethodPost, "/api/v1/payment/webhook/easypay", "203.0.113.9:1000").Code)
 	require.Equal(t, http.StatusForbidden,
