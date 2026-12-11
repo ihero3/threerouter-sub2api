@@ -42,6 +42,11 @@ type ReviewBlobStore interface {
 	// Delete 删除单个对象（过期清理逐 key 调用，最多三把）。
 	Delete(ctx context.Context, key string) error
 
+	// StatObject 返回对象字节数；不存在时返回 ErrReviewObjectNotFound。
+	// 项目成片（P2-4）用它判断"直传地址签了但客户端还没 PUT 完"——
+	// 不 HEAD 就回填 bytes，等于把没传的片子记成已上传。
+	StatObject(ctx context.Context, key string) (int64, error)
+
 	// HealthCheck 做一次真实往返：写入探针对象 → 现签读回 → Range 读 → 删除。
 	// 后台"测试连接"用它，因为只构造 client 无法发现 endpoint/桶名/权限错误。
 	HealthCheck(ctx context.Context) error
@@ -111,6 +116,10 @@ func (unavailableReviewBlobStore) GetSubtitle(context.Context, string) ([]byte, 
 
 func (unavailableReviewBlobStore) Delete(context.Context, string) error {
 	return errReviewStorageUnavailable()
+}
+
+func (unavailableReviewBlobStore) StatObject(context.Context, string) (int64, error) {
+	return 0, errReviewStorageUnavailable()
 }
 
 func (unavailableReviewBlobStore) HealthCheck(context.Context) error {

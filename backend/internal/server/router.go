@@ -39,6 +39,7 @@ func SetupRouter(
 	teamMemberRepo service.TeamMemberRepository,
 	reviewHandler *handler.ReviewHandler,
 	projectSyncHandler *handler.ProjectSyncHandler,
+	projectMediaHandler *handler.ProjectMediaHandler,
 	ipConsistencyService *service.IPConsistencyService,
 	geoIPService *service.GeoIPService,
 ) *gin.Engine {
@@ -104,7 +105,7 @@ func SetupRouter(
 	}
 
 	// 注册路由
-	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, projectSyncHandler, handlers.SkillLibrary, ipConsistencyService)
+	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, projectSyncHandler, projectMediaHandler, handlers.SkillLibrary, ipConsistencyService)
 
 	return r
 }
@@ -129,6 +130,7 @@ func registerRoutes(
 	teamMemberRepo service.TeamMemberRepository,
 	reviewHandler *handler.ReviewHandler,
 	projectSyncHandler *handler.ProjectSyncHandler,
+	projectMediaHandler *handler.ProjectMediaHandler,
 	skillLibraryHandler *handler.SkillLibraryHandler,
 	ipConsistencyService *service.IPConsistencyService,
 ) {
@@ -159,7 +161,7 @@ func registerRoutes(
 	routes.RegisterReviewPanelRoutes(v1, reviewHandler, jwtAuth, teamMemberRepo)
 
 	// P2-3 L2 云端项目同步：挂根 /v1/projects（插件直连，吃同一个 jwtAuth）。
-	routes.RegisterProjectSyncRoutes(r, projectSyncHandler, jwtAuth)
+	routes.RegisterProjectSyncRoutes(r, projectSyncHandler, projectMediaHandler, jwtAuth)
 
 	// 云端技能库（B1）：只读端点，写入口留给 B2 种子与 B5 投稿流。
 	routes.RegisterSkillLibraryRoutes(v1, skillLibraryHandler, jwtAuth)

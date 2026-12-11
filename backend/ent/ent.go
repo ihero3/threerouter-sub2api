@@ -40,6 +40,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/paymentproviderinstance"
 	"github.com/Wei-Shaw/sub2api/ent/pendingauthsession"
 	"github.com/Wei-Shaw/sub2api/ent/project"
+	"github.com/Wei-Shaw/sub2api/ent/projectmedia"
 	"github.com/Wei-Shaw/sub2api/ent/projectmember"
 	"github.com/Wei-Shaw/sub2api/ent/projectrevision"
 	"github.com/Wei-Shaw/sub2api/ent/promocode"
@@ -165,6 +166,7 @@ func checkColumn(t, c string) error {
 			paymentproviderinstance.Table:       paymentproviderinstance.ValidColumn,
 			pendingauthsession.Table:            pendingauthsession.ValidColumn,
 			project.Table:                       project.ValidColumn,
+			projectmedia.Table:                  projectmedia.ValidColumn,
 			projectmember.Table:                 projectmember.ValidColumn,
 			projectrevision.Table:               projectrevision.ValidColumn,
 			promocode.Table:                     promocode.ValidColumn,

@@ -33,6 +33,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/paymentproviderinstance"
 	"github.com/Wei-Shaw/sub2api/ent/pendingauthsession"
 	"github.com/Wei-Shaw/sub2api/ent/project"
+	"github.com/Wei-Shaw/sub2api/ent/projectmedia"
 	"github.com/Wei-Shaw/sub2api/ent/projectmember"
 	"github.com/Wei-Shaw/sub2api/ent/projectrevision"
 	"github.com/Wei-Shaw/sub2api/ent/promocode"
@@ -1982,6 +1983,92 @@ func init() {
 	// project.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	project.IDValidator = func() func(string) error {
 		validators := projectDescID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(id string) error {
+			for _, fn := range fns {
+				if err := fn(id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	projectmediaFields := schema.ProjectMedia{}.Fields()
+	_ = projectmediaFields
+	// projectmediaDescProjectID is the schema descriptor for project_id field.
+	projectmediaDescProjectID := projectmediaFields[1].Descriptor()
+	// projectmedia.ProjectIDValidator is a validator for the "project_id" field. It is called by the builders before save.
+	projectmedia.ProjectIDValidator = func() func(string) error {
+		validators := projectmediaDescProjectID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(project_id string) error {
+			for _, fn := range fns {
+				if err := fn(project_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectmediaDescMediaKind is the schema descriptor for media_kind field.
+	projectmediaDescMediaKind := projectmediaFields[2].Descriptor()
+	// projectmedia.MediaKindValidator is a validator for the "media_kind" field. It is called by the builders before save.
+	projectmedia.MediaKindValidator = func() func(string) error {
+		validators := projectmediaDescMediaKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(media_kind string) error {
+			for _, fn := range fns {
+				if err := fn(media_kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// projectmediaDescObjectKey is the schema descriptor for object_key field.
+	projectmediaDescObjectKey := projectmediaFields[3].Descriptor()
+	// projectmedia.ObjectKeyValidator is a validator for the "object_key" field. It is called by the builders before save.
+	projectmedia.ObjectKeyValidator = projectmediaDescObjectKey.Validators[0].(func(string) error)
+	// projectmediaDescBytes is the schema descriptor for bytes field.
+	projectmediaDescBytes := projectmediaFields[5].Descriptor()
+	// projectmedia.DefaultBytes holds the default value on creation for the bytes field.
+	projectmedia.DefaultBytes = projectmediaDescBytes.Default.(int64)
+	// projectmediaDescDurationMs is the schema descriptor for duration_ms field.
+	projectmediaDescDurationMs := projectmediaFields[6].Descriptor()
+	// projectmedia.DefaultDurationMs holds the default value on creation for the duration_ms field.
+	projectmedia.DefaultDurationMs = projectmediaDescDurationMs.Default.(int64)
+	// projectmediaDescWidth is the schema descriptor for width field.
+	projectmediaDescWidth := projectmediaFields[7].Descriptor()
+	// projectmedia.DefaultWidth holds the default value on creation for the width field.
+	projectmedia.DefaultWidth = projectmediaDescWidth.Default.(int)
+	// projectmediaDescHeight is the schema descriptor for height field.
+	projectmediaDescHeight := projectmediaFields[8].Descriptor()
+	// projectmedia.DefaultHeight holds the default value on creation for the height field.
+	projectmedia.DefaultHeight = projectmediaDescHeight.Default.(int)
+	// projectmediaDescRevision is the schema descriptor for revision field.
+	projectmediaDescRevision := projectmediaFields[9].Descriptor()
+	// projectmedia.DefaultRevision holds the default value on creation for the revision field.
+	projectmedia.DefaultRevision = projectmediaDescRevision.Default.(int64)
+	// projectmediaDescCreatedAt is the schema descriptor for created_at field.
+	projectmediaDescCreatedAt := projectmediaFields[11].Descriptor()
+	// projectmedia.DefaultCreatedAt holds the default value on creation for the created_at field.
+	projectmedia.DefaultCreatedAt = projectmediaDescCreatedAt.Default.(func() time.Time)
+	// projectmediaDescID is the schema descriptor for id field.
+	projectmediaDescID := projectmediaFields[0].Descriptor()
+	// projectmedia.DefaultID holds the default value on creation for the id field.
+	projectmedia.DefaultID = projectmediaDescID.Default.(func() string)
+	// projectmedia.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	projectmedia.IDValidator = func() func(string) error {
+		validators := projectmediaDescID.Validators
 		fns := [...]func(string) error{
 			validators[0].(func(string) error),
 			validators[1].(func(string) error),

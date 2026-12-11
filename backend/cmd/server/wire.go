@@ -66,6 +66,11 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		service.NewProjectSyncService,
 		handler.NewProjectSyncHandler,
 
+		// Project media (P2-4 L3-A 云端成片库) providers
+		repository.NewProjectMediaRepository,
+		provideProjectMediaService,
+		handler.NewProjectMediaHandler,
+
 		// BuildInfo provider
 		provideServiceBuildInfo,
 		providePluginHostInfo,
@@ -110,6 +115,35 @@ func provideReviewService(cfg *config.Config, repo service.ReviewRepository, blo
 		siteBase = "https://www.threevideo.com"
 	}
 	return service.NewReviewService(repo, blob, apiBase, siteBase, 2*time.Hour)
+}
+
+// provideProjectMediaService 装配成片库编排层。
+//
+// 刻意复用审片的 blob（同一个桶、同一份后台设置）：成片和审片都是媒体对象，
+// 再让用户配第二套 S3 没有意义；未配置时那个门面本身给 503，行为一致。
+// 过期时间取审片同款（慢网传 1 GB 成片要留足 2 小时）。
+func provideProjectMediaService(
+	cfg *config.Config,
+	repo service.ProjectMediaRepository,
+	projects service.ProjectSyncRepository,
+	users service.UserLookupRepository,
+	blob service.ReviewBlobStore,
+) *service.ProjectMediaService {
+	siteBase := cfg.ReviewStorage.SiteBaseURL
+	if siteBase == "" {
+		siteBase = "https://www.threevideo.com"
+	}
+	return service.NewProjectMediaService(
+		repo,
+		projects,
+		users,
+		blob,
+		2*time.Hour,
+		12*time.Hour,
+		0, // 0 = 用 domain.MaxProjectMediaBytes
+		0, // 0 = 用 domain.ProjectMediaVideoKeep
+		siteBase,
+	)
 }
 
 func providePluginHostInfo(buildInfo handler.BuildInfo) service.PluginHostInfo {

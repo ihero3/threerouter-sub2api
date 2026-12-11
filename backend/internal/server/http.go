@@ -46,6 +46,7 @@ func ProvideRouter(
 	teamMemberRepo service.TeamMemberRepository,
 	reviewHandler *handler.ReviewHandler,
 	projectSyncHandler *handler.ProjectSyncHandler,
+	projectMediaHandler *handler.ProjectMediaHandler,
 	ipConsistencyService *service.IPConsistencyService,
 	geoIPService *service.GeoIPService,
 ) *gin.Engine {
@@ -93,7 +94,7 @@ func ProvideRouter(
 		service.SetWebSearchManager(websearch.NewManager(configs, redisClient))
 	})
 
-	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, projectSyncHandler, ipConsistencyService, geoIPService)
+	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, teamMemberRepo, reviewHandler, projectSyncHandler, projectMediaHandler, ipConsistencyService, geoIPService)
 }
 
 func configureTrustedProxies(r *gin.Engine, cfg config.ServerConfig) {

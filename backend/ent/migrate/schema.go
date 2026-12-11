@@ -1599,6 +1599,34 @@ var (
 			},
 		},
 	}
+	// ProjectMediaColumns holds the columns for the "project_media" table.
+	ProjectMediaColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Size: 40},
+		{Name: "project_id", Type: field.TypeString, Size: 40},
+		{Name: "media_kind", Type: field.TypeString, Size: 16},
+		{Name: "object_key", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "file_name", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "bytes", Type: field.TypeInt64, Default: 0},
+		{Name: "duration_ms", Type: field.TypeInt64, Default: 0},
+		{Name: "width", Type: field.TypeInt, Default: 0},
+		{Name: "height", Type: field.TypeInt, Default: 0},
+		{Name: "revision", Type: field.TypeInt64, Default: 0},
+		{Name: "account_name", Type: field.TypeString, SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// ProjectMediaTable holds the schema information for the "project_media" table.
+	ProjectMediaTable = &schema.Table{
+		Name:       "project_media",
+		Columns:    ProjectMediaColumns,
+		PrimaryKey: []*schema.Column{ProjectMediaColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "projectmedia_project_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{ProjectMediaColumns[1], ProjectMediaColumns[11]},
+			},
+		},
+	}
 	// ProjectMembersColumns holds the columns for the "project_members" table.
 	ProjectMembersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -3300,6 +3328,7 @@ var (
 		PaymentProviderInstancesTable,
 		PendingAuthSessionsTable,
 		ProjectsTable,
+		ProjectMediaTable,
 		ProjectMembersTable,
 		ProjectRevisionsTable,
 		PromoCodesTable,
@@ -3448,6 +3477,9 @@ func init() {
 	}
 	ProjectsTable.Annotation = &entsql.Annotation{
 		Table: "projects",
+	}
+	ProjectMediaTable.Annotation = &entsql.Annotation{
+		Table: "project_media",
 	}
 	ProjectMembersTable.Annotation = &entsql.Annotation{
 		Table: "project_members",

@@ -90,7 +90,10 @@ func (reviewBlobStub) GetSubtitle(context.Context, string) ([]byte, error) {
 }
 
 func (reviewBlobStub) Delete(context.Context, string) error { return nil }
-func (reviewBlobStub) HealthCheck(context.Context) error    { return nil }
+func (reviewBlobStub) StatObject(context.Context, string) (int64, error) {
+	return 0, ErrReviewObjectNotFound
+}
+func (reviewBlobStub) HealthCheck(context.Context) error { return nil }
 
 func seedReviewStorage(t *testing.T, repo *reviewSettingRepoStub, settings ReviewStorageSettings) {
 	t.Helper()

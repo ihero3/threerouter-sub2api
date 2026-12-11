@@ -127,6 +127,13 @@ func (f *fakeReviewBlob) GetSubtitle(_ context.Context, key string) ([]byte, err
 	}
 	return data, nil
 }
+func (f *fakeReviewBlob) StatObject(_ context.Context, key string) (int64, error) {
+	data, ok := f.objects[key]
+	if !ok {
+		return 0, service.ErrReviewObjectNotFound
+	}
+	return int64(len(data)), nil
+}
 func (f *fakeReviewBlob) Delete(_ context.Context, key string) error {
 	delete(f.objects, key)
 	return nil

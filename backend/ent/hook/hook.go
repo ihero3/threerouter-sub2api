@@ -345,6 +345,18 @@ func (f ProjectFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, err
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProjectMutation", m)
 }
 
+// The ProjectMediaFunc type is an adapter to allow the use of ordinary
+// function as ProjectMedia mutator.
+type ProjectMediaFunc func(context.Context, *ent.ProjectMediaMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ProjectMediaFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ProjectMediaMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProjectMediaMutation", m)
+}
+
 // The ProjectMemberFunc type is an adapter to allow the use of ordinary
 // function as ProjectMember mutator.
 type ProjectMemberFunc func(context.Context, *ent.ProjectMemberMutation) (ent.Value, error)

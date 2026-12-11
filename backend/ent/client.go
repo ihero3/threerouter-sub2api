@@ -43,6 +43,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/paymentproviderinstance"
 	"github.com/Wei-Shaw/sub2api/ent/pendingauthsession"
 	"github.com/Wei-Shaw/sub2api/ent/project"
+	"github.com/Wei-Shaw/sub2api/ent/projectmedia"
 	"github.com/Wei-Shaw/sub2api/ent/projectmember"
 	"github.com/Wei-Shaw/sub2api/ent/projectrevision"
 	"github.com/Wei-Shaw/sub2api/ent/promocode"
@@ -145,6 +146,8 @@ type Client struct {
 	PendingAuthSession *PendingAuthSessionClient
 	// Project is the client for interacting with the Project builders.
 	Project *ProjectClient
+	// ProjectMedia is the client for interacting with the ProjectMedia builders.
+	ProjectMedia *ProjectMediaClient
 	// ProjectMember is the client for interacting with the ProjectMember builders.
 	ProjectMember *ProjectMemberClient
 	// ProjectRevision is the client for interacting with the ProjectRevision builders.
@@ -258,6 +261,7 @@ func (c *Client) init() {
 	c.PaymentProviderInstance = NewPaymentProviderInstanceClient(c.config)
 	c.PendingAuthSession = NewPendingAuthSessionClient(c.config)
 	c.Project = NewProjectClient(c.config)
+	c.ProjectMedia = NewProjectMediaClient(c.config)
 	c.ProjectMember = NewProjectMemberClient(c.config)
 	c.ProjectRevision = NewProjectRevisionClient(c.config)
 	c.PromoCode = NewPromoCodeClient(c.config)
@@ -415,6 +419,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PaymentProviderInstance:       NewPaymentProviderInstanceClient(cfg),
 		PendingAuthSession:            NewPendingAuthSessionClient(cfg),
 		Project:                       NewProjectClient(cfg),
+		ProjectMedia:                  NewProjectMediaClient(cfg),
 		ProjectMember:                 NewProjectMemberClient(cfg),
 		ProjectRevision:               NewProjectRevisionClient(cfg),
 		PromoCode:                     NewPromoCodeClient(cfg),
@@ -499,6 +504,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PaymentProviderInstance:       NewPaymentProviderInstanceClient(cfg),
 		PendingAuthSession:            NewPendingAuthSessionClient(cfg),
 		Project:                       NewProjectClient(cfg),
+		ProjectMedia:                  NewProjectMediaClient(cfg),
 		ProjectMember:                 NewProjectMemberClient(cfg),
 		ProjectRevision:               NewProjectRevisionClient(cfg),
 		PromoCode:                     NewPromoCodeClient(cfg),
@@ -572,16 +578,16 @@ func (c *Client) Use(hooks ...Hook) {
 		c.CompositeModelRoute, c.Consumer, c.Department, c.ErrorPassthroughRule,
 		c.Group, c.IdempotencyRecord, c.IdentityAdoptionDecision, c.MediaTask,
 		c.PaymentAuditLog, c.PaymentOrder, c.PaymentProviderInstance,
-		c.PendingAuthSession, c.Project, c.ProjectMember, c.ProjectRevision,
-		c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode, c.Review, c.ReviewNote,
-		c.ReviewTarget, c.SecuritySecret, c.Setting, c.SkillDefinition, c.SkillPack,
-		c.SkillPackItem, c.SkillPreset, c.SkillSubscription, c.SkillWorkflow,
-		c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team, c.TeamAuditLog,
-		c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
-		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
-		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
-		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
-		c.UserSubscription, c.VideoTask,
+		c.PendingAuthSession, c.Project, c.ProjectMedia, c.ProjectMember,
+		c.ProjectRevision, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
+		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
+		c.SkillDefinition, c.SkillPack, c.SkillPackItem, c.SkillPreset,
+		c.SkillSubscription, c.SkillWorkflow, c.SubscriptionPlan,
+		c.TLSFingerprintProfile, c.Team, c.TeamAuditLog, c.TeamMember,
+		c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily, c.TeamUsageModelDaily,
+		c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage, c.UsageCleanupTask,
+		c.UsageLog, c.User, c.UserAllowedGroup, c.UserAttributeDefinition,
+		c.UserAttributeValue, c.UserPlatformQuota, c.UserSubscription, c.VideoTask,
 	} {
 		n.Use(hooks...)
 	}
@@ -598,16 +604,16 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.CompositeModelRoute, c.Consumer, c.Department, c.ErrorPassthroughRule,
 		c.Group, c.IdempotencyRecord, c.IdentityAdoptionDecision, c.MediaTask,
 		c.PaymentAuditLog, c.PaymentOrder, c.PaymentProviderInstance,
-		c.PendingAuthSession, c.Project, c.ProjectMember, c.ProjectRevision,
-		c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode, c.Review, c.ReviewNote,
-		c.ReviewTarget, c.SecuritySecret, c.Setting, c.SkillDefinition, c.SkillPack,
-		c.SkillPackItem, c.SkillPreset, c.SkillSubscription, c.SkillWorkflow,
-		c.SubscriptionPlan, c.TLSFingerprintProfile, c.Team, c.TeamAuditLog,
-		c.TeamMember, c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily,
-		c.TeamUsageModelDaily, c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage,
-		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
-		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
-		c.UserSubscription, c.VideoTask,
+		c.PendingAuthSession, c.Project, c.ProjectMedia, c.ProjectMember,
+		c.ProjectRevision, c.PromoCode, c.PromoCodeUsage, c.Proxy, c.RedeemCode,
+		c.Review, c.ReviewNote, c.ReviewTarget, c.SecuritySecret, c.Setting,
+		c.SkillDefinition, c.SkillPack, c.SkillPackItem, c.SkillPreset,
+		c.SkillSubscription, c.SkillWorkflow, c.SubscriptionPlan,
+		c.TLSFingerprintProfile, c.Team, c.TeamAuditLog, c.TeamMember,
+		c.TeamUsageConsumerDaily, c.TeamUsageDeptDaily, c.TeamUsageModelDaily,
+		c.TeamUsageTeamDaily, c.Ticket, c.TicketMessage, c.UsageCleanupTask,
+		c.UsageLog, c.User, c.UserAllowedGroup, c.UserAttributeDefinition,
+		c.UserAttributeValue, c.UserPlatformQuota, c.UserSubscription, c.VideoTask,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -672,6 +678,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.PendingAuthSession.mutate(ctx, m)
 	case *ProjectMutation:
 		return c.Project.mutate(ctx, m)
+	case *ProjectMediaMutation:
+		return c.ProjectMedia.mutate(ctx, m)
 	case *ProjectMemberMutation:
 		return c.ProjectMember.mutate(ctx, m)
 	case *ProjectRevisionMutation:
@@ -5251,6 +5259,139 @@ func (c *ProjectClient) mutate(ctx context.Context, m *ProjectMutation) (Value, 
 		return (&ProjectDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Project mutation op: %q", m.Op())
+	}
+}
+
+// ProjectMediaClient is a client for the ProjectMedia schema.
+type ProjectMediaClient struct {
+	config
+}
+
+// NewProjectMediaClient returns a client for the ProjectMedia from the given config.
+func NewProjectMediaClient(c config) *ProjectMediaClient {
+	return &ProjectMediaClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `projectmedia.Hooks(f(g(h())))`.
+func (c *ProjectMediaClient) Use(hooks ...Hook) {
+	c.hooks.ProjectMedia = append(c.hooks.ProjectMedia, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `projectmedia.Intercept(f(g(h())))`.
+func (c *ProjectMediaClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ProjectMedia = append(c.inters.ProjectMedia, interceptors...)
+}
+
+// Create returns a builder for creating a ProjectMedia entity.
+func (c *ProjectMediaClient) Create() *ProjectMediaCreate {
+	mutation := newProjectMediaMutation(c.config, OpCreate)
+	return &ProjectMediaCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ProjectMedia entities.
+func (c *ProjectMediaClient) CreateBulk(builders ...*ProjectMediaCreate) *ProjectMediaCreateBulk {
+	return &ProjectMediaCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ProjectMediaClient) MapCreateBulk(slice any, setFunc func(*ProjectMediaCreate, int)) *ProjectMediaCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ProjectMediaCreateBulk{err: fmt.Errorf("calling to ProjectMediaClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ProjectMediaCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ProjectMediaCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ProjectMedia.
+func (c *ProjectMediaClient) Update() *ProjectMediaUpdate {
+	mutation := newProjectMediaMutation(c.config, OpUpdate)
+	return &ProjectMediaUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ProjectMediaClient) UpdateOne(_m *ProjectMedia) *ProjectMediaUpdateOne {
+	mutation := newProjectMediaMutation(c.config, OpUpdateOne, withProjectMedia(_m))
+	return &ProjectMediaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ProjectMediaClient) UpdateOneID(id string) *ProjectMediaUpdateOne {
+	mutation := newProjectMediaMutation(c.config, OpUpdateOne, withProjectMediaID(id))
+	return &ProjectMediaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ProjectMedia.
+func (c *ProjectMediaClient) Delete() *ProjectMediaDelete {
+	mutation := newProjectMediaMutation(c.config, OpDelete)
+	return &ProjectMediaDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ProjectMediaClient) DeleteOne(_m *ProjectMedia) *ProjectMediaDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ProjectMediaClient) DeleteOneID(id string) *ProjectMediaDeleteOne {
+	builder := c.Delete().Where(projectmedia.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ProjectMediaDeleteOne{builder}
+}
+
+// Query returns a query builder for ProjectMedia.
+func (c *ProjectMediaClient) Query() *ProjectMediaQuery {
+	return &ProjectMediaQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeProjectMedia},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ProjectMedia entity by its id.
+func (c *ProjectMediaClient) Get(ctx context.Context, id string) (*ProjectMedia, error) {
+	return c.Query().Where(projectmedia.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ProjectMediaClient) GetX(ctx context.Context, id string) *ProjectMedia {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ProjectMediaClient) Hooks() []Hook {
+	return c.hooks.ProjectMedia
+}
+
+// Interceptors returns the client interceptors.
+func (c *ProjectMediaClient) Interceptors() []Interceptor {
+	return c.inters.ProjectMedia
+}
+
+func (c *ProjectMediaClient) mutate(ctx context.Context, m *ProjectMediaMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ProjectMediaCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ProjectMediaUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ProjectMediaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ProjectMediaDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ProjectMedia mutation op: %q", m.Op())
 	}
 }
 
@@ -11219,8 +11360,8 @@ type (
 		ChannelMonitorRequestTemplate, CompositeModelRoute, Consumer, Department,
 		ErrorPassthroughRule, Group, IdempotencyRecord, IdentityAdoptionDecision,
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
-		PendingAuthSession, Project, ProjectMember, ProjectRevision, PromoCode,
-		PromoCodeUsage, Proxy, RedeemCode, Review, ReviewNote, ReviewTarget,
+		PendingAuthSession, Project, ProjectMedia, ProjectMember, ProjectRevision,
+		PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review, ReviewNote, ReviewTarget,
 		SecuritySecret, Setting, SkillDefinition, SkillPack, SkillPackItem,
 		SkillPreset, SkillSubscription, SkillWorkflow, SubscriptionPlan,
 		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,
@@ -11236,8 +11377,8 @@ type (
 		ChannelMonitorRequestTemplate, CompositeModelRoute, Consumer, Department,
 		ErrorPassthroughRule, Group, IdempotencyRecord, IdentityAdoptionDecision,
 		MediaTask, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
-		PendingAuthSession, Project, ProjectMember, ProjectRevision, PromoCode,
-		PromoCodeUsage, Proxy, RedeemCode, Review, ReviewNote, ReviewTarget,
+		PendingAuthSession, Project, ProjectMedia, ProjectMember, ProjectRevision,
+		PromoCode, PromoCodeUsage, Proxy, RedeemCode, Review, ReviewNote, ReviewTarget,
 		SecuritySecret, Setting, SkillDefinition, SkillPack, SkillPackItem,
 		SkillPreset, SkillSubscription, SkillWorkflow, SubscriptionPlan,
 		TLSFingerprintProfile, Team, TeamAuditLog, TeamMember, TeamUsageConsumerDaily,

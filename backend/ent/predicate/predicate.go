@@ -90,6 +90,9 @@ type PendingAuthSession func(*sql.Selector)
 // Project is the predicate function for project builders.
 type Project func(*sql.Selector)
 
+// ProjectMedia is the predicate function for projectmedia builders.
+type ProjectMedia func(*sql.Selector)
+
 // ProjectMember is the predicate function for projectmember builders.
 type ProjectMember func(*sql.Selector)
 

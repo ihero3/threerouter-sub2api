@@ -174,6 +174,33 @@ func (s *S3ReviewBlobStore) Delete(ctx context.Context, key string) error {
 // 桶策略按 reviews/* 授权时它天然落在授权范围内。
 const reviewHealthCheckPrefix = "reviews/_healthcheck/"
 
+// StatObject 用 HEAD 取对象字节数。P2-4 项目成片确认上传时用它：
+// 直传地址签了就一定有人传是错的假设，HEAD 拿不到就说明没传完。
+// 不存在返回 service.ErrReviewObjectNotFound（调用方翻成 409），其它错误原样上抛。
+func (s *S3ReviewBlobStore) StatObject(ctx context.Context, key string) (int64, error) {
+	if key == "" {
+		return 0, errEmptyReviewKey
+	}
+	finish := servertiming.ObserveDependency(ctx, "s3")
+	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: &s.bucket,
+		Key:    &key,
+	})
+	finish()
+	if err != nil {
+		var notFound *types.NotFound
+		var noSuchKey *types.NoSuchKey
+		if errors.As(err, &notFound) || errors.As(err, &noSuchKey) {
+			return 0, service.ErrReviewObjectNotFound
+		}
+		return 0, fmt.Errorf("review blob: HeadObject %q: %w", key, err)
+	}
+	if out.ContentLength == nil {
+		return 0, nil
+	}
+	return *out.ContentLength, nil
+}
+
 // HealthCheck 做一次真实往返，验证"能传、能读、能播"三件事。
 //
 // 每一步的失败都对应一个具体误配：写入失败多为 endpoint/桶名/AK；读回失败多为权限；

@@ -1,0 +1,294 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sort"
+	"testing"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+)
+
+// P2-4 L3-A：成片库编排层的三条硬约束。
+//
+// 1. 非成员一律 404（不泄露存在性），viewer 只读、不能上传/删除；
+// 2. 签了直传地址不等于传完了——确认必须 HEAD 到对象，否则 409；
+// 3. 每项目只留最近 N 个成片，超出的行与对象一起删。
+
+type fakeMediaRepo struct {
+	rows   map[string]*ProjectMedia
+	pruned [][]string
+}
+
+func newFakeMediaRepo() *fakeMediaRepo { return &fakeMediaRepo{rows: map[string]*ProjectMedia{}} }
+
+func (f *fakeMediaRepo) Create(_ context.Context, media *ProjectMedia) error {
+	f.rows[media.ProjectID+"/"+media.ID] = media
+	return nil
+}
+
+func (f *fakeMediaRepo) Get(_ context.Context, projectID, mediaID string) (*ProjectMedia, error) {
+	return f.rows[projectID+"/"+mediaID], nil
+}
+
+func (f *fakeMediaRepo) ListByProject(_ context.Context, projectID string) ([]*ProjectMedia, error) {
+	out := make([]*ProjectMedia, 0)
+	for _, row := range f.rows {
+		if row.ProjectID == projectID {
+			out = append(out, row)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		return out[i].ID > out[j].ID
+	})
+	return out, nil
+}
+
+func (f *fakeMediaRepo) SetUploaded(_ context.Context, projectID, mediaID string, bytes int64, accountName string) error {
+	row := f.rows[projectID+"/"+mediaID]
+	if row == nil {
+		return errors.New("missing row")
+	}
+	row.Bytes = bytes
+	row.AccountName = accountName
+	return nil
+}
+
+func (f *fakeMediaRepo) Delete(_ context.Context, projectID, mediaID string) error {
+	delete(f.rows, projectID+"/"+mediaID)
+	return nil
+}
+
+func (f *fakeMediaRepo) PruneVideos(_ context.Context, projectID string, keep int) ([]string, error) {
+	videos := make([]*ProjectMedia, 0)
+	for _, row := range f.rows {
+		if row.ProjectID == projectID && row.Kind == domain.ProjectMediaKindVideo {
+			videos = append(videos, row)
+		}
+	}
+	sort.Slice(videos, func(i, j int) bool {
+		if !videos[i].CreatedAt.Equal(videos[j].CreatedAt) {
+			return videos[i].CreatedAt.After(videos[j].CreatedAt)
+		}
+		return videos[i].ID > videos[j].ID
+	})
+	if len(videos) <= keep {
+		return nil, nil
+	}
+	keys := make([]string, 0)
+	for _, row := range videos[keep:] {
+		keys = append(keys, row.ObjectKey)
+		delete(f.rows, projectID+"/"+row.ID)
+	}
+	f.pruned = append(f.pruned, keys)
+	return keys, nil
+}
+
+// fakeRoles 只实现 GetRole（成片库只用这一条成员判定）。
+type fakeRoles struct {
+	ProjectSyncRepository
+	roles map[string]string
+}
+
+func (f *fakeRoles) GetRole(_ context.Context, projectID string, _ int64) (string, error) {
+	return f.roles[projectID], nil
+}
+
+type fakeMediaBlob struct {
+	objects map[string][]byte
+	deleted []string
+}
+
+func newFakeMediaBlob() *fakeMediaBlob { return &fakeMediaBlob{objects: map[string][]byte{}} }
+
+func (f *fakeMediaBlob) PresignProxyUpload(_ context.Context, key string, _ time.Duration) (string, error) {
+	return "put://" + key, nil
+}
+func (f *fakeMediaBlob) PresignProxyDownload(_ context.Context, key string, _ time.Duration) (string, error) {
+	return "get://" + key, nil
+}
+func (f *fakeMediaBlob) PutSubtitle(context.Context, string, []byte) error { return nil }
+func (f *fakeMediaBlob) GetSubtitle(context.Context, string) ([]byte, error) {
+	return nil, ErrReviewObjectNotFound
+}
+func (f *fakeMediaBlob) Delete(_ context.Context, key string) error {
+	f.deleted = append(f.deleted, key)
+	delete(f.objects, key)
+	return nil
+}
+func (f *fakeMediaBlob) StatObject(_ context.Context, key string) (int64, error) {
+	data, ok := f.objects[key]
+	if !ok {
+		return 0, ErrReviewObjectNotFound
+	}
+	return int64(len(data)), nil
+}
+func (f *fakeMediaBlob) HealthCheck(context.Context) error { return nil }
+
+const testProject = "pj_11111111-2222-3333-4444-555555555555"
+
+func newMediaService(t *testing.T, roles map[string]string) (*ProjectMediaService, *fakeMediaRepo, *fakeMediaBlob) {
+	t.Helper()
+	repo := newFakeMediaRepo()
+	blob := newFakeMediaBlob()
+	svc := NewProjectMediaService(repo, &fakeRoles{roles: roles}, nil, blob, time.Hour, time.Hour, domain.MaxProjectMediaBytes, 3, "")
+	return svc, repo, blob
+}
+
+func uploadAndConfirm(t *testing.T, svc *ProjectMediaService, blob *fakeMediaBlob, userID int64, in *ProjectMediaUploadInput) *ProjectMediaView {
+	t.Helper()
+	created, err := svc.CreateUpload(context.Background(), userID, testProject, in)
+	if err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	// 模拟客户端 PUT 完成：对象按服务端给的大小落到假桶里。
+	key := domain.ProjectMediaObjectKey(testProject, created.MediaID, domain.ProjectMediaExtFor(in.Kind, in.FileName))
+	blob.objects[key] = make([]byte, in.Bytes)
+	view, err := svc.Confirm(context.Background(), userID, testProject, created.MediaID)
+	if err != nil {
+		t.Fatalf("Confirm: %v", err)
+	}
+	return view
+}
+
+func TestProjectMediaRequiresMembership(t *testing.T) {
+	svc, _, _ := newMediaService(t, map[string]string{}) // 空 roles = 非成员
+	_, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "a.mp4", Bytes: 1024,
+	})
+	var syncErr *ProjectSyncError
+	if !errors.As(err, &syncErr) || syncErr.Status != http.StatusNotFound {
+		t.Fatalf("非成员必须 404，实际 %v", err)
+	}
+}
+
+func TestProjectMediaViewerIsReadOnly(t *testing.T) {
+	svc, _, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleViewer})
+	_, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "a.mp4", Bytes: 1024,
+	})
+	var syncErr *ProjectSyncError
+	if !errors.As(err, &syncErr) || syncErr.Status != http.StatusForbidden {
+		t.Fatalf("viewer 上传必须 403，实际 %v", err)
+	}
+	if _, listErr := svc.List(context.Background(), 7, testProject); listErr != nil {
+		t.Fatalf("viewer 应该能读: %v", listErr)
+	}
+}
+
+func TestProjectMediaRejectsOversize(t *testing.T) {
+	svc, _, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	_, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "a.mp4", Bytes: domain.MaxProjectMediaBytes + 1,
+	})
+	var syncErr *ProjectSyncError
+	if !errors.As(err, &syncErr) || syncErr.Code != "MEDIA_TOO_LARGE" {
+		t.Fatalf("超限必须 MEDIA_TOO_LARGE，实际 %v", err)
+	}
+}
+
+// 签了地址没传完就确认 → 409，且不能把 bytes 回填成 0 假装成功。
+func TestProjectMediaConfirmWithoutUploadIsConflict(t *testing.T) {
+	svc, _, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	created, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "a.mp4", Bytes: 2048,
+	})
+	if err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	_, err = svc.Confirm(context.Background(), 7, testProject, created.MediaID)
+	var syncErr *ProjectSyncError
+	if !errors.As(err, &syncErr) || syncErr.Code != "MEDIA_NOT_UPLOADED" {
+		t.Fatalf("未传完必须 MEDIA_NOT_UPLOADED，实际 %v", err)
+	}
+}
+
+func TestProjectMediaUploadConfirmListDelete(t *testing.T) {
+	svc, repo, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	view := uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: `C:\out\第01集.mp4`, Bytes: 4096,
+		DurationMs: 30_000, Width: 1920, Height: 1080, Revision: 5,
+	})
+	if view.Bytes != 4096 || view.DurationMs != 30_000 || view.FileName != "第01集.mp4" {
+		t.Fatalf("确认回包不对: %+v", view)
+	}
+	if view.URL == "" {
+		t.Fatal("确认后必须带现签下载地址")
+	}
+
+	list, err := svc.List(context.Background(), 7, testProject)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != view.ID {
+		t.Fatalf("列表应只含刚上传的一条: %+v", list)
+	}
+
+	if err := svc.Delete(context.Background(), 7, testProject, view.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(repo.rows) != 0 {
+		t.Fatalf("删除后不应残留行: %d", len(repo.rows))
+	}
+	if len(blob.deleted) == 0 {
+		t.Fatal("删除必须连对象一起删")
+	}
+}
+
+// 保留策略：第 N+1 个视频进来，最老的那条行和对象都要消失。
+func TestProjectMediaPrunesOldestVideo(t *testing.T) {
+	svc, repo, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	first := uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "第1集.mp4", Bytes: 100,
+	})
+	// keep=3：再补三个，第一集应被裁掉。
+	for i := 2; i <= 4; i++ {
+		uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+			Kind: domain.ProjectMediaKindVideo, FileName: "第" + string(rune('0'+i)) + "集.mp4", Bytes: 100,
+		})
+	}
+	if _, ok := repo.rows[testProject+"/"+first.ID]; ok {
+		t.Fatal("最老的成片行应被裁掉")
+	}
+	if len(repo.pruned) == 0 || len(repo.pruned[len(repo.pruned)-1]) != 1 {
+		t.Fatalf("应返回 1 个待清理 key: %+v", repo.pruned)
+	}
+	if len(blob.deleted) == 0 {
+		t.Fatal("裁剪必须删对象，不能只删行")
+	}
+	// 封面不参与裁剪：单独传一张，前面裁完它还得在。
+	uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindCover, FileName: "cover.png", Bytes: 10,
+	})
+	countCover := 0
+	for _, row := range repo.rows {
+		if row.Kind == domain.ProjectMediaKindCover {
+			countCover++
+		}
+	}
+	if countCover != 1 {
+		t.Fatalf("封面不该被成片裁剪带走: %d", countCover)
+	}
+}
+
+// bytes=0 的待确认残留在 List 里不可见（否则列表会出现 0 字节幽灵条目）。
+func TestProjectMediaListHidesPendingRows(t *testing.T) {
+	svc, _, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	if _, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "pending.mp4", Bytes: 999,
+	}); err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	list, err := svc.List(context.Background(), 7, testProject)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("未确认的行不该出现在列表: %+v", list)
+	}
+}

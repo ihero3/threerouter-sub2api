@@ -357,6 +357,10 @@ func (d dynamicReviewBlobStore) Delete(ctx context.Context, key string) error {
 	return d.current().Delete(ctx, key)
 }
 
+func (d dynamicReviewBlobStore) StatObject(ctx context.Context, key string) (int64, error) {
+	return d.current().StatObject(ctx, key)
+}
+
 func (d dynamicReviewBlobStore) HealthCheck(ctx context.Context) error {
 	return d.current().HealthCheck(ctx)
 }

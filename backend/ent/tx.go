@@ -70,6 +70,8 @@ type Tx struct {
 	PendingAuthSession *PendingAuthSessionClient
 	// Project is the client for interacting with the Project builders.
 	Project *ProjectClient
+	// ProjectMedia is the client for interacting with the ProjectMedia builders.
+	ProjectMedia *ProjectMediaClient
 	// ProjectMember is the client for interacting with the ProjectMember builders.
 	ProjectMember *ProjectMemberClient
 	// ProjectRevision is the client for interacting with the ProjectRevision builders.
@@ -303,6 +305,7 @@ func (tx *Tx) init() {
 	tx.PaymentProviderInstance = NewPaymentProviderInstanceClient(tx.config)
 	tx.PendingAuthSession = NewPendingAuthSessionClient(tx.config)
 	tx.Project = NewProjectClient(tx.config)
+	tx.ProjectMedia = NewProjectMediaClient(tx.config)
 	tx.ProjectMember = NewProjectMemberClient(tx.config)
 	tx.ProjectRevision = NewProjectRevisionClient(tx.config)
 	tx.PromoCode = NewPromoCodeClient(tx.config)

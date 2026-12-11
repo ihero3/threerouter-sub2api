@@ -186,7 +186,12 @@ func newProjectSyncRouter() (*gin.Engine, *fakeProjectSyncRepo) {
 		}
 		c.Next()
 	}
-	routes.RegisterProjectSyncRoutes(router, handler.NewProjectSyncHandler(svc), jwtAuth)
+	routes.RegisterProjectSyncRoutes(
+		router,
+		handler.NewProjectSyncHandler(svc),
+		handler.NewProjectMediaHandler(nil),
+		jwtAuth,
+	)
 	return router, repo
 }
 
