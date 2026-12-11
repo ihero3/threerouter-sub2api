@@ -229,7 +229,7 @@ func parseRiskLevelFilter(raw string) string {
 // parseUserMarkFilter 校验管理端「标注」筛选项，非法值一律按"全部"处理。
 func parseUserMarkFilter(raw string) string {
 	switch strings.TrimSpace(raw) {
-	case service.UserMarkSuspect, service.UserMarkAbnormal, service.UserMarkRecharged:
+	case service.UserMarkSuspect, service.UserMarkAbnormal, service.UserMarkRecharged, service.UserMarkReviewed:
 		return strings.TrimSpace(raw)
 	default:
 		return ""
@@ -498,6 +498,32 @@ func (h *UserHandler) ReviewRisk(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"user_id": userID, "status": service.StatusActive})
+}
+
+// userReviewMarker 是 admin 服务为「只标记已复核」提供的可选能力。
+// 与 userRiskReviewer 分开：后者带退款 + 清标记 + 恢复 active 的副作用。
+type userReviewMarker interface {
+	AdminMarkUserReviewed(ctx context.Context, userID int64) error
+}
+
+// MarkReviewed 只把用户标记为「已复核」（豁免自动风控），不改账号状态/余额。
+// POST /api/v1/admin/users/:id/mark-reviewed
+func (h *UserHandler) MarkReviewed(c *gin.Context) {
+	userID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || userID <= 0 {
+		response.BadRequest(c, "Invalid user ID")
+		return
+	}
+	marker, ok := h.adminService.(userReviewMarker)
+	if !ok {
+		response.Error(c, 503, "review marking service not available")
+		return
+	}
+	if err := marker.AdminMarkUserReviewed(c.Request.Context(), userID); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"user_id": userID, "reviewed": true})
 }
 
 // SendEmailRequest 管理员给指定用户发邮件的请求体。

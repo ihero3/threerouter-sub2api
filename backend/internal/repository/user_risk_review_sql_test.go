@@ -175,6 +175,37 @@ func TestClearUserRiskReviewSQL_RecordsScanExemption(t *testing.T) {
 	}
 }
 
+// TestMarkUserReviewedSQL_OnlyStampsExemption 覆盖「只标记已复核」的副作用边界。
+// 这个入口给「没有风险标记但想豁免自动扫描」或「已被手动禁用」的用户用，
+// 一旦误带上 status/risk/balance 写入，就会把管理员手动禁用的账号复活。
+func TestMarkUserReviewedSQL_OnlyStampsExemption(t *testing.T) {
+	sql := markUserReviewedSQL
+
+	for _, want := range []string{
+		"SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL",
+		"INSERT INTO user_risk_review_exemptions (user_id, reviewed_at)",
+		"SELECT id, NOW() FROM valid",
+		"ON CONFLICT (user_id) DO UPDATE SET reviewed_at = NOW()",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("mark-reviewed SQL missing %q", want)
+		}
+	}
+	// 只盖章：不得复活账号、清风险标记、动余额或写任何流水。
+	for _, banned := range []string{
+		"UPDATE users",
+		"status =",
+		"risk_level",
+		"risk_reasons",
+		"balance",
+		"logs",
+	} {
+		if strings.Contains(sql, banned) {
+			t.Fatalf("mark-reviewed SQL must not touch account state or balance, found %q", banned)
+		}
+	}
+}
+
 // TestListUserIDsForRiskScanSQL_SkipsReviewedUsers 覆盖「已人工放行 / 已付费的用户不再被全量扫描标回」。
 func TestListUserIDsForRiskScanSQL_SkipsReviewedUsers(t *testing.T) {
 	sql := listUserIDsForRiskScanSQL

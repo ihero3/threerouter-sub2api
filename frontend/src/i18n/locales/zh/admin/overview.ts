@@ -663,11 +663,19 @@ export default {
           confirm: "确定通过用户 '{email}' 的风控复核吗？将清空风险等级并恢复账号为正常状态；如之前因 IP 风控扣过余额，将自动返还（没扣过则不返还）。",
           success: '复核通过，用户已恢复正常；如存在扣减已自动返还',
           failed: '复核通过失败'
+        },
+        markReviewed: {
+          action: '标记已复核',
+          title: '标记已复核',
+          confirm: "确定将用户 '{email}' 标记为已复核吗？仅豁免自动风控扫描，不会清空风险等级、返还扣款或改变账号状态；如需停用该用户，可继续使用禁用按钮。",
+          success: '已标记为已复核，该用户将不再被自动风控扫描',
+          failed: '标记已复核失败'
         }
       },
       marks: {
         filterLabel: '标注',
-        recharged: '充过值'
+        recharged: '充过值',
+        reviewed: '已复核'
       },
       deleteConfirmMessage: "确定要删除用户 '{email}' 吗？此操作无法撤销。",
       searchPlaceholder: '用户 ID/邮箱/用户名/备注/API Key 模糊搜索...',

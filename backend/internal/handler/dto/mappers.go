@@ -79,6 +79,7 @@ func UserFromServiceAdmin(u *service.User) *AdminUser {
 		RestrictPublicGroups: u.RestrictPublicGroups,
 		RiskLevel:            u.RiskLevel,
 		RiskReasons:          u.RiskReasons,
+		ReviewedAt:           u.ReviewedAt,
 		LastUsedIPShared:     u.LastUsedIPShared,
 		Recharged:            u.Recharged,
 	}

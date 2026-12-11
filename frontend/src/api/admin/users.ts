@@ -73,7 +73,7 @@ export async function list(
     search?: string
     group_name?: string         // fuzzy filter by allowed group name
     api_key_group_id?: number   // filter users by the group their API keys are bound to
-    mark?: 'suspect' | 'abnormal' | 'recharged'  // filter by admin mark
+    mark?: 'suspect' | 'abnormal' | 'recharged' | 'reviewed'  // filter by admin mark
     attributes?: Record<number, string>  // attributeId -> value
     include_subscriptions?: boolean
     sort_by?: string
@@ -443,6 +443,17 @@ export async function reviewUserRisk(id: number): Promise<void> {
 }
 
 /**
+ * Stamp a user as reviewed without touching their account state.
+ * Unlike reviewUserRisk, this only writes the review exemption (auto risk
+ * scanning will skip the user). It does not clear risk marks, refund balance
+ * penalties, or reactivate a manually disabled account.
+ * @param id - User ID
+ */
+export async function markUserReviewed(id: number): Promise<void> {
+  await apiClient.post(`/admin/users/${id}/mark-reviewed`)
+}
+
+/**
  * Send a custom email to a user (admin action). Reuses the platform SMTP
  * rotation and daily send quota. `to` may be omitted to default to the
  * user's email on file.
@@ -479,6 +490,7 @@ export const usersAPI = {
   updatePlatformQuotas,
   resetPlatformQuotaWindow,
   reviewUserRisk,
+  markUserReviewed,
   sendEmail,
 }
 

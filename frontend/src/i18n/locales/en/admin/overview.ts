@@ -663,11 +663,19 @@ export default {
           confirm: "Approve the security review for '{email}'? This clears the risk level and restores the account to active. Any balance previously deducted by the IP guard will be refunded automatically (nothing is refunded if nothing was deducted).",
           success: 'Risk review approved, the user is now active; any deduction has been refunded',
           failed: 'Failed to approve the risk review'
+        },
+        markReviewed: {
+          action: 'Mark Reviewed',
+          title: 'Mark as Reviewed',
+          confirm: "Mark '{email}' as reviewed? This only exempts the account from automatic risk scanning. It will not clear risk marks, refund deductions, or change the account status. Use the Disable action if you need to block this user.",
+          success: 'User marked as reviewed and will be skipped by automatic risk scans',
+          failed: 'Failed to mark user as reviewed'
         }
       },
       marks: {
         filterLabel: 'Marks',
-        recharged: 'Recharged'
+        recharged: 'Recharged',
+        reviewed: 'Reviewed'
       },
       deleteConfirmMessage: "Are you sure you want to delete user '{email}'? This action cannot be undone.",
       searchPlaceholder: 'Search by user ID, email, username, notes, or API key...',

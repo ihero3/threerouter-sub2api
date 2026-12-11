@@ -46,6 +46,7 @@ type userRepository struct {
 var _ service.RedeemUserAdjustmentRepository = (*userRepository)(nil)
 var _ service.RegistrationIPQuotaRepository = (*userRepository)(nil)
 var _ service.UserRiskReviewRepository = (*userRepository)(nil)
+var _ service.UserReviewMarkRepository = (*userRepository)(nil)
 var _ service.IPPenaltyRefundRepository = (*userRepository)(nil)
 
 func NewUserRepository(client *dbent.Client, sqlDB *sql.DB) service.UserRepository {
@@ -268,6 +269,13 @@ func (r *userRepository) GetByID(ctx context.Context, id int64) (*service.User, 
 	if v, ok := groups[id]; ok {
 		out.AllowedGroups = v
 	}
+	reviewed, err := r.loadReviewedAtByUserIDs(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	if reviewedAt, ok := reviewed[id]; ok {
+		out.ReviewedAt = &reviewedAt
+	}
 	return out, nil
 }
 
@@ -284,6 +292,13 @@ func (r *userRepository) GetByIDIncludeDeleted(ctx context.Context, id int64) (*
 	}
 	if v, ok := groups[id]; ok {
 		out.AllowedGroups = v
+	}
+	reviewed, err := r.loadReviewedAtByUserIDs(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	if reviewedAt, ok := reviewed[id]; ok {
+		out.ReviewedAt = &reviewedAt
 	}
 	return out, nil
 }
@@ -739,6 +754,8 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 			q = q.Where(dbuser.RiskLevelEQ(filters.Mark))
 		case service.UserMarkRecharged:
 			q = q.Where(userRechargedPredicate())
+		case service.UserMarkReviewed:
+			q = q.Where(userReviewedPredicate())
 		}
 	}
 
@@ -830,6 +847,19 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		u.Recharged = rechargedByUser[id]
 	}
 
+	// 「已复核」状态：与自动风控豁免同源（user_risk_review_exemptions，迁移 253）。
+	// 只做展示，不参与鉴权/限流/计费；与 risk_level 正交，已复核用户仍可被手动禁用。
+	reviewedByUser, err := r.loadReviewedAtByUserIDs(ctx, userIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, u := range userMap {
+		if reviewedAt, ok := reviewedByUser[id]; ok {
+			t := reviewedAt
+			u.ReviewedAt = &t
+		}
+	}
+
 	return outUsers, paginationResultFromTotal(int64(total), params), nil
 }
 
@@ -905,6 +935,46 @@ WHERE user_id = ANY($1)
 		out[id] = true
 	}
 	return out, rows.Err()
+}
+
+// loadReviewedAtByUserIDs 返回给定用户中「已人工复核放行」的时间。
+// 状态源与风控豁免同源（user_risk_review_exemptions，迁移 253）：命中即豁免自动风控。
+// 一次批量查询避免管理端用户列表 N+1；仅用于展示，不参与鉴权/限流/计费。
+func (r *userRepository) loadReviewedAtByUserIDs(ctx context.Context, userIDs []int64) (map[int64]time.Time, error) {
+	out := make(map[int64]time.Time, len(userIDs))
+	if len(userIDs) == 0 || r.sql == nil {
+		return out, nil
+	}
+	rows, err := r.sql.QueryContext(ctx, `
+SELECT user_id, reviewed_at
+FROM user_risk_review_exemptions
+WHERE user_id = ANY($1)`, pq.Array(userIDs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var id int64
+		var reviewedAt time.Time
+		if err := rows.Scan(&id, &reviewedAt); err != nil {
+			return nil, err
+		}
+		out[id] = reviewedAt
+	}
+	return out, rows.Err()
+}
+
+// userReviewedPredicate 匹配「已复核」的用户：
+// user_risk_review_exemptions 中存在该用户（管理员人工放行，豁免自动风控）。
+func userReviewedPredicate() predicate.User {
+	return predicate.User(func(s *entsql.Selector) {
+		s.Where(entsql.P(func(b *entsql.Builder) {
+			b.WriteString("EXISTS (SELECT 1 FROM user_risk_review_exemptions e WHERE e.user_id = ").
+				Ident(s.C(dbuser.FieldID)).
+				WriteString(")")
+		}))
+	})
 }
 
 // userRechargedPredicate 匹配「充过值」的用户：
@@ -1684,6 +1754,42 @@ ON CONFLICT (user_id) DO UPDATE SET reviewed_at = NOW()
 // 自动打标/扫描链路不得调用。豁免只作用于全量扫描：实时邀请绑定仍按新证据重新评估。
 func (r *userRepository) ClearUserRiskReview(ctx context.Context, userID int64) error {
 	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, clearUserRiskReviewSQL, userID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return service.ErrUserNotFound
+	}
+	return nil
+}
+
+// markUserReviewedSQL 只写「已复核」凭据，不碰 users.status / risk_level / risk_reasons，
+// 也不动余额或写任何流水。
+//
+// 这是与 ClearUserRiskReview 刻意分开的第二个入口：现有 risk-review 带退款 + 清标记 +
+// 恢复 active 的副作用，不能给一个「只是没风险标记、想显式盖章豁免自动扫描」的用户用——
+// 那会把管理员已经手动禁用的账号误恢复为 active。只盖章入口不存在这个副作用。
+//
+// CTE 先确认用户存在且未软删，UPDATE 语义由 ON CONFLICT 刷新 reviewed_at 承担；
+// 重复点击幂等，未匹配到用户时 affected=0，调用方据此返回 ErrUserNotFound。
+// 抽成常量便于在无真库的单测里断言 SQL 契约（见 user_risk_review_sql_test.go）。
+const markUserReviewedSQL = `
+WITH valid AS (
+	SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL
+)
+INSERT INTO user_risk_review_exemptions (user_id, reviewed_at)
+SELECT id, NOW() FROM valid
+ON CONFLICT (user_id) DO UPDATE SET reviewed_at = NOW()
+`
+
+// MarkUserReviewed 把用户标记为「已复核」（只写 user_risk_review_exemptions）。
+// 不返还扣减、不清风险标记、不改变 status、不动余额：已复核用户出问题仍可直接手动禁用。
+func (r *userRepository) MarkUserReviewed(ctx context.Context, userID int64) error {
+	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, markUserReviewedSQL, userID)
 	if err != nil {
 		return err
 	}

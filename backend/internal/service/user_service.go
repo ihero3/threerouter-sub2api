@@ -68,6 +68,8 @@ const (
 	UserMarkSuspect   = "suspect"
 	UserMarkAbnormal  = "abnormal"
 	UserMarkRecharged = "recharged"
+	// UserMarkReviewed 对应「已复核」：管理员人工放行、豁免自动风控的用户。
+	UserMarkReviewed = "reviewed"
 )
 
 // UserListFilters contains all filter options for listing users
@@ -81,7 +83,7 @@ type UserListFilters struct {
 	// group types since it matches the key's group directly, not allowed_groups.
 	APIKeyGroupID int64
 	// Mark 按管理端「标注」筛选：空串 = 全部；suspect = 账号存疑；abnormal = 账号异常；
-	// recharged = 充过值；ticket = 提过工单。取值见 UserMark* 常量。
+	// recharged = 充过值；reviewed = 已复核（管理员人工放行）。取值见 UserMark* 常量。
 	Mark       string
 	Attributes map[int64]string // Custom attribute filters: attributeID -> value
 	// IncludeSubscriptions controls whether ListWithFilters should load active subscriptions.
@@ -246,6 +248,16 @@ type UserRiskReviewRepository interface {
 	// 不再被 AdminScanAffiliateRisk 标回待复核）；用户不存在时返回 ErrUserNotFound。
 	// 豁免不覆盖实时邀请绑定打标，新证据仍会让账号回到待复核。
 	ClearUserRiskReview(ctx context.Context, userID int64) error
+}
+
+// UserReviewMarkRepository 是生产用户仓储为「只标记已复核」提供的可选能力。
+// 刻意与 UserRiskReviewRepository 分开：后者带退款 + 清标记 + 恢复 active 的副作用，
+// 不适合给没有风险标记（或已被手动禁用）的用户盖章。
+// 独立接口也避免已有 UserRiskReviewRepository 测试桩被迫实现新方法而静默退化。
+type UserReviewMarkRepository interface {
+	// MarkUserReviewed 只写 user_risk_review_exemptions 的 reviewed_at，
+	// 不改 status / risk_level / balance；用户不存在时返回 ErrUserNotFound。
+	MarkUserReviewed(ctx context.Context, userID int64) error
 }
 
 // IPPenaltyRefundRepository 是生产用户仓储为「复核放行自动返还 IP 风控扣减」提供的可选能力。

@@ -8,6 +8,7 @@ const {
   listUsers,
   toggleStatus,
   deleteUser,
+  markUserReviewed,
   showError,
   showSuccess,
   getAllGroups,
@@ -18,6 +19,7 @@ const {
   listUsers: vi.fn(),
   toggleStatus: vi.fn(),
   deleteUser: vi.fn(),
+  markUserReviewed: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
   getAllGroups: vi.fn(),
@@ -31,7 +33,8 @@ vi.mock('@/api/admin', () => ({
     users: {
       list: listUsers,
       toggleStatus,
-      delete: deleteUser
+      delete: deleteUser,
+      markUserReviewed
     },
     groups: {
       getAll: getAllGroups
@@ -185,6 +188,7 @@ describe('admin UsersView', () => {
     listUsers.mockReset()
     toggleStatus.mockReset()
     deleteUser.mockReset()
+    markUserReviewed.mockReset()
     showError.mockReset()
     showSuccess.mockReset()
     getAllGroups.mockReset()
@@ -571,5 +575,50 @@ describe('admin UsersView', () => {
     expect(wrapper.get('[data-test="row-order"]').text()).toBe('refreshed-page-two@example.com')
     expect(wrapper.find('[data-test="bulk-edit-limits"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('')
+  })
+
+  it('offers stamp-only review for a disabled user without risk marks', async () => {
+    listUsers.mockResolvedValue({
+      items: [createAdminUser({ id: 42, status: 'disabled', reviewed_at: null })],
+      total: 1, page: 1, page_size: 20, pages: 1
+    })
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+
+    const actions = wrapper.get('[data-test="actions-42"]')
+    expect(actions.text()).toContain('admin.users.risk.markReviewed.action')
+    expect(actions.text()).not.toContain('admin.users.risk.review.action')
+    // 禁用按钮必须仍然可用：已复核与禁用是正交维度。
+    expect(getToggleStatusButton(wrapper, 42).text()).toBe('admin.users.enable')
+
+    const markButton = actions.findAll('button')
+      .find((candidate) => candidate.text() === 'admin.users.risk.markReviewed.action')
+    if (!markButton) throw new Error('mark-reviewed button not found')
+    await markButton.trigger('click')
+    expect(wrapper.get('[data-test="delete-dialog"]').text()).toContain('admin.users.risk.markReviewed.confirm')
+    expect(markUserReviewed).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-test="confirm-delete"]').trigger('click')
+    await flushPromises()
+
+    expect(markUserReviewed.mock.calls).toEqual([[42]])
+    expect(toggleStatus).not.toHaveBeenCalled()
+    expect(showSuccess).toHaveBeenCalledWith('admin.users.risk.markReviewed.success')
+    wrapper.unmount()
+  })
+
+  it('hides both review actions once the user is already reviewed', async () => {
+    listUsers.mockResolvedValue({
+      items: [createAdminUser({ id: 42, reviewed_at: '2026-12-11T00:00:00Z' })],
+      total: 1, page: 1, page_size: 20, pages: 1
+    })
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+
+    const actions = wrapper.get('[data-test="actions-42"]')
+    expect(actions.text()).not.toContain('admin.users.risk.markReviewed.action')
+    expect(actions.text()).not.toContain('admin.users.risk.review.action')
+    expect(markUserReviewed).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

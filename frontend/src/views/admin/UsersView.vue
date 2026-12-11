@@ -61,7 +61,7 @@
               />
             </div>
 
-            <!-- Mark Filter: 按管理端标注筛选（标注/账号存疑/账号异常/充过值），始终显示 -->
+            <!-- Mark Filter: 按管理端标注筛选（标注/账号存疑/账号异常/充过值/已复核），始终显示 -->
             <div class="w-full sm:w-36">
               <Select
                 v-model="filters.mark"
@@ -69,7 +69,8 @@
                   { value: '', label: t('admin.users.marks.filterLabel') },
                   { value: 'suspect', label: t('admin.users.risk.level.suspect') },
                   { value: 'abnormal', label: t('admin.users.risk.level.abnormal') },
-                  { value: 'recharged', label: t('admin.users.marks.recharged') }
+                  { value: 'recharged', label: t('admin.users.marks.recharged') },
+                  { value: 'reviewed', label: t('admin.users.marks.reviewed') }
                 ]"
                 @change="applyFilter"
               />
@@ -698,7 +699,10 @@
               </button>
 
               <!-- Manual Risk Review Approval (suspect / abnormal / ip_suspect).
-                   ip_suspect is included so a mistakenly deducted balance can be refunded. -->
+                   ip_suspect is included so a mistakenly deducted balance can be refunded.
+                   Users without a risk mark get the stamp-only action instead, so a
+                   manually disabled account is never silently reactivated. Already
+                   reviewed users need neither action. -->
               <button
                 v-if="row.risk_level === 'suspect' || row.risk_level === 'abnormal' || row.risk_level === 'ip_suspect'"
                 @click="handleRiskReview(row)"
@@ -706,6 +710,14 @@
               >
                 <Icon name="checkCircle" size="sm" />
                 <span class="text-xs">{{ t('admin.users.risk.review.action') }}</span>
+              </button>
+              <button
+                v-else-if="!row.reviewed_at"
+                @click="handleMarkReviewed(row)"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/20"
+              >
+                <Icon name="checkCircle" size="sm" />
+                <span class="text-xs">{{ t('admin.users.risk.markReviewed.action') }}</span>
               </button>
 
               <!-- More Actions Menu Trigger -->
@@ -857,6 +869,14 @@
       :confirm-text="t('admin.users.risk.review.action')"
       @confirm="confirmRiskReview"
       @cancel="showRiskReviewDialog = false"
+    />
+    <ConfirmDialog
+      :show="showMarkReviewedDialog"
+      :title="t('admin.users.risk.markReviewed.title')"
+      :message="t('admin.users.risk.markReviewed.confirm', { email: markReviewedUser?.email })"
+      :confirm-text="t('admin.users.risk.markReviewed.action')"
+      @confirm="confirmMarkReviewed"
+      @cancel="showMarkReviewedDialog = false"
     />
     <ConfirmDialog
       :show="bulkDeleteIds.length > 0"
@@ -1242,7 +1262,7 @@ const filters = reactive({
   role: '',
   status: '',
   group: '',  // group name for fuzzy match, '' = all
-  mark: '',   // 管理端标注筛选：'' = 标注（全部），'suspect' | 'abnormal' | 'recharged'
+  mark: '',   // 管理端标注筛选：'' = 标注（全部），'suspect' | 'abnormal' | 'recharged' | 'reviewed'
   apiKeyGroup: null as number | null  // group id bound to the user's API keys, null = all
 })
 const activeAttributeFilters = reactive<Record<number, string>>({})
@@ -1292,7 +1312,7 @@ const loadSavedFilters = () => {
       if (parsed.role) filters.role = parsed.role
       if (parsed.status) filters.status = parsed.status
       if (parsed.group) filters.group = parsed.group
-      if (parsed.mark === 'suspect' || parsed.mark === 'abnormal' || parsed.mark === 'recharged') {
+      if (parsed.mark === 'suspect' || parsed.mark === 'abnormal' || parsed.mark === 'recharged' || parsed.mark === 'reviewed') {
         filters.mark = parsed.mark
       } else if (parsed.risk === 'suspect' || parsed.risk === 'abnormal') {
         // 兼容旧版本的持久化字段 risk
@@ -1462,7 +1482,7 @@ const riskTooltip = (reasons?: string) => {
   return labels.length > 0 ? labels.join(' / ') : t('admin.users.risk.tooltipFallback')
 }
 
-// 用户名字下方的标记列表：风险等级、充过值、看过次数、提过工单，用顿号分隔。
+// 用户名字下方的标记列表：风险等级、充过值、已复核，用顿号分隔。
 const userMarkLabels = (row: AdminUser): string[] => {
   const labels: string[] = []
   if (row.risk_level) {
@@ -1470,6 +1490,9 @@ const userMarkLabels = (row: AdminUser): string[] => {
   }
   if (row.recharged) {
     labels.push(t('admin.users.marks.recharged'))
+  }
+  if (row.reviewed_at) {
+    labels.push(t('admin.users.marks.reviewed'))
   }
   return labels
 }
@@ -1497,6 +1520,8 @@ const editingUser = ref<AdminUser | null>(null)
 const deletingUser = ref<AdminUser | null>(null)
 const riskReviewUser = ref<AdminUser | null>(null)
 const showRiskReviewDialog = ref(false)
+const markReviewedUser = ref<AdminUser | null>(null)
+const showMarkReviewedDialog = ref(false)
 const viewingUser = ref<AdminUser | null>(null)
 const platformQuotaUser = ref<AdminUser | null>(null)
 const showSendEmailModal = ref(false)
@@ -1754,7 +1779,7 @@ const loadUsers = async () => {
         status: filters.status as any,
         search: searchQuery.value || undefined,
         group_name: filters.group || undefined,
-        mark: (filters.mark || undefined) as 'suspect' | 'abnormal' | 'recharged' | undefined,
+        mark: (filters.mark || undefined) as 'suspect' | 'abnormal' | 'recharged' | 'reviewed' | undefined,
         api_key_group_id: filters.apiKeyGroup ?? undefined,
         attributes: Object.keys(attrFilters).length > 0 ? attrFilters : undefined,
         // 始终请求 subscriptions：列隐藏时仍需用于 UserPlatformQuotaModal 的 active-subscription 警示 banner
@@ -1989,6 +2014,25 @@ const confirmRiskReview = async () => {
   } catch (error: any) {
     appStore.showError(extractApiErrorMessage(error, t('admin.users.risk.review.failed')))
     console.error('Error reviewing user risk:', error)
+  }
+}
+
+const handleMarkReviewed = (user: AdminUser) => {
+  markReviewedUser.value = user
+  showMarkReviewedDialog.value = true
+}
+
+const confirmMarkReviewed = async () => {
+  if (!markReviewedUser.value) return
+  try {
+    await adminAPI.users.markUserReviewed(markReviewedUser.value.id)
+    appStore.showSuccess(t('admin.users.risk.markReviewed.success'))
+    showMarkReviewedDialog.value = false
+    markReviewedUser.value = null
+    loadUsers()
+  } catch (error: any) {
+    appStore.showError(extractApiErrorMessage(error, t('admin.users.risk.markReviewed.failed')))
+    console.error('Error marking user reviewed:', error)
   }
 }
 

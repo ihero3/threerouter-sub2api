@@ -163,6 +163,9 @@ export interface AdminUser extends User {
   risk_reasons?: string
   // 「充过值」标注：存在成功的正数充值记录即为 true（列表接口计算）。
   recharged?: boolean
+  // 「已复核」：管理员人工放行、豁免自动风控的时间（仅管理端返回）。
+  // 与 risk_level 正交：已复核用户仍可被管理员手动禁用。
+  reviewed_at?: string | null
   // 当前并发数（仅管理员列表接口返回）
   current_concurrency?: number
 }

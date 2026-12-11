@@ -43,6 +43,11 @@ type User struct {
 	RiskLevel     string
 	RiskReasons   string
 	RiskUpdatedAt *time.Time
+	// ReviewedAt 非 nil 表示该用户已被管理员人工复核放行（已复核状态，迁移 253）。
+	// 数据来自 user_risk_review_exemptions，与自动风控豁免同源：命中即豁免一切自动
+	// 处罚。注意这是「已复核」凭据而非风险等级，与 RiskLevel 正交；已复核用户仍可
+	// 被管理员手动禁用。仅用于管理端展示，不参与鉴权/限流/计费。
+	ReviewedAt *time.Time
 	// LookedCount 管理员人工跟进标记（见迁移 246）。
 	// 仅用于管理端展示，不参与鉴权、限流或返利结算。
 	LookedCount int

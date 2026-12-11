@@ -495,6 +495,39 @@ func (s *adminServiceImpl) AdminReviewUserRisk(ctx context.Context, userID int64
 	return nil
 }
 
+// AdminMarkUserReviewed 只把用户标记为「已复核」（写 user_risk_review_exemptions），
+// 使其豁免自动风控扫描；不改变 status / risk_level / risk_reasons / balance，
+// 也不返还 IP 风控扣减。与 AdminReviewUserRisk 的区别刻意保留：
+//   - 有风险标记、需要退款并恢复账号的，走 AdminReviewUserRisk（risk-review）；
+//   - 没有风险标记、或已被管理员手动禁用、只是想盖章放行自动扫描的，走这里。
+//
+// 「已复核」与禁用是正交维度：已复核用户如果被查出问题，管理员仍可直接禁用。
+// 因此不提供撤销入口，也不在本方法里把 status 改回 active。
+// 标记走 UserReviewMarkRepository 可选接口 + 类型断言，避免既有测试桩被迫实现。
+func (s *adminServiceImpl) AdminMarkUserReviewed(ctx context.Context, userID int64) error {
+	if userID <= 0 {
+		return infraerrors.BadRequest("INVALID_USER_ID", "user id must be greater than 0")
+	}
+	if s == nil || s.userRepo == nil {
+		return infraerrors.ServiceUnavailable("USER_REPOSITORY_UNAVAILABLE", "user repository is unavailable")
+	}
+	if _, err := s.userRepo.GetByID(ctx, userID); err != nil {
+		return err
+	}
+	marker, ok := s.userRepo.(UserReviewMarkRepository)
+	if !ok {
+		return infraerrors.ServiceUnavailable("REVIEW_MARK_UNAVAILABLE", "review marking is not supported by the user repository")
+	}
+	if err := marker.MarkUserReviewed(ctx, userID); err != nil {
+		return err
+	}
+	// 豁免缓存必须立即失效，否则新写入的「已复核」要等 TTL 过期才生效。
+	if s.riskExemptionInvalidator != nil {
+		s.riskExemptionInvalidator.Invalidate(userID)
+	}
+	return nil
+}
+
 // realignUserAPIKeyGroups 让用户的 API Key 分组跟随管理员的允许分组配置。
 //
 // 规则：

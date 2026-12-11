@@ -63,6 +63,9 @@ type AdminUser struct {
 	// RiskReasons 为逗号分隔的原因 key。
 	RiskLevel   string `json:"risk_level"`
 	RiskReasons string `json:"risk_reasons"`
+	// ReviewedAt 非 nil = 已复核（管理员人工放行，豁免自动风控）。与 risk_level 正交：
+	// 已复核用户仍可被管理员手动禁用。
+	ReviewedAt *time.Time `json:"reviewed_at,omitempty"`
 	// LastUsedIPShared 表示该 IP 是否同时被其他用户使用过（≥5 个不同用户），用于 Suspect 打标。
 	LastUsedIPShared bool `json:"last_used_ip_shared"`
 	// Recharged 为「充过值」标注：存在成功的正数充值记录即为 true。
