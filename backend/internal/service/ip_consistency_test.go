@@ -3,14 +3,12 @@ package service
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 )
 
 type fakeIPConsistencyCache struct {
 	ips        []string
-	longIPs    []string // 长窗口独立返回值；nil 时复用 ips
 	err        error
 	clearedKey string
 	lastKey    string
@@ -26,9 +24,6 @@ func (f *fakeIPConsistencyCache) RecordAndListIPs(
 	f.lastIP = clientIP
 	f.lastWindow = window
 	f.keys = append(f.keys, key)
-	if strings.HasPrefix(key, ipConsistencyUserLongKeyPrefix) && f.longIPs != nil {
-		return f.longIPs, f.err
-	}
 	return f.ips, f.err
 }
 
@@ -48,9 +43,8 @@ func (f *fakeIPConsistencySettings) GetIPConsistencySettingsCached(context.Conte
 func enabledSettings(windowSeconds int) *fakeIPConsistencySettings {
 	return &fakeIPConsistencySettings{
 		settings: IPConsistencySettings{
-			Enabled:           true,
-			WindowSeconds:     windowSeconds,
-			LongWindowSeconds: defaultIPConsistencyLongWindowSeconds,
+			Enabled:       true,
+			WindowSeconds: windowSeconds,
 		},
 	}
 }
@@ -73,11 +67,11 @@ func TestIPConsistency_SingleIPAllowed(t *testing.T) {
 	if got := svc.CheckUser(context.Background(), 7, "user", "1.1.1.1"); got != nil {
 		t.Fatalf("expected no violation for a single ip, got %+v", got)
 	}
-	if len(cache.keys) != 2 || cache.keys[0] != "ipguard:user:7" || cache.keys[1] != "ipguard:user-long:7" {
-		t.Fatalf("both windows must be recorded, got %v", cache.keys)
+	if len(cache.keys) != 1 || cache.keys[0] != "ipguard:user:7" {
+		t.Fatalf("exactly one window must be recorded, got %v", cache.keys)
 	}
-	if cache.lastKey != "ipguard:user-long:7" || cache.lastWindow != time.Hour {
-		t.Fatalf("unexpected long-window record: key=%s window=%s", cache.lastKey, cache.lastWindow)
+	if cache.lastKey != "ipguard:user:7" || cache.lastWindow != 600*time.Second {
+		t.Fatalf("unexpected window record: key=%s window=%s", cache.lastKey, cache.lastWindow)
 	}
 }
 
@@ -142,37 +136,6 @@ func TestIPConsistency_FourAndFiveIPsSameDisposition(t *testing.T) {
 	}
 }
 
-// 长窗口 1 小时内累计 3 个 IP，即使 10 分钟主窗口只有 1 个也必须命中。
-func TestIPConsistency_LongWindowDetectsSlowRotation(t *testing.T) {
-	cache := &fakeIPConsistencyCache{ips: []string{"1.1.1.1"}, longIPs: []string{"1.1.1.1", "2.2.2.2", "3.3.3.3"}}
-	marker := &fakeNewUserRiskMarker{}
-	svc := NewIPConsistencyService(cache, enabledSettings(600))
-	svc.SetNewUserRiskMarker(marker)
-
-	violation := svc.CheckUser(context.Background(), 42, "user", "3.3.3.3")
-	if violation == nil || len(violation.KnownIPs) != 3 {
-		t.Fatalf("long-window hit must block with long-window ips, got %+v", violation)
-	}
-	if len(marker.calls) != 1 {
-		t.Fatalf("long-window hit must mark suspect, got %+v", marker.calls)
-	}
-}
-
-// 长窗口关闭（0）时只写主窗口，不做第二组 Redis 往返。
-func TestIPConsistency_LongWindowDisabled(t *testing.T) {
-	cache := &fakeIPConsistencyCache{ips: []string{"1.1.1.1"}}
-	settings := enabledSettings(600)
-	settings.settings.LongWindowSeconds = 0
-	svc := NewIPConsistencyService(cache, settings)
-
-	if got := svc.CheckUser(context.Background(), 42, "user", "1.1.1.1"); got != nil {
-		t.Fatalf("single ip must pass, got %+v", got)
-	}
-	if len(cache.keys) != 1 || cache.keys[0] != "ipguard:user:42" {
-		t.Fatalf("long window disabled must skip its cache call, got %v", cache.keys)
-	}
-}
-
 func TestIPConsistency_AdminExempt(t *testing.T) {
 	cache := &fakeIPConsistencyCache{ips: []string{"1.1.1.1", "2.2.2.2"}}
 	svc := NewIPConsistencyService(cache, enabledSettings(600))
@@ -189,11 +152,10 @@ func TestIPConsistency_WhitelistUserAndIP(t *testing.T) {
 	cache := &fakeIPConsistencyCache{ips: []string{"1.1.1.1", "2.2.2.2"}}
 	settings := &fakeIPConsistencySettings{
 		settings: IPConsistencySettings{
-			Enabled:           true,
-			WindowSeconds:     600,
-			LongWindowSeconds: defaultIPConsistencyLongWindowSeconds,
-			WhitelistUserIDs:  []int64{9},
-			WhitelistIPs:      []string{"10.0.0.0/8"},
+			Enabled:          true,
+			WindowSeconds:    600,
+			WhitelistUserIDs: []int64{9},
+			WhitelistIPs:     []string{"10.0.0.0/8"},
 		},
 	}
 	svc := NewIPConsistencyService(cache, settings)
@@ -241,16 +203,16 @@ func TestIPConsistency_RegistrationSameIPAllowed(t *testing.T) {
 	}
 }
 
-func TestIPConsistency_RecordUserIPSeedsBothWindows(t *testing.T) {
+func TestIPConsistency_RecordUserIPSeedsSingleWindow(t *testing.T) {
 	cache := &fakeIPConsistencyCache{ips: []string{"1.1.1.1"}}
 	svc := NewIPConsistencyService(cache, enabledSettings(600))
 
 	svc.RecordUserIP(context.Background(), 5, "1.1.1.1")
-	if len(cache.keys) != 2 || cache.keys[0] != "ipguard:user:5" || cache.keys[1] != "ipguard:user-long:5" {
-		t.Fatalf("registration ip must seed both windows, got %v", cache.keys)
+	if len(cache.keys) != 1 || cache.keys[0] != "ipguard:user:5" {
+		t.Fatalf("registration ip must seed exactly one window, got %v", cache.keys)
 	}
-	if cache.lastIP != "1.1.1.1" || cache.lastWindow != time.Hour {
-		t.Fatalf("unexpected long-window record: ip=%q window=%s", cache.lastIP, cache.lastWindow)
+	if cache.lastIP != "1.1.1.1" || cache.lastWindow != 600*time.Second {
+		t.Fatalf("unexpected window record: ip=%q window=%s", cache.lastIP, cache.lastWindow)
 	}
 }
 

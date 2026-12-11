@@ -50,9 +50,9 @@ func TestWireGenSideEffectProvidersArePresent(t *testing.T) {
 	require.Contains(t, src, "linkedClusterRiskScanService.Start()")
 	require.Contains(t, src, "linkedClusterRiskScan.Stop()")
 
-	// 新用户首调 IP 严格规则：打标器必须手工注入，漏了会只禁用扣钱但不进复核队列。
+	// IP 一致性处置打标器必须手工注入，漏了会只扣钱但不进复核队列。
 	require.Contains(t, src, "SetNewUserRiskMarker(")
 	routeSrc, err := os.ReadFile("routes/gateway.go")
 	require.NoError(t, err)
-	require.Contains(t, string(routeSrc), "NewUserFirstUseIPGuard(ipConsistencyGuard, true)")
+	require.Contains(t, string(routeSrc), "InviterFirstUseRiskGuard(ipConsistencyGuard)")
 }

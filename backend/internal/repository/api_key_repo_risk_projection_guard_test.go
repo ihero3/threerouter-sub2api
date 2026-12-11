@@ -31,13 +31,13 @@ var authProjectionRequiredFields = []struct {
 	},
 	{
 		entField:  "user.FieldRegisterIP",
-		consumer:  "service.IPConsistencyService.CheckNewUserFirstUseIP（注册后 3 分钟严格规则）",
-		failureIf: "RegisterIP 恒为空串，函数在 registerIP == \"\" 处静默放行，严格规则从未生效",
+		consumer:  "鉴权快照与用户资料（原 3min 严格规则已删除，投影保留避免快照结构回归）",
+		failureIf: "RegisterIP 恒为空串，依赖该字段的资料展示与审计链路失真",
 	},
 	{
 		entField:  "user.FieldCreatedAt",
-		consumer:  "service.IPConsistencyService.CheckNewUserFirstUseIP（窗口判定）",
-		failureIf: "CreatedAt 恒为零值，函数在 createdAt.IsZero() 处静默放行，严格规则从未生效",
+		consumer:  "鉴权快照与账号年龄判断（原 3min 严格规则已删除）",
+		failureIf: "CreatedAt 恒为零值，依赖该字段的资料展示与账号年龄判断失真",
 	},
 	{
 		// 注意：这是缓存命中后由 api_key_service 层补的，不在投影里也拿得到，

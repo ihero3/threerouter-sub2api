@@ -264,7 +264,7 @@ func TestIPConsistencySettings_DefaultsBothFeaturesOn(t *testing.T) {
 	if !s.Enabled || !s.BalancePenaltyEnabled || !s.PenaltyNotifyEmail {
 		t.Fatalf("both features and email notification must default on: %+v", s)
 	}
-	if s.BalancePenaltyFloor != 0.03 || s.WindowSeconds != 600 || s.LongWindowSeconds != 3600 || s.SchemaVersion != 2 {
+	if s.BalancePenaltyFloor != 0.03 || s.WindowSeconds != 3600 || s.SchemaVersion != 2 {
 		t.Fatalf("unexpected defaults: %+v", s)
 	}
 }

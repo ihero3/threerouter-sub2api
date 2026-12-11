@@ -183,11 +183,8 @@ func apiKeyAuthWithSubscription(
 		if !enforceUserIPConsistency(c, ipConsistency, apiKey.User.ID, apiKey.User.Role) {
 			return
 		}
-		// 新用户注册后 3 分钟内任意一次 API Key 调用：IP 与注册 IP 不一致即严格重罚。
-		if !enforceNewUserFirstUseIP(c, ipConsistency, apiKey.User, false) {
-			return
-		}
 		// 被邀请人首用评估：只评估并处罚邀请人，不阻断被邀请人（2026-11-23 拍板）。
+		// 原「新用户 3min 内 IP 与注册 IP 不一致即重罚」规则已于 2026-12-11 删除。
 		enforceInviterFirstUseRisk(c, ipConsistency, apiKey.User.ID)
 		if abortIfAPIKeyGroupUnavailable(c, apiKey) {
 			return
