@@ -1,12 +1,11 @@
 /**
  * 审片 API。
  *
- * 公开评审端点在 /api/v1/reviews/*（apiClient 的 baseURL 已含 /api/v1），
- * 团队面板端点在 /api/v1/team/reviews。审片后端的错误是裸 JSON
+ * 公开评审端点在**根** `/v1/reviews/*`（不是 `/api/v1`——原因见下面 `ROOT` 的注释），
+ * 团队面板端点在 `/api/v1/team/reviews`。审片后端的错误是裸 JSON
  * { error: { code, message } }，与面板 { code, message } 不同，统一在此解析。
  */
 import { apiClient } from './client'
-import { buildApiUrl } from './url'
 
 export interface ReviewTarget {
   targetKind: 'shot' | 'clip' | 'timeline'
@@ -72,6 +71,24 @@ interface ApiErrorLike {
   error?: { code?: string; message?: string }
 }
 
+/**
+ * 公开评审端点在**根** `/v1/reviews/*`，不在 `/api/v1` 下。
+ *
+ * 这不是笔误：审片并入主站后端时路由注册在根 `/v1/reviews`（与网关 `/v1/chat` 同级），
+ * nginx 也没有 `/api` → `/` 的重写，所以任何 `/api/v1/reviews/...` 都是 404。
+ * 2026-12-11 真机抓到：评审页打开就报 404、播放器没有 src（元数据都没拿到）。
+ * 因此这里显式把 axios 的 baseURL 覆盖成空串，直接打根路径——与 `api/projects.ts`
+ * 的 `ROOT` 同一手法（L2/L3 的项目库端点也在根上）。
+ *
+ * 团队面板端点 `/api/v1/team/reviews` 则是真的在 `/api/v1` 下，不要一起改。
+ */
+const ROOT = { baseURL: '' } as const
+
+/** 评审人可见的公开路径（根前缀）。集中一处，别再各调用点手拼。 */
+function publicPath(reviewId: string, suffix = ''): string {
+  return `/v1/reviews/${encodeURIComponent(reviewId)}${suffix}`
+}
+
 /** 把两种错误包统一成一句可展示的话；fallback 由调用方给本地化文案。 */
 export function reviewErrorMessage(error: unknown, fallback: string): string {
   const value = (error ?? {}) as ApiErrorLike
@@ -79,26 +96,21 @@ export function reviewErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function notesDownloadUrl(reviewId: string): string {
-  return buildApiUrl(`/reviews/${encodeURIComponent(reviewId)}/notes.json`)
+  return publicPath(reviewId, '/notes.json')
 }
 
 export async function getReview(reviewId: string): Promise<ReviewDetail> {
-  const { data } = await apiClient.get<ReviewDetail>(`/reviews/${encodeURIComponent(reviewId)}`)
+  const { data } = await apiClient.get<ReviewDetail>(publicPath(reviewId), ROOT)
   return data
 }
 
 export async function listReviewNotes(reviewId: string): Promise<ReviewNote[]> {
-  const { data } = await apiClient.get<{ notes: ReviewNote[] }>(
-    `/reviews/${encodeURIComponent(reviewId)}/notes.json`
-  )
+  const { data } = await apiClient.get<{ notes: ReviewNote[] }>(publicPath(reviewId, '/notes.json'), ROOT)
   return data.notes ?? []
 }
 
 export async function postReviewNote(reviewId: string, input: ReviewNoteInput): Promise<ReviewNote> {
-  const { data } = await apiClient.post<{ note: ReviewNote }>(
-    `/reviews/${encodeURIComponent(reviewId)}/notes`,
-    input
-  )
+  const { data } = await apiClient.post<{ note: ReviewNote }>(publicPath(reviewId, '/notes'), input, ROOT)
   return data.note
 }
 
