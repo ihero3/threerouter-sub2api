@@ -5,6 +5,7 @@ import (
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/ent/project"
 	"github.com/Wei-Shaw/sub2api/ent/projectmedia"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -130,6 +131,44 @@ func (r *projectMediaRepository) DeleteStalePending(ctx context.Context, project
 		return nil, err
 	}
 	return keys, nil
+}
+
+// SumBytesByOwner 汇总某账号（项目 owner）名下所有项目的成片占用字节。
+//
+// 账号级配额的口径：存储成本归 owner，所以按 owner 汇总，而不是按上传者——
+// project_media 只记了 account_name（展示名），没有 uploader_user_id，
+// 拿展示名当身份既可能撞名也会被改名绕过。项目成员表里有 owner，projects
+// 表有 owner_user_id，这条路是准的。
+//
+// 两步查询（先取 owner 的项目 id 再求和）而不是 JOIN：一个账号的项目数是几十的量级，
+// id 列表很小；而 bytes 全表求和必须走 project_id 索引，跨表 JOIN 反而容易让
+// 优化器放弃索引。bytes=0 的待确认行本来就是 0，进不进汇总都不影响结果。
+func (r *projectMediaRepository) SumBytesByOwner(ctx context.Context, ownerUserID int64) (int64, error) {
+	client := clientFromContext(ctx, r.client)
+	ids, err := client.Project.Query().
+		Where(project.OwnerUserID(ownerUserID)).
+		IDs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	// SUM 用 Scan 收口（与 redeem_code_repo 同写法）：PostgreSQL 的 SUM(bigint)
+	// 返回 numeric，直接 Int64 读不到，落成 int64 字段由驱动转换。
+	var sums []struct {
+		Sum int64 `json:"sum"`
+	}
+	if err := client.ProjectMedia.Query().
+		Where(projectmedia.ProjectIDIn(ids...)).
+		Aggregate(dbent.As(dbent.Sum(projectmedia.FieldBytes), "sum")).
+		Scan(ctx, &sums); err != nil {
+		return 0, err
+	}
+	if len(sums) == 0 {
+		return 0, nil
+	}
+	return sums[0].Sum, nil
 }
 
 // PruneVideos 把超出 keep 的最老成片行删掉，返回它们的 object_key。

@@ -78,6 +78,17 @@ const (
 	// 说明这次上传已经废了：行连同可能残留的对象一起清掉，否则表里会
 	// 一直堆着看不见的幽灵行（List 跳过它们，永远没人删）。
 	ProjectMediaPendingTTL = 24 * time.Hour
+
+	// MaxProjectMediaAccountBytes 是单个账号（项目 owner）名下所有项目成片的
+	// 存储总额上限，20 GiB。
+	//
+	// 为什么需要它：单项目只限「5 个视频 × 1 GB」，但项目数不封顶，且封面/字幕
+	// 不受 videoKeep 约束——不限账号就等于不限存储，一个账号可以把桶塞满。
+	// 20 GiB 的尺度：720p 代理成片通常 100–300 MB，够放 ~80 部；按 OSS 标准
+	// 存储 0.12 元/GB/月算，满额约 2.4 元/月/账号，仍在"不靠它赚钱、但要挡住
+	// 误用与滥用"的区间。数值要调就改这里（与 ProjectMediaVideoKeep 同口径，
+	// 不做成每账号可配的运营参数）。
+	MaxProjectMediaAccountBytes int64 = 20 << 30
 )
 
 // NewProjectMediaID 生成不可枚举的成片 id。

@@ -93,3 +93,53 @@ func TestProjectMedia_DeleteStalePendingNoop(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, keys)
 }
+
+// 账号级配额的分母：按 owner 汇总名下所有项目的成片字节。
+//
+// 这里必须验"跨项目合并 + 不串到别人"，因为服务层的配额判定完全信这一个数：
+// 少算 → 额度形同虚设；多算 → 别人传的算到你头上、正常上传被拒。
+func TestProjectMedia_SumBytesByOwner(t *testing.T) {
+	repo, client := newProjectMediaTestRepo(t)
+	ctx := context.Background()
+	const mine1 = "pj_11111111-2222-3333-4444-555555555555"
+	const mine2 = "pj_22222222-3333-4444-5555-666666666666"
+	const others = "pj_99999999-8888-7777-6666-555555555555"
+
+	// 两个项目都归 user 7，一个归 user 8。
+	for _, c := range []struct {
+		id    string
+		owner int64
+	}{{mine1, 7}, {mine2, 7}, {others, 8}} {
+		_, err := client.Project.Create().
+			SetID(c.id).
+			SetOwnerUserID(c.owner).
+			SetClientKey("prj-" + c.id).
+			SetName("p").
+			Save(ctx)
+		require.NoError(t, err)
+	}
+
+	rows := []*service.ProjectMedia{
+		mediaRow(mine1, "pm_a", domain.ProjectMediaKindVideo, 1000, time.Hour),
+		mediaRow(mine2, "pm_b", domain.ProjectMediaKindCover, 2000, time.Hour),
+		mediaRow(others, "pm_c", domain.ProjectMediaKindVideo, 400000, time.Hour),
+		// 待确认行（bytes=0）不该影响结果，但也要能一起查出来不报错。
+		mediaRow(mine2, "pm_pending", domain.ProjectMediaKindSubtitle, 0, time.Hour),
+	}
+	for _, row := range rows {
+		require.NoError(t, repo.Create(ctx, row))
+	}
+
+	mine, err := repo.SumBytesByOwner(ctx, 7)
+	require.NoError(t, err)
+	require.Equal(t, int64(3000), mine, "跨项目合并且只算自己的")
+
+	other, err := repo.SumBytesByOwner(ctx, 8)
+	require.NoError(t, err)
+	require.Equal(t, int64(400000), other)
+
+	// 没有任何项目的账号返回 0，而不是报错（新账号第一次上传就走这条）。
+	none, err := repo.SumBytesByOwner(ctx, 12345)
+	require.NoError(t, err)
+	require.Zero(t, none)
+}

@@ -79,6 +79,8 @@ type ProjectMediaRepository interface {
 	PruneVideos(ctx context.Context, projectID string, keep int) ([]string, error)
 	// DeleteStalePending 清掉 before 之前仍 bytes=0 的待确认行，返回 object_key 供对象清理。
 	DeleteStalePending(ctx context.Context, projectID string, before time.Time) ([]string, error)
+	// SumBytesByOwner 汇总某账号（项目 owner）名下所有项目的成片占用字节，用于账号级配额。
+	SumBytesByOwner(ctx context.Context, ownerUserID int64) (int64, error)
 }
 
 // ProjectMediaService 编排申请地址、确认上传、列表与删除。
@@ -86,16 +88,19 @@ type ProjectMediaRepository interface {
 // 复用 ProjectSyncRepository 只为取角色（成员判定与 L2 完全一致：
 // 非成员一律按"不存在"处理，不泄露项目存在性），不重造一套权限模型。
 type ProjectMediaService struct {
-	repo        ProjectMediaRepository
-	projects    ProjectSyncRepository
-	users       ProjectSyncUserLookup
-	blob        ReviewBlobStore
-	putExpiry   time.Duration
-	getExpiry   time.Duration
-	maxBytes    int64
-	videoKeep   int
-	pendingTTL  time.Duration
-	siteBaseURL string
+	repo       ProjectMediaRepository
+	projects   ProjectSyncRepository
+	users      ProjectSyncUserLookup
+	blob       ReviewBlobStore
+	putExpiry  time.Duration
+	getExpiry  time.Duration
+	maxBytes   int64
+	videoKeep  int
+	pendingTTL time.Duration
+	// accountBytes 是账号级配额（owner 名下所有项目的成片总额）。与 videoKeep 同口径：
+	// 常量化在 domain，service 留字段只为让用例注入小额度。
+	accountBytes int64
+	siteBaseURL  string
 
 	// 成片按 created_at 排"最老"决定裁剪谁。Windows 时钟粒度可达毫秒级，
 	// 连续上传很容易拿到相同时间戳；不在这里钉死单调递增，裁剪就会变成随机删。
@@ -127,16 +132,17 @@ func NewProjectMediaService(
 		videoKeep = domain.ProjectMediaVideoKeep
 	}
 	return &ProjectMediaService{
-		repo:        repo,
-		projects:    projects,
-		users:       users,
-		blob:        blob,
-		putExpiry:   putExpiry,
-		getExpiry:   getExpiry,
-		maxBytes:    maxBytes,
-		videoKeep:   videoKeep,
-		pendingTTL:  domain.ProjectMediaPendingTTL,
-		siteBaseURL: strings.TrimRight(siteBaseURL, "/"),
+		repo:         repo,
+		projects:     projects,
+		users:        users,
+		blob:         blob,
+		putExpiry:    putExpiry,
+		getExpiry:    getExpiry,
+		maxBytes:     maxBytes,
+		videoKeep:    videoKeep,
+		pendingTTL:   domain.ProjectMediaPendingTTL,
+		accountBytes: domain.MaxProjectMediaAccountBytes,
+		siteBaseURL:  strings.TrimRight(siteBaseURL, "/"),
 	}
 }
 
@@ -176,6 +182,11 @@ func (s *ProjectMediaService) CreateUpload(ctx context.Context, userID int64, pr
 		// 走到这里说明 projectID 里出现了非法字符（正常是 pj_<uuid>）：
 		// 宁可拒绝，也不能让对象落到桶根或别的项目前缀下。
 		return nil, projectSyncFail(http.StatusUnprocessableEntity, "MEDIA_BAD_NAME", "项目或成片 id 不合法")
+	}
+	// 账号级配额：单项目只限 5 个视频，但项目数不封顶、封面/字幕也不受 videoKeep 约束，
+	// 不设总额度等于不设上限（一个账号可以把桶塞满）。
+	if err := s.checkAccountQuota(ctx, userID, projectID, in.Bytes); err != nil {
+		return nil, err
 	}
 
 	row := &ProjectMedia{
@@ -232,6 +243,13 @@ func (s *ProjectMediaService) Confirm(ctx context.Context, userID int64, project
 		_ = s.repo.Delete(ctx, projectID, mediaID)
 		return nil, projectSyncFail(http.StatusRequestEntityTooLarge, "MEDIA_TOO_LARGE",
 			fmt.Sprintf("文件实际大小超过 %d MB，已丢弃", s.maxBytes/(1<<20)))
+	}
+	// 申请时按客户端自报字节预检过一次，这里按对象实际大小再判一次：自报可以撒谎，
+	// 也可以是"刚好卡线 + 并发"，只有 HEAD 到的字节算数。超了就删对象删行。
+	if err := s.checkAccountQuota(ctx, userID, projectID, size); err != nil {
+		_ = s.blob.Delete(ctx, row.ObjectKey)
+		_ = s.repo.Delete(ctx, projectID, mediaID)
+		return nil, err
 	}
 	account := s.accountName(ctx, userID)
 	if err := s.repo.SetUploaded(ctx, projectID, mediaID, size, account); err != nil {
@@ -299,6 +317,41 @@ func (s *ProjectMediaService) Delete(ctx context.Context, userID int64, projectI
 		return projectSyncInternal()
 	}
 	return nil
+}
+
+// checkAccountQuota 判断「再放 extra 字节」会不会越过项目 owner 的账号配额。
+//
+// 为什么按 owner 而不是上传者：存储成本与项目归属一致；而且 project_media 里只有
+// account_name（展示名，可改、会撞名），没有 uploader_user_id——拿展示名当身份
+// 会被改名直接绕过。代价是「编辑者往别人的项目里传」占的是 owner 的额度，
+// 这正是想要的语义：一个项目能占多少空间由它主人承担。
+//
+// 已知取舍：不做「这次确认会裁掉最老成片」的预估冲抵。额度满时，即使项目已有
+// 5 个视频（确认后 PruneVideos 会删最老那个），也会先被拒；用户删一部旧片即可继续。
+// 要冲抵就得再加一次"最老成片字节"查询，并保证它与 PruneVideos 的规则永远同源，
+// 收益只落在"刚好卡满"这一刻，不值。
+func (s *ProjectMediaService) checkAccountQuota(ctx context.Context, userID int64, projectID string, extra int64) error {
+	limit := s.accountBytes
+	if limit <= 0 {
+		return nil
+	}
+	project, err := s.projects.GetProject(ctx, projectID, userID)
+	if err != nil {
+		return projectSyncInternal()
+	}
+	if project == nil || project.Project == nil {
+		return projectSyncFail(http.StatusNotFound, "NOT_FOUND", "项目不存在")
+	}
+	used, err := s.repo.SumBytesByOwner(ctx, project.Project.OwnerUserID)
+	if err != nil {
+		return projectSyncInternal()
+	}
+	if extra <= 0 || used+extra <= limit {
+		return nil
+	}
+	return projectSyncFail(http.StatusRequestEntityTooLarge, "MEDIA_QUOTA_EXCEEDED",
+		fmt.Sprintf("这个账号的云端成片已用 %.1f GB，上限 %.1f GB；先删掉旧成片，或导出 720p 代理再传",
+			float64(used)/(1<<30), float64(limit)/(1<<30)))
 }
 
 // sweepStalePending 清掉超期未确认的残留行，并顺手删掉它们可能残留的对象。

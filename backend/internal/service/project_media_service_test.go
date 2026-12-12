@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,9 +24,14 @@ type fakeMediaRepo struct {
 	// swept 记录每次清理的截止时间与被清掉的 key，供「真的清了 / 真的没清」断言。
 	swept    []time.Time
 	sweptErr error
+	// 账号级配额：按 owner 累计的已用字节（服务层只关心这条汇总值，明细在仓储层验）。
+	ownerBytes map[int64]int64
+	ownerErr   error
 }
 
-func newFakeMediaRepo() *fakeMediaRepo { return &fakeMediaRepo{rows: map[string]*ProjectMedia{}} }
+func newFakeMediaRepo() *fakeMediaRepo {
+	return &fakeMediaRepo{rows: map[string]*ProjectMedia{}, ownerBytes: map[int64]int64{}}
+}
 
 func (f *fakeMediaRepo) Create(_ context.Context, media *ProjectMedia) error {
 	f.rows[media.ProjectID+"/"+media.ID] = media
@@ -109,14 +115,36 @@ func (f *fakeMediaRepo) DeleteStalePending(_ context.Context, projectID string, 
 	return keys, nil
 }
 
-// fakeRoles 只实现 GetRole（成片库只用这一条成员判定）。
+// SumBytesByOwner 直接回预置的账号用量（明细求和由仓储层用例验）。
+func (f *fakeMediaRepo) SumBytesByOwner(_ context.Context, ownerUserID int64) (int64, error) {
+	if f.ownerErr != nil {
+		return 0, f.ownerErr
+	}
+	return f.ownerBytes[ownerUserID], nil
+}
+
+// fakeRoles 只实现 GetRole / GetProject（成片库只用这两条：成员判定 + 取 owner）。
 type fakeRoles struct {
 	ProjectSyncRepository
 	roles map[string]string
+	owner int64
 }
 
 func (f *fakeRoles) GetRole(_ context.Context, projectID string, _ int64) (string, error) {
 	return f.roles[projectID], nil
+}
+
+// GetProject 只给 owner：配额按 owner 记账，服务层要靠它换算额度归属。
+// 非成员返回 (nil, nil)，与仓储层"不泄露存在性"的口径一致。
+func (f *fakeRoles) GetProject(_ context.Context, projectID string, _ int64) (*ProjectWithRole, error) {
+	role := f.roles[projectID]
+	if role == "" {
+		return nil, nil
+	}
+	return &ProjectWithRole{
+		Project: &Project{ID: projectID, OwnerUserID: f.owner},
+		Role:    role,
+	}, nil
 }
 
 type fakeMediaBlob struct {
@@ -156,7 +184,7 @@ func newMediaService(t *testing.T, roles map[string]string) (*ProjectMediaServic
 	t.Helper()
 	repo := newFakeMediaRepo()
 	blob := newFakeMediaBlob()
-	svc := NewProjectMediaService(repo, &fakeRoles{roles: roles}, nil, blob, time.Hour, time.Hour, domain.MaxProjectMediaBytes, 3, "")
+	svc := NewProjectMediaService(repo, &fakeRoles{roles: roles, owner: 7}, nil, blob, time.Hour, time.Hour, domain.MaxProjectMediaBytes, 3, "")
 	return svc, repo, blob
 }
 
@@ -400,5 +428,105 @@ func TestProjectMediaSweepNeedsMembership(t *testing.T) {
 	}
 	if len(repo.swept) != 0 {
 		t.Fatalf("非成员请求不该触发清理: %v", repo.swept)
+	}
+}
+
+// 账号级配额：申请时按客户端自报字节预检，超了就 413，且**一行都不该落**
+// （落了行就得靠 24h 清理兜，等于把一次明确的拒绝变成一条垃圾）。
+func TestProjectMediaAccountQuotaRejectsUpload(t *testing.T) {
+	svc, repo, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	svc.accountBytes = 1000
+	repo.ownerBytes[7] = 900
+
+	_, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "big.mp4", Bytes: 200,
+	})
+	var failure *ProjectSyncError
+	if !errors.As(err, &failure) {
+		t.Fatalf("该被配额拒: %v", err)
+	}
+	if failure.Status != http.StatusRequestEntityTooLarge || failure.Code != "MEDIA_QUOTA_EXCEEDED" {
+		t.Fatalf("错误码该是 413 MEDIA_QUOTA_EXCEEDED: %+v", failure)
+	}
+	if !strings.Contains(failure.Message, "上限") || !strings.Contains(failure.Message, "已用") {
+		t.Fatalf("报错要说清已用量与上限: %s", failure.Message)
+	}
+	if len(repo.rows) != 0 {
+		t.Fatalf("被配额拒绝时不该落待确认行: %+v", repo.rows)
+	}
+}
+
+// 刚好卡线要放行（900 + 100 = 1000 不超过上限）。
+func TestProjectMediaAccountQuotaAllowsExactFit(t *testing.T) {
+	svc, _, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	svc.accountBytes = 1000
+	svc.repo.(*fakeMediaRepo).ownerBytes[7] = 900
+	view := uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "fit.mp4", Bytes: 100,
+	})
+	if view.Bytes != 100 {
+		t.Fatalf("卡线该放行: %+v", view)
+	}
+}
+
+// 申请时少报、传完再确认：Confirm 按对象实际大小再判一次，超了就删对象删行。
+func TestProjectMediaAccountQuotaRechecksOnConfirm(t *testing.T) {
+	svc, repo, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	svc.accountBytes = 1000
+	repo.ownerBytes[7] = 900
+	// 先按 10 字节申请（预检通过）。
+	created, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "lie.mp4", Bytes: 10,
+	})
+	if err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	// 实际传了 500 字节：900 + 500 > 1000。
+	key := domain.ProjectMediaObjectKey(testProject, created.MediaID, "mp4")
+	blob.objects[key] = make([]byte, 500)
+	_, err = svc.Confirm(context.Background(), 7, testProject, created.MediaID)
+	var failure *ProjectSyncError
+	if !errors.As(err, &failure) || failure.Code != "MEDIA_QUOTA_EXCEEDED" {
+		t.Fatalf("实际大小超额该被拒: %v", err)
+	}
+	if _, ok := repo.rows[testProject+"/"+created.MediaID]; ok {
+		t.Fatal("超额的对象与行都该删掉，不能留一条已确认的超额成片")
+	}
+	if _, ok := blob.objects[key]; ok {
+		t.Fatal("对象该被删")
+	}
+}
+
+// 配额按项目 owner 记账：同 owner 的两个项目共用额度，任一项目都会被拒。
+func TestProjectMediaAccountQuotaIsPerOwner(t *testing.T) {
+	const second = "pj_99999999-8888-7777-6666-555555555555"
+	svc, repo, _ := newMediaService(t, map[string]string{
+		testProject: domain.ProjectRoleOwner,
+		second:      domain.ProjectRoleEditor,
+	})
+	svc.accountBytes = 1000
+	repo.ownerBytes[7] = 950 // 两个项目加起来已经用了 950
+	for _, projectID := range []string{testProject, second} {
+		_, err := svc.CreateUpload(context.Background(), 7, projectID, &ProjectMediaUploadInput{
+			Kind: domain.ProjectMediaKindCover, FileName: "c.png", Bytes: 100,
+		})
+		var failure *ProjectSyncError
+		if !errors.As(err, &failure) || failure.Code != "MEDIA_QUOTA_EXCEEDED" {
+			t.Fatalf("%s 该被同一个 owner 的额度挡住: %v", projectID, err)
+		}
+	}
+}
+
+// 用量汇总失败按内部错误处理（宁可这次拒，也不要"算不出来就放行"）。
+func TestProjectMediaAccountQuotaFailsClosed(t *testing.T) {
+	svc, repo, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	svc.accountBytes = 1000
+	repo.ownerErr = errors.New("db down")
+	_, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "a.mp4", Bytes: 10,
+	})
+	var failure *ProjectSyncError
+	if !errors.As(err, &failure) || failure.Status != http.StatusInternalServerError {
+		t.Fatalf("汇总失败该 500: %v", err)
 	}
 }
