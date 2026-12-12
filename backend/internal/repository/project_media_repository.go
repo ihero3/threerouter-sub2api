@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/projectmedia"
@@ -93,6 +94,42 @@ func (r *projectMediaRepository) Delete(ctx context.Context, projectID, mediaID 
 		Where(projectmedia.ID(mediaID), projectmedia.ProjectID(projectID)).
 		Exec(ctx)
 	return err
+}
+
+// DeleteStalePending 清掉 before 之前仍是 bytes=0 的待确认行，返回它们的 object_key。
+//
+// bytes=0 的行在 List 里被跳过（不展示幽灵条目），所以它们永远不会被用户删掉；
+// 不主动清就会一直堆着。只按 created_at 判断，不看 kind：成片 / 封面 / 字幕
+// 都可能是"签了地址没传完"，而 PruneVideos 只裁 video，管不到另外两类。
+//
+// 返回 key 让 service 顺手删对象：PUT 成功但没调确认（客户端崩了）时对象是真存在的，
+// 那才是真占存储的孤儿。没传过的 key 删起来对 OSS 也是 204，不会报错。
+func (r *projectMediaRepository) DeleteStalePending(ctx context.Context, projectID string, before time.Time) ([]string, error) {
+	client := clientFromContext(ctx, r.client)
+	rows, err := client.ProjectMedia.Query().
+		Where(
+			projectmedia.ProjectID(projectID),
+			projectmedia.BytesLTE(0),
+			projectmedia.CreatedAtLT(before),
+		).
+		All(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	ids := make([]string, 0, len(rows))
+	keys := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+		if row.ObjectKey != "" {
+			keys = append(keys, row.ObjectKey)
+		}
+	}
+	if _, err := client.ProjectMedia.Delete().
+		Where(projectmedia.IDIn(ids...), projectmedia.ProjectID(projectID)).
+		Exec(ctx); err != nil {
+		return nil, err
+	}
+	return keys, nil
 }
 
 // PruneVideos 把超出 keep 的最老成片行删掉，返回它们的 object_key。

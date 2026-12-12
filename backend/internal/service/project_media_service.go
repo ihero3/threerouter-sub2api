@@ -77,6 +77,8 @@ type ProjectMediaRepository interface {
 	Delete(ctx context.Context, projectID, mediaID string) error
 	// PruneVideos 把项目内超出 keep 的最老成片行删掉，返回它们的 object_key 供对象清理。
 	PruneVideos(ctx context.Context, projectID string, keep int) ([]string, error)
+	// DeleteStalePending 清掉 before 之前仍 bytes=0 的待确认行，返回 object_key 供对象清理。
+	DeleteStalePending(ctx context.Context, projectID string, before time.Time) ([]string, error)
 }
 
 // ProjectMediaService 编排申请地址、确认上传、列表与删除。
@@ -92,6 +94,7 @@ type ProjectMediaService struct {
 	getExpiry   time.Duration
 	maxBytes    int64
 	videoKeep   int
+	pendingTTL  time.Duration
 	siteBaseURL string
 
 	// 成片按 created_at 排"最老"决定裁剪谁。Windows 时钟粒度可达毫秒级，
@@ -132,6 +135,7 @@ func NewProjectMediaService(
 		getExpiry:   getExpiry,
 		maxBytes:    maxBytes,
 		videoKeep:   videoKeep,
+		pendingTTL:  domain.ProjectMediaPendingTTL,
 		siteBaseURL: strings.TrimRight(siteBaseURL, "/"),
 	}
 }
@@ -144,6 +148,8 @@ func (s *ProjectMediaService) CreateUpload(ctx context.Context, userID int64, pr
 	if _, err := s.requireRole(ctx, userID, projectID, false); err != nil {
 		return nil, err
 	}
+	// 上传前也清一次：用户可能一直不看列表，只在传新片时回到这个页面。
+	s.sweepStalePending(ctx, projectID)
 	if in == nil {
 		return nil, projectSyncFail(http.StatusUnprocessableEntity, "MISSING_FIELD", "请求体不能为空")
 	}
@@ -254,6 +260,9 @@ func (s *ProjectMediaService) List(ctx context.Context, userID int64, projectID 
 	if _, err := s.requireRole(ctx, userID, projectID, true); err != nil {
 		return nil, err
 	}
+	// 读取时顺带清理超期未确认的残留（设计 §8 风险表的口径）：
+	// 这类行 List 本来就跳过，不主动清就永远没人删，行与孤儿对象一起堆着。
+	s.sweepStalePending(ctx, projectID)
 	rows, err := s.repo.ListByProject(ctx, projectID)
 	if err != nil {
 		return nil, projectSyncInternal()
@@ -290,6 +299,27 @@ func (s *ProjectMediaService) Delete(ctx context.Context, userID int64, projectI
 		return projectSyncInternal()
 	}
 	return nil
+}
+
+// sweepStalePending 清掉超期未确认的残留行，并顺手删掉它们可能残留的对象。
+//
+// 清理是卫生不是正确性：任何失败都吞掉，绝不让它把一次列表 / 上传变成错误
+// （用户要的是"看到成片"，不是"清理成功"）。下次请求还会再试一次。
+func (s *ProjectMediaService) sweepStalePending(ctx context.Context, projectID string) {
+	ttl := s.pendingTTL
+	if ttl <= 0 {
+		ttl = domain.ProjectMediaPendingTTL
+	}
+	keys, err := s.repo.DeleteStalePending(ctx, projectID, time.Now().Add(-ttl))
+	if err != nil {
+		return
+	}
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		_ = s.blob.Delete(ctx, key)
+	}
 }
 
 // requireRole 判定成员与角色。readonly=true 时 viewer 也可读；否则只放 owner/editor。

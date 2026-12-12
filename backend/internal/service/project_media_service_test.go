@@ -20,6 +20,9 @@ import (
 type fakeMediaRepo struct {
 	rows   map[string]*ProjectMedia
 	pruned [][]string
+	// swept 记录每次清理的截止时间与被清掉的 key，供「真的清了 / 真的没清」断言。
+	swept    []time.Time
+	sweptErr error
 }
 
 func newFakeMediaRepo() *fakeMediaRepo { return &fakeMediaRepo{rows: map[string]*ProjectMedia{}} }
@@ -86,6 +89,23 @@ func (f *fakeMediaRepo) PruneVideos(_ context.Context, projectID string, keep in
 		delete(f.rows, projectID+"/"+row.ID)
 	}
 	f.pruned = append(f.pruned, keys)
+	return keys, nil
+}
+
+// DeleteStalePending 复刻仓储语义：bytes=0 且 created_at 早于 cutoff 的行删掉并回 key。
+func (f *fakeMediaRepo) DeleteStalePending(_ context.Context, projectID string, before time.Time) ([]string, error) {
+	f.swept = append(f.swept, before)
+	if f.sweptErr != nil {
+		return nil, f.sweptErr
+	}
+	keys := make([]string, 0)
+	for _, row := range f.rows {
+		if row.ProjectID != projectID || row.Bytes > 0 || !row.CreatedAt.Before(before) {
+			continue
+		}
+		keys = append(keys, row.ObjectKey)
+		delete(f.rows, projectID+"/"+row.ID)
+	}
 	return keys, nil
 }
 
@@ -290,5 +310,95 @@ func TestProjectMediaListHidesPendingRows(t *testing.T) {
 	}
 	if len(list) != 0 {
 		t.Fatalf("未确认的行不该出现在列表: %+v", list)
+	}
+}
+
+// 超期未确认的行必须被真的清掉（行 + 可能的孤儿对象），而不是只"看不见"。
+//
+// 设计 §8 风险表原本写的是"读取时顺带清理"，实现前只有 List 跳过、没人删：
+// 用户永远看不到这些行，也就永远删不掉，表会一直长。
+func TestProjectMediaSweepsStalePendingRows(t *testing.T) {
+	svc, repo, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	// 模拟"PUT 已完成、确认没调"：行还是 bytes=0，但对象已经在桶里。
+	staleKey := domain.ProjectMediaObjectKey(testProject, "pm_stale", "mp4")
+	blob.objects[staleKey] = make([]byte, 4096)
+	repo.rows[testProject+"/pm_stale"] = &ProjectMedia{
+		ID: "pm_stale", ProjectID: testProject, Kind: domain.ProjectMediaKindVideo,
+		ObjectKey: staleKey, FileName: "stale.mp4", Bytes: 0,
+		CreatedAt: time.Now().Add(-domain.ProjectMediaPendingTTL - time.Hour),
+	}
+	// 刚签完地址的正常行（1 小时前）不能被误伤。
+	freshKey := domain.ProjectMediaObjectKey(testProject, "pm_fresh", "mp4")
+	repo.rows[testProject+"/pm_fresh"] = &ProjectMedia{
+		ID: "pm_fresh", ProjectID: testProject, Kind: domain.ProjectMediaKindVideo,
+		ObjectKey: freshKey, FileName: "fresh.mp4", Bytes: 0,
+		CreatedAt: time.Now().Add(-time.Hour),
+	}
+
+	if _, err := svc.List(context.Background(), 7, testProject); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if _, ok := repo.rows[testProject+"/pm_stale"]; ok {
+		t.Fatal("超期未确认的行该被删掉")
+	}
+	if _, ok := repo.rows[testProject+"/pm_fresh"]; !ok {
+		t.Fatal("未超期的待确认行不能被误删（用户可能正在传）")
+	}
+	if len(blob.deleted) != 1 || blob.deleted[0] != staleKey {
+		t.Fatalf("孤儿对象要跟着行一起删: %v", blob.deleted)
+	}
+	if len(repo.swept) != 1 {
+		t.Fatalf("每次 List 应清理一次，实际 %d", len(repo.swept))
+	}
+}
+
+// 已确认的老成片不受清理影响（只看 bytes=0，不看年龄）。
+func TestProjectMediaSweepKeepsConfirmedRows(t *testing.T) {
+	svc, repo, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	view := uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "old.mp4", Bytes: 2048,
+	})
+	row := repo.rows[testProject+"/"+view.ID]
+	row.CreatedAt = time.Now().Add(-30 * 24 * time.Hour) // 一个月前的成片
+
+	list, err := svc.List(context.Background(), 7, testProject)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != view.ID {
+		t.Fatalf("老成片不能被当成待确认残留清掉: %+v", list)
+	}
+}
+
+// 清理失败绝不能把列表 / 上传变成错误：它是卫生，不是正确性前提。
+func TestProjectMediaSweepFailureDoesNotBreakList(t *testing.T) {
+	svc, repo, blob := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	view := uploadAndConfirm(t, svc, blob, 7, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindVideo, FileName: "a.mp4", Bytes: 1024,
+	})
+	repo.sweptErr = errors.New("db down")
+
+	list, err := svc.List(context.Background(), 7, testProject)
+	if err != nil {
+		t.Fatalf("清理失败不该让 List 报错: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != view.ID {
+		t.Fatalf("清理失败时列表照常返回: %+v", list)
+	}
+	if _, err := svc.CreateUpload(context.Background(), 7, testProject, &ProjectMediaUploadInput{
+		Kind: domain.ProjectMediaKindCover, FileName: "c.png", Bytes: 64,
+	}); err != nil {
+		t.Fatalf("清理失败不该让上传报错: %v", err)
+	}
+}
+
+// 非成员连清理都不该触发（否则等于给了个"删别人项目残留"的入口）。
+func TestProjectMediaSweepNeedsMembership(t *testing.T) {
+	svc, repo, _ := newMediaService(t, map[string]string{})
+	if _, err := svc.List(context.Background(), 999, testProject); err == nil {
+		t.Fatal("非成员该 404")
+	}
+	if len(repo.swept) != 0 {
+		t.Fatalf("非成员请求不该触发清理: %v", repo.swept)
 	}
 }

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -69,6 +70,14 @@ const (
 
 	// ProjectMediaVideoKeep 是每个项目保留的成片个数，超出按时间删最老。
 	ProjectMediaVideoKeep = 5
+
+	// ProjectMediaPendingTTL 是「签了直传地址却一直没确认」的行能活多久。
+	//
+	// 签地址的有效期只有 2 小时（putExpiry），这里给到 24 小时是让
+	// 「慢网 / 中途关客户端 / 第二天再来确认」都还有救；超过它仍 bytes=0，
+	// 说明这次上传已经废了：行连同可能残留的对象一起清掉，否则表里会
+	// 一直堆着看不见的幽灵行（List 跳过它们，永远没人删）。
+	ProjectMediaPendingTTL = 24 * time.Hour
 )
 
 // NewProjectMediaID 生成不可枚举的成片 id。
