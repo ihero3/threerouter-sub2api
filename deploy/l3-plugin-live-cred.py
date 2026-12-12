@@ -24,7 +24,7 @@ RUN = str(int(time.time()))[-6:]
 EMAIL = f"{PREFIX}{RUN}@example.com"
 PASSWORD = "l3plug123"
 # bcrypt(PASSWORD, cost=10)，本地生成，避免生产机装 bcrypt 依赖
-PW_HASH = "$2b$10$281y7mmqu6zJ7r5jw7/NYucohWcinCxePpdCszls/iztUNghTUQou"
+PW_HASH = "$2b$10$0SJlQohSZmgypy5Vyzgwoez0cMwC2sP..ggZIiGT8EWtUBfBV6kvC"
 CLIENT_KEY = f"{PREFIX}{RUN}"
 
 
@@ -102,6 +102,26 @@ def api(method, path, token=None, body=None):
             return e.code, {"raw": raw[:300]}
 
 
+def verify_password():
+    """用真实登录端点验一次密码。
+
+    PW_HASH 是写死的 bcrypt 串，一旦它与 PASSWORD 不是一对（历史上就发生过：
+    抄来的 hash 对应的是别的口令），插件在界面上会永远登不进去，而脚本本身
+    一切正常——错误只在几十步之外的 UI 里冒出来。建号后当场验一次最便宜。
+    """
+    req = urllib.request.Request(
+        f"{BASE}/api/v1/auth/login",
+        data=json.dumps({"email": EMAIL, "password": PASSWORD}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status == 200, resp.status
+    except urllib.error.HTTPError as e:
+        return False, e.code
+
+
 def main():
     secret = read_jwt_secret()
     rows = sql(
@@ -109,6 +129,15 @@ def main():
         f"('{EMAIL}', '{PW_HASH}', 'user', 'l3plug', 'L3 插件上传线上用例临时账号，可删') RETURNING id;"
     )
     uid = int(rows[0][0])
+
+    ok, st = verify_password()
+    if not ok:
+        print(f"密码自检失败 status={st}：PW_HASH 与 PASSWORD({PASSWORD}) 不匹配，"
+              f"插件将无法登录。用 `python3 -c \"import bcrypt;print(bcrypt.hashpw(b'{PASSWORD}', bcrypt.gensalt(10)).decode())\"` "
+              f"重新生成后替换脚本里的 PW_HASH。", file=sys.stderr)
+        sql(f"DELETE FROM users WHERE id = {uid};")
+        return 1
+
     token = sign(secret, {"user_id": uid, "email": EMAIL, "role": "user",
                           "token_version": token_version(EMAIL, PW_HASH), "sid": f"{PREFIX}{RUN}"})
 

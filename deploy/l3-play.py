@@ -30,7 +30,7 @@ RUN = str(int(time.time()))[-6:]
 PASSWORD = "l3play123"
 # 本地 python3 -c "import bcrypt;bcrypt.hashpw(b'l3play123', bcrypt.gensalt(10))" 生成的
 PW_HASH = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].startswith("$2") else \
-    "$2b$10$281y7mmqu6zJ7r5jw7/NYucohWcinCxePpdCszls/iztUNghTUQou"
+    "$2b$10$9OoQSILg.TIWBUGXnQNnx.8eNU4eWEal47fDsNVRYN4sJB/Lxyhwe"
 DURATION_MS = 30_000
 WIDTH, HEIGHT = 1280, 720
 

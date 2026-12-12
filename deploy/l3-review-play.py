@@ -37,7 +37,7 @@ PREFIX = "l3rv-"
 TEAM_NAME = "l3rv"
 RUN = str(int(time.time()))[-6:]
 PASSWORD = "l3play123"
-PW_HASH = "$2b$10$281y7mmqu6zJ7r5jw7/NYucohWcinCxePpdCszls/iztUNghTUQou"
+PW_HASH = "$2b$10$9OoQSILg.TIWBUGXnQNnx.8eNU4eWEal47fDsNVRYN4sJB/Lxyhwe"
 DURATION_MS = 30_000
 WIDTH, HEIGHT = 1280, 720
 
