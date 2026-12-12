@@ -10,7 +10,7 @@
      A2 刚签地址的行（1 分钟内）不能被误伤（用户可能正在传）
      A3 已确认的老成片不受清理影响
   B. 账号级配额（20 GiB / 项目 owner）
-     B1 已用逼近上限时申请 → 413 MEDIA_QUOTA_EXCEEDED，且**一行都不落**
+     B1 已用 = 上限-1000 时申请 1001（越线 1 字节）→ 413，且**一行都不落**
      B2 刚好卡线（used+bytes == limit）→ 放行
      B3 同 owner 的第二个项目共用额度（跨项目记账）
      B4 申请时少报、实际传超 → 确认时按对象实际字节复判 413，对象与行都删
@@ -319,11 +319,11 @@ def main():
 
     # ---------------------------------------------------------------- B. 账号级配额
     print("\n--- B. 账号级配额（%.0f GiB）" % (QUOTA_LIMIT / (1 << 30)))
-    # 直接造一条「已确认的大成片」把额度顶到只剩 1500 字节：不真传 20 GiB，
+    # 直接造一条「已确认的大成片」把额度顶到只剩 1000 字节：不真传 20 GiB，
     # 配额判的是 sum(bytes)，行里的字节数就是账本。
     filler_id = "pm_l3qfill" + RUN
     filler_key = f"reviews/project-media/{pid}/{filler_id}.png"
-    filler_bytes = QUOTA_LIMIT - 1500
+    filler_bytes = QUOTA_LIMIT - 1000
     sql(
         "INSERT INTO project_media (id, project_id, media_kind, object_key, file_name, bytes, "
         "duration_ms, width, height, revision, account_name, created_at) VALUES "
@@ -331,9 +331,9 @@ def main():
         f"0, 0, 0, 0, 'l3qdrill', now());"
     )
     used = int(sql(f"SELECT sum(bytes) FROM project_media WHERE project_id = '{pid}';")[0][0])
-    rec("B 前置：owner 已用额度 = 上限 - 1500", used == filler_bytes, f"used={used}")
+    rec("B 前置：owner 已用额度 = 上限 - 1000", used == filler_bytes, f"used={used}")
 
-    # B1 多要 1001 字节 → 越线，必须 413 且一行都不落。
+    # B1 多要 1001 字节（余量只有 1000）→ 越线 1 字节也要拒，且一行都不落。
     before = row_count(f"project_id = '{pid}'")
     st, body = request_upload(ta, pid, f"{PREFIX}over.mp4", 1001)
     after = row_count(f"project_id = '{pid}'")
@@ -343,7 +343,7 @@ def main():
     msg = err_msg(body)
     rec("B1 报错带已用量与上限", ("已用" in msg and "上限" in msg), msg[:80])
 
-    # B2 刚好卡线：1500 里只要 1000 → 放行（边界不能拒）。
+    # B2 刚好卡线：1000 全用上 → 放行（边界不能拒）。
     st, body = request_upload(ta, pid, f"{PREFIX}fit.mp4", 1000)
     fit_id = body.get("mediaId", "")
     rec("B2 刚好卡线放行（used+bytes == 上限）", st == 200 and fit_id != "", f"status={st} code={err_code(body)}")
