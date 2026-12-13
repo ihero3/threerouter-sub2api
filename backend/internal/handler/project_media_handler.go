@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ProjectMediaHandler 提供 P2-4 L3-A 的四个成片端点。
+// ProjectMediaHandler 提供 P2-4 L3-A 的四个成片端点 + 一条只读额度查询。
 //
 // 与 L2 一样走裸 JSON（不套 response.Success），失败体
 // {"error":{"code","message"}}，客户端（插件与网页）读同一份形状。
@@ -85,6 +85,23 @@ func (h *ProjectMediaHandler) Confirm(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"media": media})
+}
+
+// Usage GET /v1/projects/usage
+//
+// 只看当前登录者自己作为 owner 的用量，不接 projectId——额度本来就按 owner 记，
+// 让调用方传项目 id 只会多一次「这个项目属不属于我」的判定和越权面。
+func (h *ProjectMediaHandler) Usage(c *gin.Context) {
+	userID, ok := projectSyncUserID(c)
+	if !ok {
+		return
+	}
+	usage, err := h.svc.Usage(c.Request.Context(), userID)
+	if err != nil {
+		writeProjectSyncError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, usage)
 }
 
 // List GET /v1/projects/:id/media

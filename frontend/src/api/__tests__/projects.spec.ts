@@ -7,7 +7,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 import {
-  fileBytes, getProjectSnapshot, listProjectMedia, listProjectRevisions, listProjects,
+  fileBytes, getProjectSnapshot, getProjectUsage, listProjectMedia, listProjectRevisions, listProjects,
   mediaSpecText, projectErrorMessage, timecode,
 } from '../projects'
 
@@ -16,10 +16,14 @@ describe('成片库 API（P2-4 L3-A）', () => {
     vi.clearAllMocks()
   })
 
-  it('四个只读端点都走根 /v1/projects（不是 /api/v1），并显式清空 baseURL', async () => {
+  it('五个只读端点都走根 /v1/projects（不是 /api/v1），并显式清空 baseURL', async () => {
     get.mockResolvedValueOnce({ data: { projects: [{ id: 'pj_1' }] } })
     expect(await listProjects()).toEqual([{ id: 'pj_1' }])
     expect(get).toHaveBeenCalledWith('/v1/projects', { baseURL: '' })
+
+    get.mockResolvedValueOnce({ data: { usedBytes: 100, limitBytes: 200 } })
+    expect(await getProjectUsage()).toEqual({ usedBytes: 100, limitBytes: 200 })
+    expect(get).toHaveBeenCalledWith('/v1/projects/usage', { baseURL: '' })
 
     get.mockResolvedValueOnce({ data: { revision: 3, syncJson: '{}' } })
     await getProjectSnapshot('pj_1')

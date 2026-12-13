@@ -13,6 +13,38 @@
         </div>
       </div>
 
+      <!-- 账号额度：独立于项目列表加载，接口失败就整块隐藏，不影响成片库本身。 -->
+      <div v-if="usage" class="card p-4" data-project-usage>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-sm font-medium text-gray-900 dark:text-white">
+            {{ t('projectLibrary.usage', {
+              used: fileBytes(usage.usedBytes),
+              limit: fileBytes(usage.limitBytes),
+              percent: usagePercent,
+            }) }}
+          </span>
+          <span
+            v-if="usageFull"
+            data-project-usage-full
+            class="text-xs font-medium text-red-600 dark:text-red-400"
+          >{{ t('projectLibrary.usageFull') }}</span>
+          <span
+            v-else-if="usageWarning"
+            data-project-usage-warning
+            class="text-xs font-medium text-amber-600 dark:text-amber-400"
+          >{{ t('projectLibrary.usageWarning') }}</span>
+        </div>
+        <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
+          <div
+            data-project-usage-bar
+            class="h-full rounded-full transition-all"
+            :class="usageFull ? 'bg-red-500' : usageWarning ? 'bg-amber-500' : 'bg-primary-500'"
+            :style="{ width: `${usagePercent}%` }"
+          />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ t('projectLibrary.usageHint') }}</p>
+      </div>
+
       <div
         v-if="error"
         role="alert"
@@ -62,23 +94,46 @@
  * **只读**：这里没有任何写入口，上传与提交都在工作台插件里。列表来自
  * `GET /v1/projects`（按成员关系过滤，非成员看不到）。
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { listProjects, projectErrorMessage, type CloudProjectItem } from '@/api/projects'
+import {
+  fileBytes, getProjectUsage, listProjects, projectErrorMessage,
+  type CloudProjectItem, type ProjectMediaUsage,
+} from '@/api/projects'
 
 const { t } = useI18n()
 const router = useRouter()
 
 const projects = ref<CloudProjectItem[]>([])
+const usage = ref<ProjectMediaUsage | null>(null)
 const loading = ref(false)
 const error = ref('')
+
+/** 百分比只用于展示，阈值也只在前端判断：服务端只回字节数，改提醒线不用发版。 */
+const usagePercent = computed(() => {
+  if (usage.value === null || usage.value.limitBytes <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round(usage.value.usedBytes / usage.value.limitBytes * 100)))
+})
+const usageWarning = computed(() => usagePercent.value >= 80)
+const usageFull = computed(() => usage.value !== null && usage.value.limitBytes > 0
+  && usage.value.usedBytes >= usage.value.limitBytes)
+
+async function loadUsage(): Promise<void> {
+  try {
+    usage.value = await getProjectUsage()
+  } catch {
+    // 额度是附加信息：失败就整块不显示，绝不能把成片库本身拖成错误态。
+    usage.value = null
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
+  await loadUsage()
   try {
     projects.value = await listProjects()
   } catch (thrown) {

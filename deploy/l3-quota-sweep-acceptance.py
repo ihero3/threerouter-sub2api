@@ -14,6 +14,7 @@
      B2 刚好卡线（used+bytes == limit）→ 放行
      B3 同 owner 的第二个项目共用额度（跨项目记账）
      B4 申请时少报、实际传超 → 确认时按对象实际字节复判 413，对象与行都删
+     C0/C1 账号额度只读接口：匿名 401、新账号 0、已用与真实 sum(bytes) 一致
 
 安全边界：
   - 账号 email / 项目 client_key / 文件名都带 l3q- 前缀，一眼可辨；
@@ -247,6 +248,14 @@ def main():
     ta = tk(a_id, a_email, a_pw, f"{PREFIX}a")
     tc = tk(c_id, c_email, c_pw, f"{PREFIX}c")
 
+    # C0 额度接口（网页 /projects 顶部用量条的数据源）：匿名 401、新账号 0 用量。
+    st, body = api("GET", "/v1/projects/usage")
+    rec("C0 匿名读额度 → 401", st == 401, f"status={st}")
+    st, body = api("GET", "/v1/projects/usage", ta)
+    rec("C0 新账号用量 = 0，上限 = 20 GiB",
+        st == 200 and body.get("usedBytes") == 0 and body.get("limitBytes") == QUOTA_LIMIT,
+        f"status={st} body={body}")
+
     ck = f"{PREFIX}{RUN}-main"
     st, body = api("POST", "/v1/projects", ta, {"name": "配额清理验收", "clientKey": ck})
     pid = (body.get("project") or {}).get("id", "")
@@ -332,6 +341,14 @@ def main():
     )
     used = int(sql(f"SELECT sum(bytes) FROM project_media WHERE project_id = '{pid}';")[0][0])
     rec("B 前置：owner 已用额度 = 上限 - 1000", used == filler_bytes, f"used={used}")
+
+    st, body = api("GET", "/v1/projects/usage", ta)
+    rec("C1 额度接口回的数与真实 sum(bytes) 一致（不是前端估的）",
+        st == 200 and body.get("usedBytes") == used and body.get("limitBytes") == QUOTA_LIMIT,
+        f"status={st} used={body.get('usedBytes')} sql={used}")
+    rec("C1 已用 99.995% → 前端会走 80% 提醒分支",
+        body.get("usedBytes", 0) * 100 >= body.get("limitBytes", 1) * 80,
+        f"percent={body.get('usedBytes', 0) / max(1, body.get('limitBytes', 1)) * 100:.2f}")
 
     # B1 多要 1001 字节（余量只有 1000）→ 越线 1 字节也要拒，且一行都不落。
     before = row_count(f"project_id = '{pid}'")

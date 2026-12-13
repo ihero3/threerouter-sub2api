@@ -49,6 +49,12 @@ export interface CloudProjectRevisionItem {
   createdAt: string
 }
 
+/** `GET /v1/projects/usage`：账号级成片用量（按 owner 统计，不含项目 id）。 */
+export interface ProjectMediaUsage {
+  usedBytes: number
+  limitBytes: number
+}
+
 /** `GET /v1/projects/:id/media` 的一行；`url` 是现签的短过期地址。 */
 export interface CloudProjectMediaItem {
   id: string
@@ -79,6 +85,12 @@ const ROOT = { baseURL: '' } as const
 export async function listProjects(): Promise<CloudProjectItem[]> {
   const { data } = await apiClient.get<{ projects: CloudProjectItem[] }>('/v1/projects', ROOT)
   return data.projects ?? []
+}
+
+/** 账号额度用量：不接 projectId——服务端按 owner 汇总，传项目 id 只会多一个越权面。 */
+export async function getProjectUsage(): Promise<ProjectMediaUsage> {
+  const { data } = await apiClient.get<ProjectMediaUsage>('/v1/projects/usage', ROOT)
+  return data
 }
 
 export async function getProjectSnapshot(projectId: string): Promise<CloudProjectSnapshot> {
@@ -142,6 +154,7 @@ export function mediaSpecText(item: { durationMs?: number; width?: number; heigh
 
 export const projectsAPI = {
   listProjects,
+  getProjectUsage,
   getProjectSnapshot,
   listProjectRevisions,
   listProjectMedia,

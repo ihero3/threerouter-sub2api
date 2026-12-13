@@ -67,6 +67,13 @@ type ProjectMediaUploadResult struct {
 	ExpiresAt string `json:"expiresAt"`
 }
 
+// ProjectMediaUsage 是账号级用量的只读视图（网页 /projects 顶部展示）。
+// 口径与 checkAccountQuota 完全一致：按 userID（也就是 owner）汇总，不按上传者。
+type ProjectMediaUsage struct {
+	UsedBytes  int64 `json:"usedBytes"`
+	LimitBytes int64 `json:"limitBytes"`
+}
+
 // ProjectMediaRepository 是成片台账的持久化边界。
 type ProjectMediaRepository interface {
 	Create(ctx context.Context, media *ProjectMedia) error
@@ -352,6 +359,19 @@ func (s *ProjectMediaService) checkAccountQuota(ctx context.Context, userID int6
 	return projectSyncFail(http.StatusRequestEntityTooLarge, "MEDIA_QUOTA_EXCEEDED",
 		fmt.Sprintf("这个账号的云端成片已用 %.1f GB，上限 %.1f GB；先删掉旧成片，或导出 720p 代理再传",
 			float64(used)/(1<<30), float64(limit)/(1<<30)))
+}
+
+// Usage 返回当前账号（作为 owner）名下所有项目的成片占用与上限。
+//
+// 这是只读展示，不触发残留清理——网页打开列表不该顺带改数据；清理仍只挂在
+// List / CreateUpload 这两个「用户真的在管成片」的入口。汇总失败按内部错误
+// 返回（与配额判定 fail closed 同口径），网页侧失败时只隐藏用量条，不影响项目列表。
+func (s *ProjectMediaService) Usage(ctx context.Context, userID int64) (*ProjectMediaUsage, error) {
+	used, err := s.repo.SumBytesByOwner(ctx, userID)
+	if err != nil {
+		return nil, projectSyncInternal()
+	}
+	return &ProjectMediaUsage{UsedBytes: used, LimitBytes: s.accountBytes}, nil
 }
 
 // sweepStalePending 清掉超期未确认的残留行，并顺手删掉它们可能残留的对象。

@@ -530,3 +530,27 @@ func TestProjectMediaAccountQuotaFailsClosed(t *testing.T) {
 		t.Fatalf("汇总失败该 500: %v", err)
 	}
 }
+
+// 网页额度条读的就是这条：已用与上限原样给前端，百分比由前端算（阈值改动不用发版）。
+func TestProjectMediaUsage(t *testing.T) {
+	svc, repo, _ := newMediaService(t, map[string]string{testProject: domain.ProjectRoleOwner})
+	svc.accountBytes = 1000
+	repo.ownerBytes[7] = 375
+
+	usage, err := svc.Usage(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("Usage: %v", err)
+	}
+	if usage.UsedBytes != 375 || usage.LimitBytes != 1000 {
+		t.Fatalf("用量要原样返回: %+v", usage)
+	}
+}
+
+// 汇总失败按内部错误返回；网页侧据此隐藏额度条，不能拿 0 冒充"没用过"。
+func TestProjectMediaUsageFailsClosed(t *testing.T) {
+	svc, repo, _ := newMediaService(t, map[string]string{})
+	repo.ownerErr = errors.New("db down")
+	if _, err := svc.Usage(context.Background(), 7); err == nil {
+		t.Fatal("汇总失败该报错，不能返回 0 让网页显示成没用过")
+	}
+}

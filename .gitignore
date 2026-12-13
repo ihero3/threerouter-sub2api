@@ -103,6 +103,8 @@ backend/internal/web/dist/
 !backend/internal/web/dist/
 backend/internal/web/dist/*
 !backend/internal/web/dist/.keep
+# 清陈旧 chunk 时先把旧 dist 改名归档；归档不是源码，别扫进提交。
+backend/internal/web/dist-*/
 
 # 后端运行时缓存数据
 backend/data/

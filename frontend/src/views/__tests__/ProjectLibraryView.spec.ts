@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-const { listProjects, getProjectSnapshot, listProjectRevisions, listProjectMedia, push } = vi.hoisted(() => ({
+const { listProjects, getProjectUsage, getProjectSnapshot, listProjectRevisions, listProjectMedia, push } = vi.hoisted(() => ({
   listProjects: vi.fn(),
+  getProjectUsage: vi.fn(),
   getProjectSnapshot: vi.fn(),
   listProjectRevisions: vi.fn(),
   listProjectMedia: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('@/api/projects', async importOriginal => {
   return {
     ...actual,
     listProjects,
+    getProjectUsage,
     getProjectSnapshot,
     listProjectRevisions,
     listProjectMedia,
@@ -78,6 +80,51 @@ describe('成片库列表页（L3-A7）', () => {
     expect(card.text()).toContain('projectLibrary.revision:{"revision":3}')
     await card.trigger('click')
     expect(push).toHaveBeenCalledWith('/projects/pj_1')
+  })
+})
+
+describe('成片库额度条（P2-4 L3-A8）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    listProjects.mockResolvedValue([PROJECT])
+    getProjectUsage.mockResolvedValue({ usedBytes: 5 * 1024 ** 3, limitBytes: 20 * 1024 ** 3 })
+  })
+
+  it('显示已用/上限与百分比，进度条宽度取自服务端字节数', async () => {
+    const wrapper = mount(ProjectLibraryView)
+    await flushPromises()
+    const bar = wrapper.find('[data-project-usage-bar]')
+    expect(bar.exists()).toBe(true)
+    expect(bar.attributes('style')).toContain('width: 25%')
+    expect(wrapper.text()).toContain('5.00 GB')
+    expect(wrapper.text()).toContain('20.00 GB')
+    expect(wrapper.text()).toContain('"percent":25')
+    // 25% 不该出现提醒文案
+    expect(wrapper.find('[data-project-usage-warning]').exists()).toBe(false)
+  })
+
+  it('到 80% 出提醒，满额出满额提示（二者不同时出现）', async () => {
+    getProjectUsage.mockResolvedValue({ usedBytes: 17 * 1024 ** 3, limitBytes: 20 * 1024 ** 3 })
+    const warning = mount(ProjectLibraryView)
+    await flushPromises()
+    expect(warning.find('[data-project-usage-warning]').exists()).toBe(true)
+    expect(warning.find('[data-project-usage-full]').exists()).toBe(false)
+
+    getProjectUsage.mockResolvedValue({ usedBytes: 20 * 1024 ** 3, limitBytes: 20 * 1024 ** 3 })
+    const full = mount(ProjectLibraryView)
+    await flushPromises()
+    expect(full.find('[data-project-usage-full]').exists()).toBe(true)
+    expect(full.find('[data-project-usage-warning]').exists()).toBe(false)
+    expect(full.find('[data-project-usage-bar]').attributes('style')).toContain('width: 100%')
+  })
+
+  it('额度接口失败只隐藏额度条，项目列表照常显示', async () => {
+    getProjectUsage.mockRejectedValue(new Error('500'))
+    const wrapper = mount(ProjectLibraryView)
+    await flushPromises()
+    expect(wrapper.find('[data-project-usage]').exists()).toBe(false)
+    expect(wrapper.find('[data-project-item="pj_1"]').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 })
 

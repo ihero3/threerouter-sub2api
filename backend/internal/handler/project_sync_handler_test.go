@@ -388,3 +388,47 @@ func TestProjectSyncRoutes_RevisionWindowKeepsTen(t *testing.T) {
 	require.EqualValues(t, 12, items[0].(map[string]any)["revision"])
 	require.EqualValues(t, 3, items[len(items)-1].(map[string]any)["revision"])
 }
+
+// 额度查询是只读端点：只验证登录态与「按 owner 汇总」的映射，不接 projectId。
+// 只实现 Usage 会用到的一条方法，其余从 nil 接口提升，误调会立刻 panic 暴露。
+type fakeMediaUsageRepo struct {
+	service.ProjectMediaRepository
+	used int64
+}
+
+func (f *fakeMediaUsageRepo) SumBytesByOwner(_ context.Context, _ int64) (int64, error) {
+	return f.used, nil
+}
+
+func TestProjectUsageEndpoint(t *testing.T) {
+	mediaSvc := service.NewProjectMediaService(
+		&fakeMediaUsageRepo{used: 12345}, nil, nil, nil,
+		time.Hour, time.Hour, 1<<30, 5, "",
+	)
+	router := gin.New()
+	jwtAuth := func(c *gin.Context) {
+		if raw := c.GetHeader("X-Test-User"); raw != "" {
+			var userID int64
+			if _, err := fmt.Sscan(raw, &userID); err == nil && userID > 0 {
+				c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: userID})
+			}
+		}
+		c.Next()
+	}
+	routes.RegisterProjectSyncRoutes(
+		router,
+		handler.NewProjectSyncHandler(service.NewProjectSyncService(newFakeProjectSyncRepo(), &fakeProjectSyncUsers{})),
+		handler.NewProjectMediaHandler(mediaSvc),
+		jwtAuth,
+	)
+
+	anon := projectSyncRequest(t, router, http.MethodGet, "/v1/projects/usage", "", 0)
+	require.Equal(t, http.StatusUnauthorized, anon.Code)
+
+	w := projectSyncRequest(t, router, http.MethodGet, "/v1/projects/usage", "", 1)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var got service.ProjectMediaUsage
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	require.Equal(t, int64(12345), got.UsedBytes)
+	require.Equal(t, domain.MaxProjectMediaAccountBytes, got.LimitBytes)
+}

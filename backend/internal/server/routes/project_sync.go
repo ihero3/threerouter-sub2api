@@ -24,6 +24,9 @@ func RegisterProjectSyncRoutes(
 	g := r.Group("/v1/projects", gin.HandlerFunc(jwtAuth))
 	g.POST("", h.Create)
 	g.GET("", h.List)
+	// 额度查询必须在任何 :id 路由之前：静态段优先于通配段，
+	// 注册顺序再兜一层，免得 /usage 被当成项目 id 找成员关系。
+	g.GET("/usage", media.Usage)
 	g.GET("/:id/sync", h.GetSync)
 	g.PUT("/:id/sync", h.CommitSync)
 	g.GET("/:id/revisions", h.Revisions)
