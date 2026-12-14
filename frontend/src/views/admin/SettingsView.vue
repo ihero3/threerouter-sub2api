@@ -10396,13 +10396,157 @@
         </div>
         <!-- /Tab: Email -->
 
+        <!-- Tab: Promotion -->
+        <div v-show="activeTab === 'promotion'" class="space-y-6">
+          <div class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800">
+            <div
+              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
+            >
+              <div class="flex items-center gap-2">
+                <Icon name="gift" size="md" class="text-primary-500" />
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+                  {{ t("admin.settings.promotionDailyCredit.title") }}
+                </h2>
+              </div>
+              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {{ t("admin.settings.promotionDailyCredit.description") }}
+              </p>
+            </div>
+            <div class="space-y-5 p-6">
+              <div
+                v-if="promotionDailyCreditLoading"
+                class="flex items-center gap-2 text-gray-500"
+              >
+                <div
+                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                ></div>
+                {{ t("common.loading") }}
+              </div>
+              <template v-else>
+                <div
+                  class="rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-800 dark:bg-sky-900/20"
+                >
+                  <div class="flex items-start">
+                    <Icon
+                      name="infoCircle"
+                      size="md"
+                      class="mt-0.5 flex-shrink-0 text-sky-500"
+                    />
+                    <p class="ml-3 text-sm text-sky-700 dark:text-sky-300">
+                      {{ t("admin.settings.promotionDailyCredit.note") }}
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <div>
+                    <label class="font-medium text-gray-900 dark:text-white">
+                      {{ t("admin.settings.promotionDailyCredit.enabled") }}
+                    </label>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.promotionDailyCredit.enabledHint") }}
+                    </p>
+                  </div>
+                  <Toggle v-model="promotionDailyCreditForm.enabled" />
+                </div>
+
+                <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                  <label
+                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{ t("admin.settings.promotionDailyCredit.amount") }}
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm text-gray-500 dark:text-gray-400">$</span>
+                    <input
+                      v-model.number="promotionDailyCreditForm.amount_usd"
+                      data-testid="promotion-daily-credit-amount"
+                      type="number"
+                      min="0"
+                      max="10000"
+                      step="0.01"
+                      class="input w-40"
+                    />
+                    <span class="text-sm text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.promotionDailyCredit.perDay") }}
+                    </span>
+                  </div>
+                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.promotionDailyCredit.amountHint") }}
+                  </p>
+                </div>
+
+                <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                  <label
+                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{ t("admin.settings.promotionDailyCredit.timezone") }}
+                  </label>
+                  <input
+                    v-model="promotionDailyCreditForm.timezone"
+                    data-testid="promotion-daily-credit-timezone"
+                    type="text"
+                    class="input w-72"
+                    placeholder="America/Los_Angeles"
+                  />
+                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.promotionDailyCredit.timezoneHint") }}
+                  </p>
+                </div>
+
+                <div
+                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                >
+                  <button
+                    type="button"
+                    data-testid="promotion-daily-credit-save"
+                    @click="savePromotionDailyCreditSettings"
+                    :disabled="promotionDailyCreditSaving"
+                    class="btn btn-primary btn-sm"
+                  >
+                    <svg
+                      v-if="promotionDailyCreditSaving"
+                      class="mr-1 h-4 w-4 animate-spin"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        class="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        stroke-width="4"
+                      ></circle>
+                      <path
+                        class="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      ></path>
+                    </svg>
+                    {{
+                      promotionDailyCreditSaving
+                        ? t("common.saving")
+                        : t("common.save")
+                    }}
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <!-- /Tab: Promotion -->
+
         <!-- Tab: Backup -->
         <div v-show="activeTab === 'backup'">
           <BackupSettings />
         </div>
 
         <!-- Save Button -->
-        <div v-show="activeTab !== 'backup'" class="flex justify-end">
+        <div
+          v-show="activeTab !== 'backup' && activeTab !== 'promotion'"
+          class="flex justify-end"
+        >
           <button
             type="submit"
             :disabled="saving || loadFailed"
@@ -10606,6 +10750,7 @@ type SettingsTab =
   | "security"
   | "users"
   | "gateway"
+  | "promotion"
   | "payment"
   | "email"
   | "backup";
@@ -10618,6 +10763,7 @@ const settingsTabs = [
   { key: "security" as SettingsTab, icon: "shield" as const },
   { key: "users" as SettingsTab, icon: "user" as const },
   { key: "gateway" as SettingsTab, icon: "server" as const },
+  { key: "promotion" as SettingsTab, icon: "gift" as const },
   { key: "payment" as SettingsTab, icon: "creditCard" as const },
   { key: "email" as SettingsTab, icon: "mail" as const },
   { key: "backup" as SettingsTab, icon: "database" as const },
@@ -10776,6 +10922,15 @@ const hourlyTokenLimitForm = reactive({
   recharged_bonus_enabled: false,
   recharged_bonus: 3000000,
   bonus_tokens_per_usd: 3000000,
+});
+
+// 运营推广：每日赠送金额（默认关闭、1 USD、美西时区）
+const promotionDailyCreditLoading = ref(true);
+const promotionDailyCreditSaving = ref(false);
+const promotionDailyCreditForm = reactive({
+  enabled: false,
+  amount_usd: 1,
+  timezone: "America/Los_Angeles",
 });
 
 // 全站 IP 黑名单状态
@@ -14180,6 +14335,45 @@ async function saveHourlyTokenLimitSettings() {
   }
 }
 
+// 运营推广每日赠送金额方法（独立保存，不跟随整页设置提交）
+async function loadPromotionDailyCreditSettings() {
+  promotionDailyCreditLoading.value = true;
+  try {
+    const settings = await adminAPI.settings.getPromotionDailyCreditSettings();
+    promotionDailyCreditForm.enabled = settings.enabled;
+    promotionDailyCreditForm.amount_usd = settings.amount_usd;
+    promotionDailyCreditForm.timezone = settings.timezone;
+  } catch (_error: unknown) {
+    // Silent fail - settings will use defaults
+  } finally {
+    promotionDailyCreditLoading.value = false;
+  }
+}
+
+async function savePromotionDailyCreditSettings() {
+  promotionDailyCreditSaving.value = true;
+  try {
+    const updated = await adminAPI.settings.updatePromotionDailyCreditSettings({
+      enabled: promotionDailyCreditForm.enabled,
+      amount_usd: promotionDailyCreditForm.amount_usd,
+      timezone: promotionDailyCreditForm.timezone,
+    });
+    promotionDailyCreditForm.enabled = updated.enabled;
+    promotionDailyCreditForm.amount_usd = updated.amount_usd;
+    promotionDailyCreditForm.timezone = updated.timezone;
+    appStore.showSuccess(t("admin.settings.promotionDailyCredit.saved"));
+  } catch (error: unknown) {
+    appStore.showError(
+      extractApiErrorMessage(
+        error,
+        t("admin.settings.promotionDailyCredit.saveFailed"),
+      ),
+    );
+  } finally {
+    promotionDailyCreditSaving.value = false;
+  }
+}
+
 // 全站 IP 黑名单方法
 async function loadSecurityIPBlacklistSettings() {
   securityIPBlacklistLoading.value = true;
@@ -15026,6 +15220,7 @@ onMounted(() => {
   loadPanelRateLimitSettings();
   loadGatewayIpRateLimitSettings();
   loadHourlyTokenLimitSettings();
+  loadPromotionDailyCreditSettings();
   loadSecurityIPBlacklistSettings();
   loadSecurityCountryBlocklistSettings();
   loadIPConsistencySettings();

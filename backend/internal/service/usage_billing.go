@@ -43,6 +43,11 @@ type UsageBillingCommand struct {
 	APIKeyRateLimitCost float64
 	AccountQuotaCost    float64
 
+	// DailyCreditDate 非空时，计费事务在扣 users.balance 之前优先抵扣该运营日的
+	// 每日赠送金额。空串表示本次不走赠送金额（订阅、simple mode、活动关闭等）。
+	// 刻意不参与幂等指纹：指纹基于用户原应承担的 BalanceCost，升级前后保持一致。
+	DailyCreditDate string
+
 	// AccountQuotaHasDailyLimit / AccountQuotaHasWeeklyLimit 记录构造命令时账号是否设置了日/周上限，
 	// 只用于选择账号配额累加语句，不参与幂等指纹；实际累加哪些维度以数据库中的账号配置为准。
 	AccountQuotaHasDailyLimit  bool
@@ -54,6 +59,7 @@ func (c *UsageBillingCommand) Normalize() {
 		return
 	}
 	c.RequestID = strings.TrimSpace(c.RequestID)
+	c.DailyCreditDate = strings.TrimSpace(c.DailyCreditDate)
 	if strings.TrimSpace(c.RequestFingerprint) == "" {
 		c.RequestFingerprint = buildUsageBillingFingerprint(c)
 	}
@@ -173,6 +179,9 @@ type UsageBillingApplyResult struct {
 	NewBalance           *float64           // post-deduction balance (nil = no balance deduction)
 	BalanceOverdrafted   bool               // true when the sufficient-balance guard missed and debt was still recorded
 	QuotaState           *AccountQuotaState // post-increment quota state (nil = no quota increment)
+	// DailyCreditCost 是本次由每日赠送金额抵扣的金额（可能为 0）。
+	// 调用方据此只同步真实从 users.balance 扣掉的部分到余额缓存。
+	DailyCreditCost float64
 }
 
 // BatchImageBalanceHoldCommand describes an idempotent balance hold operation.

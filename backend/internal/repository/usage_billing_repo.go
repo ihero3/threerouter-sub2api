@@ -178,8 +178,20 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		}
 	}
 
-	if cmd.BalanceCost > 0 {
-		newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
+	// 运营推广每日赠送金额：在同一个幂等计费事务里先扣赠送金额，再扣真实余额。
+	// 扣不完的部分才落到 users.balance，避免「余额为 0 但有赠送金额」被重复扣成负数。
+	balanceCost := cmd.BalanceCost
+	if balanceCost > 0 && cmd.DailyCreditDate != "" {
+		covered, err := deductDailyCreditGrant(ctx, tx, cmd.UserID, cmd.DailyCreditDate, balanceCost)
+		if err != nil {
+			return err
+		}
+		result.DailyCreditCost = covered
+		balanceCost -= covered
+	}
+
+	if balanceCost > 0 {
+		newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, balanceCost)
 		if err != nil {
 			return err
 		}
@@ -240,6 +252,37 @@ func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscrip
 		return nil
 	}
 	return service.ErrSubscriptionNotFound
+}
+
+// deductDailyCreditGrantSQL 在计费事务内原子抵扣当日赠送金额。
+// CTE 的 FOR UPDATE 串行化同一用户同一天的并发请求，LEAST 保证不会扣成负数。
+const deductDailyCreditGrantSQL = `
+	WITH locked AS (
+		SELECT remaining_usd
+		FROM user_daily_credit_grants
+		WHERE user_id = $1 AND grant_date = $2
+		FOR UPDATE
+	)
+	UPDATE user_daily_credit_grants
+	SET remaining_usd = remaining_usd - LEAST(remaining_usd, $3),
+		updated_at = NOW()
+	WHERE user_id = $1 AND grant_date = $2 AND remaining_usd > 0
+	RETURNING (SELECT remaining_usd FROM locked) - remaining_usd
+`
+
+func deductDailyCreditGrant(ctx context.Context, tx *sql.Tx, userID int64, grantDate string, amount float64) (float64, error) {
+	if amount <= 0 || userID <= 0 || grantDate == "" {
+		return 0, nil
+	}
+	var covered float64
+	err := tx.QueryRowContext(ctx, deductDailyCreditGrantSQL, userID, grantDate, amount).Scan(&covered)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return covered, nil
 }
 
 func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount float64) (float64, bool, error) {

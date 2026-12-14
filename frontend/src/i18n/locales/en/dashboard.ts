@@ -56,7 +56,19 @@ export default {
     viewUsage: 'View Usage',
     checkDetailedLogs: 'Check detailed usage logs',
     redeemCode: 'Redeem Code',
-    addBalanceWithCode: 'Add balance with a code'
+    addBalanceWithCode: 'Add balance with a code',
+    dailyCredit: {
+      title: 'Today’s Promotion Credit',
+      available: 'Claim ${amount}',
+      claimed: 'Claimed, ${amount} remaining',
+      claimedAt: 'Claimed at: {time}',
+      expires: 'Unused credit expires after {date}',
+      claim: 'Claim now',
+      claiming: 'Claiming…',
+      claimSuccess: 'Today’s credit has been claimed',
+      claimFailed: 'Failed to claim credit',
+      note: 'Credit only offsets metered gateway usage and is spent before your account balance.'
+    }
   },
 
   // Groups (shared)

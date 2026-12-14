@@ -10,6 +10,7 @@ export default {
         security: '安全与认证',
         users: '用户默认值',
         gateway: '网关服务',
+        promotion: '运营推广',
         email: '邮件设置',
         backup: '数据备份',
         payment: '支付设置',
@@ -371,6 +372,20 @@ export default {
         tokensPerHour: 'token/小时',
         saved: '每小时 Token 流量控制配置已保存',
         saveFailed: '保存每小时 Token 流量控制配置失败'
+      },
+      promotionDailyCredit: {
+        title: '每日赠送金额',
+        description: '运营推广活动配置：用户每日手动领取赠送金额，优先用于网关按量消费',
+        note: '默认关闭。用户每天手动领取一次；当日未用完的额度随运营日切换自动过期，不结转、不补发。赠送金额只抵扣网关按量消费，不能提现，也不抵扣订阅/卡密。',
+        enabled: '启用每日赠送金额',
+        enabledHint: '开启后所有登录用户可在仪表盘领取当日赠送金额；关闭后用户端不再显示领取入口。',
+        amount: '每日领取金额（USD）',
+        amountHint: '默认 1 美元；保存后新领取的用户按新金额发放，已领取的当日额度不受影响。',
+        perDay: '美元 / 天',
+        timezone: '运营日时区（IANA）',
+        timezoneHint: '默认 America/Los_Angeles（美西时间）。运营日按该时区计算，跨日即作废昨日剩余额度；填写非法时区会回退到 UTC。',
+        saved: '每日赠送金额配置已保存',
+        saveFailed: '保存每日赠送金额配置失败'
       },
       securityIPBlacklist: {
         title: '全站 IP 黑名单',

@@ -155,6 +155,11 @@ type SettingService struct {
 	hourlyTokenLimitCache atomic.Value
 	hourlyTokenLimitSF    singleflight.Group
 
+	// promotionDailyCreditCache 运营推广每日赠送金额配置进程内缓存
+	// （*cachedPromotionDailyCreditSettings）。领取与计费热路径都会读取，禁止每次直查 DB。
+	promotionDailyCreditCache atomic.Value
+	promotionDailyCreditSF    singleflight.Group
+
 	// securityIPBlacklistCache 全站 IP 黑名单配置进程内缓存
 	// （*cachedSecurityIPBlacklistSettings）。全局中间件每个请求都会读取，禁止热路径直查 DB。
 	securityIPBlacklistCache atomic.Value

@@ -56,7 +56,19 @@ export default {
     viewUsage: '查看使用记录',
     checkDetailedLogs: '查看详细的使用日志',
     redeemCode: '兑换码',
-    addBalanceWithCode: '使用兑换码充值'
+    addBalanceWithCode: '使用兑换码充值',
+    dailyCredit: {
+      title: '今日推广赠送',
+      available: '可领取 ${amount}',
+      claimed: '已领取，剩余 ${amount}',
+      claimedAt: '领取时间：{time}',
+      expires: '当日未用完将在 {date} 结束后过期',
+      claim: '立即领取',
+      claiming: '领取中…',
+      claimSuccess: '今日赠送金额已领取',
+      claimFailed: '领取失败',
+      note: '赠送金额仅用于网关按量消费，会优先于账户余额扣除。'
+    }
   },
 
   // Groups (shared)

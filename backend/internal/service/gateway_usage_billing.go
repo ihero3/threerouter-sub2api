@@ -358,6 +358,23 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 	return cmd
 }
 
+// applyPromotionDailyCreditToCommand 只在「网关余额按量计费」场景启用每日赠送金额。
+// 订阅、simple mode、无实际扣费都不参与；活动关闭时不产生任何额外开销。
+func applyPromotionDailyCreditToCommand(cmd *UsageBillingCommand, p *postUsageBillingParams, deps *billingDeps) {
+	if cmd == nil || cmd.BalanceCost <= 0 || p == nil || p.IsSubscriptionBill || p.SimpleModeKeyRateLimitOnly {
+		return
+	}
+	if deps == nil || deps.billingCacheService == nil || deps.billingCacheService.settingService == nil {
+		return
+	}
+	cfg := deps.billingCacheService.settingService.GetPromotionDailyCreditSettingsCached(context.Background())
+	if !cfg.Enabled || cfg.AmountUSD <= 0 {
+		return
+	}
+	cmd.DailyCreditDate = PromotionDailyCreditToday(cfg)
+	cmd.Normalize()
+}
+
 func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog, p *postUsageBillingParams, deps *billingDeps, repo UsageBillingRepository) (bool, error) {
 	if p == nil || deps == nil {
 		return false, nil
@@ -373,6 +390,8 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		postUsageBilling(ctx, p, deps)
 		return true, nil
 	}
+
+	applyPromotionDailyCreditToCommand(cmd, p, deps)
 
 	billingCtx, cancel := detachedBillingContext(ctx)
 	defer cancel()
@@ -470,8 +489,28 @@ func persistPostUsagePlatformQuota(ctx context.Context, repo UserPlatformQuotaRe
 	}
 }
 
+// balanceChargeFromResult 返回本次真正从 users.balance 扣掉的金额。
+// 运营推广赠送金额只抵扣计费额的一部分，余额缓存/低余额通知不能按整单金额同步。
+func balanceChargeFromResult(p *postUsageBillingParams, result *UsageBillingApplyResult) float64 {
+	if p == nil || p.Cost == nil {
+		return 0
+	}
+	charge := p.Cost.ActualCost
+	if result != nil && result.DailyCreditCost > 0 {
+		charge -= result.DailyCreditCost
+	}
+	if charge < 0 {
+		return 0
+	}
+	return charge
+}
+
 func syncBalanceCacheAfterDeduction(ctx context.Context, p *postUsageBillingParams, deps *billingDeps, result *UsageBillingApplyResult) {
 	if p == nil || p.Cost == nil || p.User == nil || deps == nil || deps.billingCacheService == nil {
+		return
+	}
+	balanceCost := balanceChargeFromResult(p, result)
+	if balanceCost <= 0 {
 		return
 	}
 	if result != nil && result.NewBalance != nil && deps.billingCacheService.balanceBelowEligibilityThreshold(*result.NewBalance) {
@@ -489,13 +528,13 @@ func syncBalanceCacheAfterDeduction(ctx context.Context, p *postUsageBillingPara
 		// 在途预留开启时同步扣减余额缓存：计费任务结束后才会释放预留，
 		// 必须保证此时准入读取的缓存余额已反映本次扣费，否则释放与扣减之间
 		// 仍存在「在途=0 且余额未扣」的窗口。本函数运行在计费 worker 中，不在请求热路径。
-		err := deps.billingCacheService.DeductBalanceCache(ctx, p.User.ID, p.Cost.ActualCost)
+		err := deps.billingCacheService.DeductBalanceCache(ctx, p.User.ID, balanceCost)
 		if err == nil {
 			return
 		}
 		logger.LegacyPrintf("service.gateway", "Warning: sync deduct balance cache failed for user %d, falling back to queue: %v", p.User.ID, err)
 	}
-	deps.billingCacheService.QueueDeductBalance(p.User.ID, p.Cost.ActualCost)
+	deps.billingCacheService.QueueDeductBalance(p.User.ID, balanceCost)
 }
 
 // notifyBalanceLow sends balance low notification after deduction.
@@ -517,23 +556,24 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 		return
 	}
 
+	balanceCost := balanceChargeFromResult(p, result)
 	oldBalance := resolveOldBalance(p, result)
 	slog.Debug("notifyBalanceLow: calling CheckBalanceAfterDeduction",
 		"user_id", p.User.ID,
 		"old_balance", oldBalance,
-		"cost", p.Cost.ActualCost,
+		"cost", balanceCost,
 		"notify_enabled", p.User.BalanceNotifyEnabled,
 		"threshold", p.User.BalanceNotifyThreshold,
 		"result_has_new_balance", result != nil && result.NewBalance != nil,
 	)
-	deps.balanceNotifyService.CheckBalanceAfterDeduction(ctx, p.User, oldBalance, p.Cost.ActualCost)
+	deps.balanceNotifyService.CheckBalanceAfterDeduction(ctx, p.User, oldBalance, balanceCost)
 }
 
 // resolveOldBalance returns the pre-deduction balance.
-// Prefers the DB transaction result (newBalance + cost) over snapshot.
+// Prefers the DB transaction result (newBalance + actual balance charge) over snapshot.
 func resolveOldBalance(p *postUsageBillingParams, result *UsageBillingApplyResult) float64 {
 	if result != nil && result.NewBalance != nil {
-		return *result.NewBalance + p.Cost.ActualCost
+		return *result.NewBalance + balanceChargeFromResult(p, result)
 	}
 	// Legacy fallback: snapshot balance from request context
 	return p.User.Balance

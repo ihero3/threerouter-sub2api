@@ -1580,6 +1580,32 @@ export async function updateHourlyTokenLimitSettings(
   return data;
 }
 
+// ==================== 运营推广：每日赠送金额 ====================
+
+/** 运营推广每日赠送金额配置（默认关闭，金额默认 1 USD，时区默认美西）。 */
+export interface PromotionDailyCreditSettings {
+  enabled: boolean;
+  amount_usd: number;
+  timezone: string;
+}
+
+export async function getPromotionDailyCreditSettings(): Promise<PromotionDailyCreditSettings> {
+  const { data } = await apiClient.get<PromotionDailyCreditSettings>(
+    "/admin/settings/promotion-daily-credit",
+  );
+  return data;
+}
+
+export async function updatePromotionDailyCreditSettings(
+  settings: PromotionDailyCreditSettings,
+): Promise<PromotionDailyCreditSettings> {
+  const { data } = await apiClient.put<PromotionDailyCreditSettings>(
+    "/admin/settings/promotion-daily-credit",
+    settings,
+  );
+  return data;
+}
+
 // ==================== Security IP Blacklist ====================
 
 /**
@@ -1922,6 +1948,8 @@ export const settingsAPI = {
   updateGatewayIPRateLimitSettings,
   getHourlyTokenLimitSettings,
   updateHourlyTokenLimitSettings,
+  getPromotionDailyCreditSettings,
+  updatePromotionDailyCreditSettings,
   getSecurityIPBlacklistSettings,
   updateSecurityIPBlacklistSettings,
   getSecurityCountryBlocklistSettings,

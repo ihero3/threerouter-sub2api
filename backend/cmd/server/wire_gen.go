@@ -83,6 +83,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	if rechargeProvider, ok := userRepository.(service.RechargeStatusProvider); ok {
 		billingCacheService.SetRechargeStatusProvider(rechargeProvider)
 	}
+	// 运营推广每日赠送金额：领取记录查询用于余额预检；服务注入用户 handler 暴露领取入口。
+	dailyCreditRepository := repository.NewDailyCreditRepository(db)
+	billingCacheService.SetDailyCreditProvider(dailyCreditRepository)
+	promotionDailyCreditService := service.NewPromotionDailyCreditService(settingService, dailyCreditRepository)
 	apiKeyCache := repository.NewAPIKeyCache(redisClient)
 	consumerRepository := repository.ProvideConsumerRepository(client, db)
 	concurrencyCache := repository.ProvideConcurrencyCache(redisClient, configConfig)
@@ -139,6 +143,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	authHandler.SetRegistrationClickCaptchaService(clickCaptchaService)
 	registrationClickCaptchaHandler := handler.NewRegistrationClickCaptchaHandler(clickCaptchaService)
 	userHandler := handler.NewUserHandler(userService, authService, emailService, emailCache, affiliateService, serviceUserPlatformQuotaRepository)
+	userHandler.SetPromotionDailyCreditService(promotionDailyCreditService)
 	mcpoAuthHandler := handler.NewMCPOAuthHandler(mcpoAuthService, totpService, userService, settingService, configConfig)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService)
 	usageLogRepository := repository.NewUsageLogRepository(client, db)

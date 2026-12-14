@@ -368,6 +368,49 @@ func (h *SettingHandler) UpdateHourlyTokenLimitSettings(c *gin.Context) {
 	response.Success(c, updated)
 }
 
+// GetPromotionDailyCreditSettings 获取运营推广每日赠送金额配置。
+// GET /api/v1/admin/settings/promotion-daily-credit
+func (h *SettingHandler) GetPromotionDailyCreditSettings(c *gin.Context) {
+	settings, err := h.settingService.GetPromotionDailyCreditSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, settings)
+}
+
+// UpdatePromotionDailyCreditSettingsRequest 更新运营推广每日赠送金额配置请求。
+type UpdatePromotionDailyCreditSettingsRequest struct {
+	Enabled   bool    `json:"enabled"`
+	AmountUSD float64 `json:"amount_usd"`
+	Timezone  string  `json:"timezone"`
+}
+
+// UpdatePromotionDailyCreditSettings 更新运营推广每日赠送金额配置。
+// PUT /api/v1/admin/settings/promotion-daily-credit
+func (h *SettingHandler) UpdatePromotionDailyCreditSettings(c *gin.Context) {
+	var req UpdatePromotionDailyCreditSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	settings := &service.PromotionDailyCreditSettings{
+		Enabled:   req.Enabled,
+		AmountUSD: req.AmountUSD,
+		Timezone:  req.Timezone,
+	}
+	if err := h.settingService.SetPromotionDailyCreditSettings(c.Request.Context(), settings); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	updated, err := h.settingService.GetPromotionDailyCreditSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, updated)
+}
+
 // GetSecurityIPBlacklist 获取全站 IP 黑名单配置
 // GET /api/v1/admin/settings/security-ip-blacklist
 func (h *SettingHandler) GetSecurityIPBlacklist(c *gin.Context) {

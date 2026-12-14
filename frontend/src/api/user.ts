@@ -194,6 +194,27 @@ export async function getMyPlatformQuotas(): Promise<PlatformQuotasResponse> {
   return data
 }
 
+/** 运营推广每日赠送金额状态（手动领取，仅用于网关按量消费）。 */
+export interface PromotionDailyCreditStatus {
+  enabled: boolean
+  amount_usd: number
+  timezone: string
+  grant_date: string
+  claimed: boolean
+  remaining_usd: number
+  claimed_at?: string | null
+}
+
+export async function getPromotionDailyCredit(): Promise<PromotionDailyCreditStatus> {
+  const { data } = await apiClient.get<PromotionDailyCreditStatus>('/user/promotion/daily-credit')
+  return data
+}
+
+export async function claimPromotionDailyCredit(): Promise<PromotionDailyCreditStatus> {
+  const { data } = await apiClient.post<PromotionDailyCreditStatus>('/user/promotion/daily-credit/claim')
+  return data
+}
+
 export const userAPI = {
   getProfile,
   updateProfile,
@@ -210,6 +231,8 @@ export const userAPI = {
   getAffiliateDetail,
   transferAffiliateQuota,
   getMyPlatformQuotas,
+  getPromotionDailyCredit,
+  claimPromotionDailyCredit,
 }
 
 export default userAPI

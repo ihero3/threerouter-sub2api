@@ -131,6 +131,10 @@ type BillingCacheService struct {
 	rechargeCache  rechargeStatusCache
 	rechargeSF     singleflight.Group
 
+	// dailyCreditProvider 查询用户当日运营推广赠送金额剩余额度。
+	// 仅用于余额预检：有赠送金额时不应被余额门槛提前 402 拦截。
+	dailyCreditProvider DailyCreditEligibilityProvider
+
 	cacheWriteChan     chan cacheWriteTask
 	cacheWriteWg       sync.WaitGroup
 	cacheWriteStopOnce sync.Once
@@ -329,6 +333,14 @@ func (s *BillingCacheService) SetRechargeStatusProvider(provider RechargeStatusP
 		return
 	}
 	s.rechargeStatus = provider
+}
+
+// SetDailyCreditProvider 注入运营推广每日赠送金额查询器（可选）。
+func (s *BillingCacheService) SetDailyCreditProvider(provider DailyCreditEligibilityProvider) {
+	if s == nil {
+		return
+	}
+	s.dailyCreditProvider = provider
 }
 
 // ============================================
@@ -1174,10 +1186,33 @@ func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userI
 	}
 
 	if s.balanceBelowEligibilityThreshold(balance) {
+		// 运营推广赠送金额只走网关按量计费，但它同样是用户可支付的额度：
+		// 余额为 0（或低于保留门槛）但当天已领取且仍有赠送金额时，不能提前 402 拦截。
+		if s.hasPromotionDailyCredit(ctx, userID) {
+			return nil
+		}
 		return ErrInsufficientBalance
 	}
 
 	return nil
+}
+
+func (s *BillingCacheService) hasPromotionDailyCredit(ctx context.Context, userID int64) bool {
+	if s == nil || s.dailyCreditProvider == nil || s.settingService == nil || userID <= 0 {
+		return false
+	}
+	cfg := s.settingService.GetPromotionDailyCreditSettingsCached(ctx)
+	if !cfg.Enabled || cfg.AmountUSD <= 0 {
+		return false
+	}
+	remaining, err := s.dailyCreditProvider.RemainingUSD(ctx, userID, PromotionDailyCreditToday(cfg))
+	if err != nil {
+		// 查询失败按「无赠送金额」处理，保持原有余额资格判定，不放大额度。
+		logger.LegacyPrintf("service.billing_cache",
+			"Warning: promotion daily credit lookup failed for user %d: %v", userID, err)
+		return false
+	}
+	return remaining > 0
 }
 
 // checkSubscriptionEligibility 检查订阅模式资格

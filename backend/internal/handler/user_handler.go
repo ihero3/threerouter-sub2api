@@ -22,6 +22,15 @@ type UserHandler struct {
 	emailCache            service.EmailCache
 	affiliateService      *service.AffiliateService
 	userPlatformQuotaRepo service.UserPlatformQuotaRepository
+	promotionDailyCredit  service.PromotionDailyCreditService
+}
+
+// SetPromotionDailyCreditService 注入运营推广每日赠送金额服务（可选依赖）。
+func (h *UserHandler) SetPromotionDailyCreditService(svc service.PromotionDailyCreditService) {
+	if h == nil {
+		return
+	}
+	h.promotionDailyCredit = svc
 }
 
 // NewUserHandler creates a new UserHandler
@@ -67,6 +76,50 @@ func (h *UserHandler) GetMyPlatformQuotas(c *gin.Context) {
 		out = append(out, quotaview.LazyZeroQuotaForResponse(r, now, false))
 	}
 	response.Success(c, map[string]any{"platform_quotas": out})
+}
+
+// GetPromotionDailyCreditStatus GET /api/v1/user/promotion/daily-credit
+// 返回当前运营日的每日赠送金额配置与领取状态；活动关闭时仍返回配置，claimed=false。
+func (h *UserHandler) GetPromotionDailyCreditStatus(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	if h.promotionDailyCredit == nil {
+		cfg := service.DefaultPromotionDailyCreditSettings()
+		response.Success(c, service.PromotionDailyCreditStatus{
+			Enabled: cfg.Enabled, AmountUSD: cfg.AmountUSD, Timezone: cfg.Timezone,
+			GrantDate: service.PromotionDailyCreditToday(cfg),
+		})
+		return
+	}
+	status, err := h.promotionDailyCredit.Status(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, status)
+}
+
+// ClaimPromotionDailyCredit POST /api/v1/user/promotion/daily-credit/claim
+// 当日手动领取；重复领取幂等，不叠加金额。
+func (h *UserHandler) ClaimPromotionDailyCredit(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	if h.promotionDailyCredit == nil {
+		response.ErrorFrom(c, service.ErrPromotionDailyCreditDisabled)
+		return
+	}
+	status, err := h.promotionDailyCredit.Claim(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, status)
 }
 
 // ChangePasswordRequest represents the change password request payload

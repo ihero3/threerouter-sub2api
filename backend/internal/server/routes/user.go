@@ -61,6 +61,10 @@ func RegisterUserRoutes(
 			user.GET("/api-keys/:id/usage/daily", panelRateLimiter.Heavy(), h.Usage.GetMyAPIKeyDailyUsage)
 			user.GET("/platform-quotas", h.User.GetMyPlatformQuotas)
 
+			// 运营推广：每日赠送金额（手动领取，仅用于网关按量消费）
+			user.GET("/promotion/daily-credit", h.User.GetPromotionDailyCreditStatus)
+			user.POST("/promotion/daily-credit/claim", h.User.ClaimPromotionDailyCredit)
+
 			// 通知邮箱管理
 			notifyEmail := user.Group("/notify-email")
 			{

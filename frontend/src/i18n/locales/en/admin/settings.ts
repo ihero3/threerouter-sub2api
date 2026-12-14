@@ -10,6 +10,7 @@ export default {
         security: 'Security',
         users: 'Users',
         gateway: 'Gateway',
+        promotion: 'Promotions',
         email: 'Email',
         backup: 'Backup',
         payment: 'Payment',
@@ -371,6 +372,20 @@ export default {
         tokensPerHour: 'tokens/hour',
         saved: 'Hourly token traffic control settings saved',
         saveFailed: 'Failed to save hourly token traffic control settings'
+      },
+      promotionDailyCredit: {
+        title: 'Daily Credit Grant',
+        description: 'Promotion settings: users claim a daily credit manually, consumed first by metered gateway usage',
+        note: 'Disabled by default. Every signed-in user can claim once per operating day; unused credit expires when the day changes and never carries over. Daily credit only offsets metered gateway usage: it cannot be withdrawn or used for subscriptions/redeem codes.',
+        enabled: 'Enable daily credit grant',
+        enabledHint: 'When enabled, all signed-in users can claim today’s credit from the dashboard. The claim entry disappears when disabled.',
+        amount: 'Daily claim amount (USD)',
+        amountHint: 'Defaults to 1 USD. New claims use the saved amount; credit already claimed today is unchanged.',
+        perDay: 'USD / day',
+        timezone: 'Operating-day timezone (IANA)',
+        timezoneHint: 'Defaults to America/Los_Angeles. The operating day is computed in this timezone; yesterday’s remaining credit expires at the day boundary. Invalid timezones fall back to UTC.',
+        saved: 'Daily credit grant settings saved',
+        saveFailed: 'Failed to save daily credit grant settings'
       },
       securityIPBlacklist: {
         title: 'Site-wide IP Blacklist',
