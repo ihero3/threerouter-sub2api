@@ -984,7 +984,7 @@ func (c *schedulerCache) writeAccountIDs(ctx context.Context, accounts []service
 
 	type metaWrite struct {
 		platform string
-		previous *redis.StatusCmd
+		previous *redis.StringCmd
 	}
 	pipe := c.rdb.Pipeline()
 	accountIDs := make([]int64, 0, len(accounts))
@@ -1039,9 +1039,16 @@ func (c *schedulerCache) writeAccountIDs(ctx context.Context, accounts []service
 
 		id := strconv.FormatInt(account.ID, 10)
 		pipe.Set(ctx, schedulerAccountKey(id), fullPayload, 0)
+		// 用 GET + SET 两条命令读取旧精简记录，而不是 SET ... GET：
+		// 后者需要 Redis 6.2+，线上 Redis 6.0 会持续报 "ERR syntax error"，
+		// 导致调度快照永远无法发布、每次都回退 DB。同 pipeline 内命令按序执行，
+		// 旧值仅用于判断平台是否变化，极少量并发交错最多多触发一次修订号推进。
+		metaKey := schedulerAccountMetaKey(id)
+		previous := pipe.Get(ctx, metaKey)
+		pipe.Set(ctx, metaKey, metaPayload, 0)
 		writes = append(writes, metaWrite{
 			platform: account.Platform,
-			previous: pipe.SetArgs(ctx, schedulerAccountMetaKey(id), metaPayload, redis.SetArgs{Get: true}),
+			previous: previous,
 		})
 		// Keep the hot LastUsedAt side key untouched: a lagging snapshot rebuild
 		// must not overwrite a newer scheduler update.
@@ -1067,9 +1074,9 @@ func (c *schedulerCache) writeAccountIDs(ctx context.Context, accounts []service
 	return accountIDs, nil
 }
 
-// schedulerMetaPlatformChanged 判断 SET ... GET 取回的旧精简记录是否属于另一个平台；
+// schedulerMetaPlatformChanged 判断 GET 取回的旧精简记录是否属于另一个平台；
 // 旧值不是合法 JSON 或缺少字符串类型的顶层 Platform 时按已变化处理。
-func schedulerMetaPlatformChanged(previous *redis.StatusCmd, platform string) bool {
+func schedulerMetaPlatformChanged(previous *redis.StringCmd, platform string) bool {
 	raw, err := previous.Result()
 	if err != nil {
 		return false

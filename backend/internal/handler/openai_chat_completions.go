@@ -117,6 +117,14 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	setOpsRequestContext(c, reqModel, reqStream)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
 
+	// 余额不足熔断：该 Key 短时间连续因余额不足失败时直接短路，
+	// 不再进入安全审计 / 内容审核 / 计费链路，避免无效计算与日志放大。
+	if h.balanceBreaker.tripped(apiKey.ID) {
+		status, code, message, _ := billingErrorDetails(service.ErrInsufficientBalance, c.GetHeader("Accept-Language"))
+		h.errorResponse(c, status, code, message)
+		return
+	}
+
 	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIChat, reqModel, body); decision != nil && !decision.AllowNextStage {
 		h.openAISecurityAuditError(c, decision)
 		return
@@ -149,7 +157,11 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 
 	subscription, err = h.billingCacheService.ResolveEffectiveSubscription(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey))
 	if err != nil {
-		reqLog.Info("openai_chat_completions.billing_eligibility_check_failed", zap.Error(err))
+		if errors.Is(err, service.ErrInsufficientBalance) {
+			h.balanceBreaker.recordInsufficient(apiKey.ID)
+		}
+		// 余额不足属于预期业务状态而非故障，降为 Debug，避免单个账号刷出大量 INFO 日志。
+		reqLog.Debug("openai_chat_completions.billing_eligibility_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
@@ -157,6 +169,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		h.handleStreamingAwareError(c, status, code, message, streamStarted)
 		return
 	}
+	h.balanceBreaker.reset(apiKey.ID)
 
 	// 每小时 token 流量控制：未充值用户超出每小时上限直接 429。
 	if _, err := h.billingCacheService.HourlyTokenGate(c.Request.Context(), apiKey.User.ID); err != nil {

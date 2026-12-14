@@ -2834,6 +2834,15 @@ func billingErrorDetails(err error, acceptLanguage ...string) (status int, code,
 		msg := subscriptionTierLimitMessage(err)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, extractQuotaResetSeconds(err)
 	}
+	// 余额不足：402 Payment Required。403 会被部分 SDK/CLI 当成可重试错误反复重试，
+	// 线上曾出现单账号两天重试 29 万次；402 客户端不重试且会展示文案。
+	if errors.Is(err, service.ErrInsufficientBalance) {
+		lang := ""
+		if len(acceptLanguage) > 0 {
+			lang = acceptLanguage[0]
+		}
+		return http.StatusPaymentRequired, "billing_error", insufficientBalanceMessage(lang), 0
+	}
 	msg := pkgerrors.Message(err)
 	if msg == "" {
 		logger.L().With(
@@ -2843,6 +2852,14 @@ func billingErrorDetails(err error, acceptLanguage ...string) (status int, code,
 		msg = "Billing error"
 	}
 	return http.StatusForbidden, "billing_error", msg, 0
+}
+
+// insufficientBalanceMessage 余额不足的对外文案：明确告知「充值」而非「重试」。
+func insufficientBalanceMessage(lang string) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "zh") {
+		return "账户余额不足，请充值后再试（重复请求不会恢复额度）。"
+	}
+	return "Insufficient account balance. Please top up your account; retrying will not help."
 }
 
 func (h *GatewayHandler) metadataBridgeEnabled() bool {

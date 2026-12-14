@@ -48,11 +48,20 @@ func TestBillingErrorDetails_BillingServiceUnavailableMapsTo503(t *testing.T) {
 	require.Equal(t, 0, retryAfter, "non-RPM errors should not set Retry-After")
 }
 
-func TestBillingErrorDetails_UnknownErrorFallsBackTo403(t *testing.T) {
-	status, code, msg, _ := billingErrorDetails(service.ErrInsufficientBalance)
-	require.Equal(t, http.StatusForbidden, status)
+func TestBillingErrorDetails_InsufficientBalanceMapsTo402(t *testing.T) {
+	// 余额不足使用 402 而非 403：403 会被部分 SDK/CLI 当作可重试错误反复重试，
+	// 线上曾出现单账号两天重试 29 万次。
+	status, code, msg, retryAfter := billingErrorDetails(service.ErrInsufficientBalance)
+	require.Equal(t, http.StatusPaymentRequired, status)
 	require.Equal(t, "billing_error", code)
 	require.NotEmpty(t, msg)
+	require.Zero(t, retryAfter)
+}
+
+func TestBillingErrorDetails_UnknownErrorFallsBackTo403(t *testing.T) {
+	status, code, _, _ := billingErrorDetails(errors.New("naked error"))
+	require.Equal(t, http.StatusForbidden, status)
+	require.Equal(t, "billing_error", code)
 }
 
 func TestExtractQuotaResetSeconds_T19_HappyPath(t *testing.T) {

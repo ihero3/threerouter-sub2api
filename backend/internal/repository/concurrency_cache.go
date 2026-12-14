@@ -1306,12 +1306,13 @@ func (c *concurrencyCache) reconcileExpiredIndexCandidates(ctx context.Context, 
 	if err != nil {
 		return err
 	}
-	members, err := c.rdb.ZRangeArgs(ctx, redis.ZRangeArgs{
-		Key:     spec.indexKey,
-		Start:   "-inf",
-		Stop:    strconv.FormatInt(now, 10),
-		ByScore: true,
-		Count:   activeIndexCleanupBatchSize,
+	// 使用 ZRANGEBYSCORE 而非 ZRANGE ... BYSCORE：后者需要 Redis 6.2+，
+	// 线上 Redis 6.0 会把 "-inf" 当作整数索引解析并直接报错，
+	// 导致过期槽位索引永远清理不掉。
+	members, err := c.rdb.ZRangeByScore(ctx, spec.indexKey, &redis.ZRangeBy{
+		Min:   "-inf",
+		Max:   strconv.FormatInt(now, 10),
+		Count: activeIndexCleanupBatchSize,
 	}).Result()
 	if err != nil {
 		return fmt.Errorf("read expired index %s: %w", spec.indexKey, err)

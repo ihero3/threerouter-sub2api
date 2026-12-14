@@ -50,6 +50,8 @@ type OpenAIGatewayHandler struct {
 	imageLimiter               *imageConcurrencyLimiter
 	maxAccountSwitches         int
 	cfg                        *config.Config
+	// balanceBreaker 对连续余额不足的 API Key 做进程内熔断，避免无效请求打满审计与计费链路。
+	balanceBreaker *balanceCircuitBreaker
 }
 
 type openAIWSTurnChannelMappingSnapshot struct {
@@ -385,6 +387,7 @@ func NewOpenAIGatewayHandler(
 		imageLimiter:             &imageConcurrencyLimiter{},
 		maxAccountSwitches:       maxAccountSwitches,
 		cfg:                      cfg,
+		balanceBreaker:           newBalanceCircuitBreaker(),
 	}
 }
 

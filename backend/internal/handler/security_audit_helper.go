@@ -130,7 +130,8 @@ func logSecurityAuditStart(reqLog *zap.Logger, request securityaudit.Request, bo
 	if reqLog == nil {
 		return
 	}
-	reqLog.Info("security_audit.gateway_check_start",
+	// 每请求两条审计日志噪声很大（线上约 6 万行/天），降为 Debug，排障时按需开启。
+	reqLog.Debug("security_audit.gateway_check_start",
 		zap.String("request_id", request.RequestID), zap.Int64("user_id", request.UserID),
 		zap.Int64("api_key_id", request.APIKeyID), zap.Int64p("group_id", request.GroupID),
 		zap.String("endpoint", request.Endpoint), zap.String("provider", request.Provider),
@@ -142,7 +143,7 @@ func logSecurityAuditDone(reqLog *zap.Logger, request securityaudit.Request, dec
 	if reqLog == nil {
 		return
 	}
-	reqLog.Info("security_audit.gateway_check_done",
+	reqLog.Debug("security_audit.gateway_check_done",
 		zap.String("request_id", request.RequestID), zap.String("decision", string(decision.Kind)),
 		zap.String("error_code", decision.ErrorCode), zap.Bool("allow_next_stage", decision.AllowNextStage),
 		zap.String("stage", request.Stage), zap.Bool("cached", cached))
