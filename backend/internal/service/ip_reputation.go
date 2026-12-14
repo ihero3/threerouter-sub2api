@@ -82,9 +82,11 @@ type RiskIPBlacklistEntry struct {
 	Source        string
 	EvidenceUsers int
 	HitCount      int
-	Note          string
-	CreatedAt     time.Time
-	LastHitAt     *time.Time
+	// AttemptCount 该 IP 在注册路径被策略拒绝的累计次数（24h 滚动，见 IncrementRiskIPAttempt）。
+	AttemptCount int
+	Note         string
+	CreatedAt    time.Time
+	LastHitAt    *time.Time
 }
 
 // RiskIPListFilter 管理端查询条件。Page 从 1 开始。
@@ -210,7 +212,18 @@ func (s *IPReputationService) CheckRegistrationIP(ctx context.Context, rawIP str
 	if entry == nil || entry.Status != RiskIPStatusActive {
 		return nil
 	}
-	if entry.EvidenceUsers < s.minEvidenceUsers(ctx) {
+	// 两条独立的入库口径，任一达标即拦截：
+	//   1) 有证据：这个 IP 被 N 个禁用/风险账号用过（assets 型，长期有效）；
+	//   2) 有累计：这个 IP 在注册路径被拒过 N 次（对抗型，24h 滚动）。
+	// 只有 1) 会漏掉「每次都换域名、从没被真正禁用过」的代理池，
+	// 只有 2) 会误伤偶发手滑的用户——所以两条并存，各自用各自的阈值。
+	evidenceHit := entry.EvidenceUsers >= s.minEvidenceUsers(ctx)
+	attemptLimit := riskIPAttemptDefaultLimit
+	if s.settingService != nil {
+		attemptLimit = s.settingService.RegistrationIPAttemptLimit(ctx)
+	}
+	attemptHit := attemptLimit > 0 && entry.AttemptCount >= attemptLimit
+	if !evidenceHit && !attemptHit {
 		return nil
 	}
 
@@ -219,6 +232,7 @@ func (s *IPReputationService) CheckRegistrationIP(ctx context.Context, rawIP str
 		"ip", ip,
 		"reason", entry.Reason,
 		"evidence_users", entry.EvidenceUsers,
+		"attempt_count", entry.AttemptCount,
 		"hit_count", entry.HitCount,
 	)
 	// 命中计数用于识别持续对抗的 IP；写失败不影响本次拦截。

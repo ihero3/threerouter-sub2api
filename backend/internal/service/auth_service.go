@@ -400,29 +400,40 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// 邮箱风险校验：命中高危规则直接拒绝注册（不发验证码、不入库）。
 	if err := ValidateRegistrationEmailRisk(email); err != nil {
 		logger.LegacyPrintf("service.auth", "[Auth] Rejected high-risk registration email: %s", email)
-		return "", nil, err
+		return "", nil, s.noteRegistrationReject(ctx, registerIP, "email_risk", err)
 	}
-	// 一次性邮箱 MX 集群拦截：命中已知 temp-mail 服务集群直接拒绝注册（不入库）。
+	// 一次性邮箱 MX 集群拦截：命中已知 temp-mail 服务集群直接拒绝注册（不入库），
+	// 同时把这个域写进邮箱域库——MX 是确定性信号，下次同域直接命中，不必再解析 DNS。
 	if hit, dnsErr := lookupTempMailMXCluster(ctx, email); dnsErr == nil && hit {
 		logger.LegacyPrintf("service.auth", "[Auth] Rejected temp-mail MX cluster registration email: %s", email)
-		return "", nil, ErrTempMailMXRejected
+		if s.ipReputation != nil {
+			s.ipReputation.RecordTempMailDomain(ctx, email)
+		}
+		return "", nil, s.noteRegistrationReject(ctx, registerIP, "temp_mail", ErrTempMailMXRejected)
 	}
 	// 域名黑名单：命中直接拒绝，不发验证码。
 	if err := s.validateRegistrationEmailBlacklist(ctx, email); err != nil {
-		return "", nil, err
+		return "", nil, s.noteRegistrationReject(ctx, registerIP, "email_domain_blacklist", err)
+	}
+	// 垃圾邮箱域库：禁用/判风险账号用过的域直接拒绝。
+	// 与 IP 库互补——代理池换得掉 IP，但换域名要真金白银买新域。
+	if s.ipReputation != nil {
+		if err := s.ipReputation.CheckRegistrationEmailDomain(ctx, email); err != nil {
+			return "", nil, s.noteRegistrationReject(ctx, registerIP, "email_domain_blocked", err)
+		}
 	}
 	if err := s.validateRegistrationEmailQuota(ctx, email, registerIP); err != nil {
-		return "", nil, err
+		return "", nil, s.noteRegistrationReject(ctx, registerIP, "email_domain_quota", err)
 	}
 	if err := s.validateRegistrationIPQuota(ctx, registerIP); err != nil {
-		return "", nil, err
+		return "", nil, s.noteRegistrationReject(ctx, registerIP, "ip_quota", err)
 	}
 	// 垃圾 IP 库：禁用/判风险账号用过的 IP 直接拒绝注册。
 	// 放在配额校验之后：配额是「这个网络注册太多」的限流，黑名单是「这个网络属于垃圾用户」
 	// 的定性判定，两者都拒绝但语义不同；先做便宜的计数，再做一次主键精确查。
 	if s.ipReputation != nil {
 		if err := s.ipReputation.CheckRegistrationIP(ctx, registerIP); err != nil {
-			return "", nil, err
+			return "", nil, s.noteRegistrationReject(ctx, registerIP, "ip_blocked", err)
 		}
 	}
 
@@ -592,10 +603,16 @@ func (s *AuthService) SendVerifyCode(ctx context.Context, email string, locale .
 	}
 	// 域名黑名单：命中直接拒绝，不发验证码。
 	if err := s.validateRegistrationEmailBlacklist(ctx, email); err != nil {
-		return err
+		return s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "email_domain_blacklist", err)
+	}
+	// 垃圾邮箱域库：发码阶段就拦掉，避免把 SMTP 配额花在已知垃圾域上。
+	if s.ipReputation != nil {
+		if err := s.ipReputation.CheckRegistrationEmailDomain(ctx, email); err != nil {
+			return s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "email_domain_blocked", err)
+		}
 	}
 	if err := s.validateRegistrationEmailQuota(ctx, email, ""); err != nil {
-		return err
+		return s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "email_domain_quota", err)
 	}
 
 	// 发送验证码
@@ -651,17 +668,23 @@ func (s *AuthService) SendVerifyCodeAsync(ctx context.Context, email string, loc
 	}
 	// 域名黑名单：必须在入队发信之前拦截。
 	if err := s.validateRegistrationEmailBlacklist(ctx, email); err != nil {
-		return nil, err
+		return nil, s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "email_domain_blacklist", err)
+	}
+	// 垃圾邮箱域库：入队发信之前拦掉，避免 SMTP 配额被已知垃圾域吃掉。
+	if s.ipReputation != nil {
+		if err := s.ipReputation.CheckRegistrationEmailDomain(ctx, email); err != nil {
+			return nil, s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "email_domain_blocked", err)
+		}
 	}
 	if err := s.validateRegistrationEmailQuota(ctx, email, ""); err != nil {
-		return nil, err
+		return nil, s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "email_domain_quota", err)
 	}
 
 	// 垃圾 IP 库：命中黑名单的网络不给它发信，避免继续消耗 SMTP 配额。
 	// 客户端 IP 由 SessionBindingContext 中间件注入请求上下文。
 	if s.ipReputation != nil {
 		if err := s.ipReputation.CheckRegistrationIP(ctx, clientIPFromContext(ctx)); err != nil {
-			return nil, err
+			return nil, s.noteRegistrationReject(ctx, clientIPFromContext(ctx), "ip_blocked", err)
 		}
 	}
 
@@ -1541,6 +1564,20 @@ func registerIPFromContext(ctx context.Context) string {
 		return strings.TrimSpace(binding.IP)
 	}
 	return ""
+}
+
+// noteRegistrationReject 登记一次注册策略拒绝（IP 失败累计），并原样返回错误。
+//
+// 为什么在拒绝点登记而不是在入口统一登记：注册失败的原因只有各校验点自己知道，
+// 而「同一个 IP 被拒 N 次」正是代理池绕不过去的口径——它可以每次换 IP、换域名，
+// 但只要持续尝试，累计次数就会把它自己写进垃圾 IP 库。只登记策略类拒绝
+// （邮箱风险/域名库/IP 库/配额），不登记「邮箱已存在」这类正常用户会遇到的错误。
+func (s *AuthService) noteRegistrationReject(ctx context.Context, ip, reason string, err error) error {
+	if err == nil || s.ipReputation == nil {
+		return err
+	}
+	s.ipReputation.RecordRegistrationReject(ctx, ip, reason)
+	return err
 }
 
 // registrationIPQuota 返回当前生效的「同一 IP 6 小时滚动窗口注册数」配额。

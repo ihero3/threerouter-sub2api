@@ -52,7 +52,10 @@ func Logger() gin.HandlerFunc {
 		reason, rejected := GetIngressRejectReason(c)
 		if rejected {
 			recordIngressReject(c, reason)
-			allowed, droppedSummary := globalIngressRejectAccessSampler.allow(endTime)
+			// 采样同时看「单 IP 预算」和「全局预算」：单 IP 那一层是为了挡住
+			// 「一个客户端死循环重试」这种洪水（线上曾一天 7 万条），
+			// 全局那一层是为了兜住轮换 IP 的扫描。
+			allowed, droppedSummary := globalIngressRejectAccessSampler.allowFor(endTime, clientIP)
 			if droppedSummary > 0 {
 				logger.FromContext(c.Request.Context()).Info("ingress rejection access logs dropped",
 					zap.String("component", "http.access"),

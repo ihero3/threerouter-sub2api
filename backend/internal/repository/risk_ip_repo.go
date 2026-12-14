@@ -121,7 +121,7 @@ func (r *userRepository) RefreshRiskIPEvidenceCount(ctx context.Context, ips []s
 // GetRiskIPBlacklist 按 IP 精确读取一条记录。命中主键索引，注册路径每次一次查询。
 func (r *userRepository) GetRiskIPBlacklist(ctx context.Context, ip string) (*service.RiskIPBlacklistEntry, error) {
 	rows, err := r.sql.QueryContext(ctx, `
-		SELECT ip_address, status, reason, source, evidence_users, hit_count, note
+		SELECT ip_address, status, reason, source, evidence_users, hit_count, attempt_count, note
 		FROM risk_ip_blacklist WHERE ip_address = $1`, ip)
 	if err != nil {
 		return nil, err
@@ -133,7 +133,7 @@ func (r *userRepository) GetRiskIPBlacklist(ctx context.Context, ip string) (*se
 	}
 	entry := &service.RiskIPBlacklistEntry{}
 	if err := rows.Scan(&entry.IP, &entry.Status, &entry.Reason, &entry.Source,
-		&entry.EvidenceUsers, &entry.HitCount, &entry.Note); err != nil {
+		&entry.EvidenceUsers, &entry.HitCount, &entry.AttemptCount, &entry.Note); err != nil {
 		return nil, err
 	}
 	return entry, rows.Err()
@@ -194,7 +194,7 @@ func (r *userRepository) ListRiskIPBlacklist(ctx context.Context, filter service
 	args = append(args, limit, offset)
 
 	rows, err := r.sql.QueryContext(ctx, fmt.Sprintf(`
-		SELECT ip_address, status, reason, source, evidence_users, hit_count, note, created_at, last_hit_at
+		SELECT ip_address, status, reason, source, evidence_users, hit_count, attempt_count, note, created_at, last_hit_at
 		FROM risk_ip_blacklist%s
 		ORDER BY updated_at DESC
 		LIMIT $%d OFFSET $%d`, where, len(args)-1, len(args)), args...)
@@ -207,7 +207,7 @@ func (r *userRepository) ListRiskIPBlacklist(ctx context.Context, filter service
 	for rows.Next() {
 		entry := service.RiskIPBlacklistEntry{}
 		if err := rows.Scan(&entry.IP, &entry.Status, &entry.Reason, &entry.Source,
-			&entry.EvidenceUsers, &entry.HitCount, &entry.Note, &entry.CreatedAt, &entry.LastHitAt); err != nil {
+			&entry.EvidenceUsers, &entry.HitCount, &entry.AttemptCount, &entry.Note, &entry.CreatedAt, &entry.LastHitAt); err != nil {
 			return nil, 0, err
 		}
 		entries = append(entries, entry)

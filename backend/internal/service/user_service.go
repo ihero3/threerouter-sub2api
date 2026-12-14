@@ -1329,8 +1329,11 @@ func (s *UserService) UpdateStatus(ctx context.Context, userID int64, status str
 		s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
 	}
 	// 禁用即入库：把该账号用过的全部 IP 沉淀到垃圾 IP 库，阻断后续换号重注册。
+	// 同时把邮箱域写进垃圾域库：代理池换得掉 IP，但换域名要真金白银买新域，
+	// 这条镜像证据才是「换 IP 继续薅」的真正成本。
 	if status == StatusDisabled && s.ipReputation != nil {
 		s.ipReputation.IngestUserNetworkAsync(ctx, userID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable)
+		s.ipReputation.IngestUserEmailDomainAsync(ctx, userID, RiskEmailDomainReasonDisabledUser, RiskEmailDomainSourceAdminDisable)
 	}
 
 	return nil

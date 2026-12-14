@@ -323,6 +323,15 @@ func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers
 		riskIP.POST("/backfill", h.Admin.User.BackfillRiskIPBlacklist)
 		riskIP.PATCH("/:ip", h.Admin.User.UpdateRiskIPBlacklist)
 	}
+
+	// 垃圾邮箱域库：禁用/判风险账号用过的邮箱域的查询、人工放行与历史回溯。
+	// 与 IP 库对称——代理池换得掉 IP，换域名要真金白银买新域。
+	riskEmailDomain := admin.Group("/risk/email-domains")
+	{
+		riskEmailDomain.GET("", h.Admin.User.ListRiskEmailDomains)
+		riskEmailDomain.POST("/backfill", h.Admin.User.BackfillRiskEmailDomains)
+		riskEmailDomain.PATCH("/:domain", h.Admin.User.UpdateRiskEmailDomain)
+	}
 }
 
 func registerAdminAPIKeyRoutes(admin *gin.RouterGroup, h *handler.Handlers) {

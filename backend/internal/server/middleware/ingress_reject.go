@@ -30,6 +30,10 @@ const (
 	IngressRejectInvalidAuthRateLimited IngressRejectReason = "invalid_auth_rate_limited"
 	IngressRejectAPIKeyAuthOverloaded   IngressRejectReason = "api_key_auth_overloaded"
 	IngressRejectModelNotAllowed        IngressRejectReason = "model_not_allowed"
+	// IngressRejectInsufficientBalance 余额不足在认证阶段被拒。
+	// 线上实测：一个零余额客户端的重试循环 24h 打出 7 万条 402/403 access 日志，
+	// 占全站日志量的 88%。这类「预期内的业务拒绝」必须走聚合计费，不能逐条落盘。
+	IngressRejectInsufficientBalance IngressRejectReason = "insufficient_balance"
 )
 
 const ingressRejectReasonContextKey = "ingress_reject_reason"

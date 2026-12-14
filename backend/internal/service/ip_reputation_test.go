@@ -110,6 +110,35 @@ func TestCheckRegistrationIP(t *testing.T) {
 		svc := NewIPReputationService(repo, nil)
 		require.NoError(t, svc.CheckRegistrationIP(ctx, "10.0.0.8"))
 	})
+
+	// 失败累计口径：即使这个 IP 名下从来没有被禁用的账号，只要在注册路径被拒够了次数，
+	// 也要拦下来——这是代理池唯一绕不过去的信号。
+	t.Run("无证据但失败次数达阈值时拒绝", func(t *testing.T) {
+		repo := &stubIPReputationRepo{entry: &RiskIPBlacklistEntry{
+			IP: "37.187.29.146", Status: RiskIPStatusActive,
+			EvidenceUsers: 0, AttemptCount: riskIPAttemptDefaultLimit,
+		}}
+		svc := NewIPReputationService(repo, nil)
+		require.ErrorIs(t, svc.CheckRegistrationIP(ctx, "37.187.29.146"), ErrRegistrationIPBlacklisted)
+	})
+
+	t.Run("失败次数未达阈值时放行", func(t *testing.T) {
+		repo := &stubIPReputationRepo{entry: &RiskIPBlacklistEntry{
+			IP: "37.187.29.146", Status: RiskIPStatusActive,
+			EvidenceUsers: 0, AttemptCount: riskIPAttemptDefaultLimit - 1,
+		}}
+		svc := NewIPReputationService(repo, nil)
+		require.NoError(t, svc.CheckRegistrationIP(ctx, "37.187.29.146"))
+	})
+
+	t.Run("人工放行的 IP 不因失败次数重新拦截", func(t *testing.T) {
+		repo := &stubIPReputationRepo{entry: &RiskIPBlacklistEntry{
+			IP: "37.187.29.146", Status: RiskIPStatusReleased,
+			EvidenceUsers: 0, AttemptCount: 99,
+		}}
+		svc := NewIPReputationService(repo, nil)
+		require.NoError(t, svc.CheckRegistrationIP(ctx, "37.187.29.146"))
+	})
 }
 
 // TestIPReputationWiringGuards 锁死「注册必查库 + 禁用必入库」的接线。

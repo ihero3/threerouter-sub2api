@@ -391,6 +391,8 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	// 只在「非禁用 → 禁用」的跃迁时触发，重复保存不会重复入库（入库本身也幂等）。
 	if fields.Status && oldStatus != StatusDisabled && user.Status == StatusDisabled && s.ipReputation != nil {
 		s.ipReputation.IngestUserNetworkAsync(ctx, user.ID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable)
+		// 邮箱域同步入库：与 IP 证据成对，"换 IP 但保留域名"的对抗同样被拦。
+		s.ipReputation.IngestUserEmailDomainAsync(ctx, user.ID, RiskEmailDomainReasonDisabledUser, RiskEmailDomainSourceAdminDisable)
 	}
 
 	// 管理员变更该用户的允许分组后，让 API Key 的分组自动跟随，避免 Key 停留在

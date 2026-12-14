@@ -213,6 +213,10 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			c.Set(string(ContextKeySubscription), subscription)
 		} else {
 			if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
+				// Gemini 客户端按 Google 错误体解析，状态码维持 403 不改（改动收益低、
+				// 兼容风险高）；但必须标记为 ingress reject，让访问日志走聚合采样，
+				// 避免零余额客户端的重试循环把日志刷爆。
+				MarkIngressRejected(c, IngressRejectInsufficientBalance)
 				abortWithGoogleError(c, 403, "Insufficient account balance")
 				return
 			}

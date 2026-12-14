@@ -122,6 +122,12 @@ func (s *adminServiceImpl) BatchDisableUsers(ctx context.Context, userIDs []int6
 					slog.Warn("risk_ip.batch_ingest_failed",
 						"component", "service.admin", "user_id", userID, "error", err)
 				}
+				// 同一轮把邮箱域也落库：批量清理垃圾注册时，域证据和 IP 证据同样重要。
+				// 顺序执行、共用同一个 ingestCtx，不做第二路并发。
+				if err := s.ipReputation.IngestUserEmailDomain(ingestCtx, userID, RiskEmailDomainReasonDisabledUser, RiskEmailDomainSourceAdminDisable); err != nil {
+					slog.Warn("risk_email_domain.batch_ingest_failed",
+						"component", "service.admin", "user_id", userID, "error", err)
+				}
 				if (i+1)%progressEvery == 0 || i == len(ids)-1 {
 					slog.Info("risk_ip.batch_ingest_progress",
 						"component", "service.admin", "processed", i+1, "total", len(ids))
