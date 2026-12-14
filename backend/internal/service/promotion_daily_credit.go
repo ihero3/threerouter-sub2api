@@ -49,6 +49,8 @@ type PromotionDailyCreditStatus struct {
 	Claimed      bool       `json:"claimed"`
 	RemainingUSD float64    `json:"remaining_usd"`
 	ClaimedAt    *time.Time `json:"claimed_at,omitempty"`
+	// FreeAccessWindowActive 当前是否处于运营推广免限时段（token 小时限额 / 用户 RPM / 用户并发均放开）。
+	FreeAccessWindowActive bool `json:"free_access_window_active"`
 }
 
 type PromotionDailyCreditService interface {
@@ -75,6 +77,9 @@ func (s *promotionDailyCreditService) Status(ctx context.Context, userID int64) 
 		AmountUSD: cfg.AmountUSD,
 		Timezone:  cfg.Timezone,
 		GrantDate: PromotionDailyCreditToday(cfg),
+	}
+	if s != nil && s.settings != nil {
+		status.FreeAccessWindowActive = s.settings.IsPromotionFreeAccessWindowActive(ctx)
 	}
 	if !cfg.Enabled || s == nil || s.repo == nil || userID <= 0 {
 		return status, nil

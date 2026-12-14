@@ -411,6 +411,51 @@ func (h *SettingHandler) UpdatePromotionDailyCreditSettings(c *gin.Context) {
 	response.Success(c, updated)
 }
 
+// GetPromotionFreeAccessWindowSettings 获取运营推广免限时段配置。
+// GET /api/v1/admin/settings/promotion-free-access-window
+func (h *SettingHandler) GetPromotionFreeAccessWindowSettings(c *gin.Context) {
+	settings, err := h.settingService.GetPromotionFreeAccessWindowSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, settings)
+}
+
+// UpdatePromotionFreeAccessWindowSettingsRequest 更新免限时段配置请求。
+type UpdatePromotionFreeAccessWindowSettingsRequest struct {
+	Enabled   bool   `json:"enabled"`
+	StartHour int    `json:"start_hour"`
+	EndHour   int    `json:"end_hour"`
+	Timezone  string `json:"timezone"`
+}
+
+// UpdatePromotionFreeAccessWindowSettings 更新运营推广免限时段配置。
+// PUT /api/v1/admin/settings/promotion-free-access-window
+func (h *SettingHandler) UpdatePromotionFreeAccessWindowSettings(c *gin.Context) {
+	var req UpdatePromotionFreeAccessWindowSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	settings := &service.PromotionFreeAccessWindowSettings{
+		Enabled:   req.Enabled,
+		StartHour: req.StartHour,
+		EndHour:   req.EndHour,
+		Timezone:  req.Timezone,
+	}
+	if err := h.settingService.SetPromotionFreeAccessWindowSettings(c.Request.Context(), settings); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	updated, err := h.settingService.GetPromotionFreeAccessWindowSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, updated)
+}
+
 // GetSecurityIPBlacklist 获取全站 IP 黑名单配置
 // GET /api/v1/admin/settings/security-ip-blacklist
 func (h *SettingHandler) GetSecurityIPBlacklist(c *gin.Context) {

@@ -56,9 +56,9 @@ func DefaultPromotionDailyCreditSettings() PromotionDailyCreditSettings {
 var promotionDailyCreditLocationMu sync.Mutex
 var promotionDailyCreditLocations = map[string]*time.Location{}
 
-// loadPromotionDailyCreditLocation 加载并缓存 IANA 时区。
+// loadPromotionTimezoneLocation 加载并缓存 IANA 时区。
 // 未配置或非法时区回退 UTC，绝不因配置问题让请求失败。
-func loadPromotionDailyCreditLocation(name string) *time.Location {
+func loadPromotionTimezoneLocation(name string) *time.Location {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = DefaultPromotionDailyCreditTimezone
@@ -79,7 +79,7 @@ func loadPromotionDailyCreditLocation(name string) *time.Location {
 // PromotionDailyCreditDate 返回某时刻在指定时区下的运营日（YYYY-MM-DD）。
 // 日期字符串直接作为数据库 grant_date，天然实现「过期不结转」。
 func PromotionDailyCreditDate(now time.Time, timezone string) string {
-	return now.In(loadPromotionDailyCreditLocation(timezone)).Format("2006-01-02")
+	return now.In(loadPromotionTimezoneLocation(timezone)).Format("2006-01-02")
 }
 
 // PromotionDailyCreditDateForSettings 使用当前时间计算运营日。

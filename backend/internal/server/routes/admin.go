@@ -764,6 +764,9 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 运营推广每日赠送金额配置
 		adminSettings.GET("/promotion-daily-credit", h.Admin.Setting.GetPromotionDailyCreditSettings)
 		adminSettings.PUT("/promotion-daily-credit", h.Admin.Setting.UpdatePromotionDailyCreditSettings)
+		// 运营推广免限时段配置（token 小时限额 / 用户 RPM / 用户并发）
+		adminSettings.GET("/promotion-free-access-window", h.Admin.Setting.GetPromotionFreeAccessWindowSettings)
+		adminSettings.PUT("/promotion-free-access-window", h.Admin.Setting.UpdatePromotionFreeAccessWindowSettings)
 		// 全站 IP 黑名单配置（注册/登录/网关统一生效）
 		adminSettings.GET("/security-ip-blacklist", h.Admin.Setting.GetSecurityIPBlacklist)
 		adminSettings.PUT("/security-ip-blacklist", h.Admin.Setting.UpdateSecurityIPBlacklist)

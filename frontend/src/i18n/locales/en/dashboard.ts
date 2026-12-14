@@ -67,7 +67,8 @@ export default {
       claiming: 'Claiming…',
       claimSuccess: 'Today’s credit has been claimed',
       claimFailed: 'Failed to claim credit',
-      note: 'Credit only offsets metered gateway usage and is spent before your account balance.'
+      note: 'Credit only offsets metered gateway usage and is spent before your account balance.',
+      freeWindowActive: 'Unlimited access window is active: hourly token, per-minute request and concurrency caps are lifted. Billing still applies.'
     }
   },
 

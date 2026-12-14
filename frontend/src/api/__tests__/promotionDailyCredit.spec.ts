@@ -30,6 +30,23 @@ describe('promotion daily credit api contracts', () => {
     expect(apiClient.put).toHaveBeenCalledWith('/admin/settings/promotion-daily-credit', settings)
   })
 
+  it('reads and writes admin free access window settings at the dedicated endpoint', async () => {
+    const {
+      getPromotionFreeAccessWindowSettings,
+      updatePromotionFreeAccessWindowSettings,
+    } = await import('@/api/admin/settings')
+
+    const settings = { enabled: true, start_hour: 19, end_hour: 20, timezone: 'America/Los_Angeles' }
+    apiClient.get.mockResolvedValueOnce({ data: settings })
+    apiClient.put.mockResolvedValueOnce({ data: settings })
+
+    await expect(getPromotionFreeAccessWindowSettings()).resolves.toEqual(settings)
+    expect(apiClient.get).toHaveBeenCalledWith('/admin/settings/promotion-free-access-window')
+
+    await expect(updatePromotionFreeAccessWindowSettings(settings)).resolves.toEqual(settings)
+    expect(apiClient.put).toHaveBeenCalledWith('/admin/settings/promotion-free-access-window', settings)
+  })
+
   it('reads status and claims today credit at the user endpoints', async () => {
     const {
       getPromotionDailyCredit,

@@ -387,6 +387,20 @@ export default {
         saved: 'Daily credit grant settings saved',
         saveFailed: 'Failed to save daily credit grant settings'
       },
+      promotionFreeWindow: {
+        title: 'Unlimited Access Window',
+        description: 'A daily window that lifts rate and quota limits, for promotions where users should go all out',
+        note: 'During the window, all signed-in users skip: the non-recharged hourly token cap, user/group requests-per-minute (RPM), and the per-user concurrency cap. Billing, usage accounting, balance/subscription/platform quota checks still apply. Upstream account-level concurrency and API Key 5h/1d/7d windows remain active. Unlimited is not free.',
+        enabled: 'Enable unlimited access window',
+        enabledHint: 'When off, all three limits follow their normal configuration. When on, limits are lifted only inside the window below.',
+        startHour: 'Start hour (0-23)',
+        endHour: 'End hour (0-23, exclusive)',
+        hoursHint: 'The interval is [start, end), aligned to the hour. Start greater than end crosses midnight: 22 → 2 means 22:00 to 02:00 next day. The two hours must differ.',
+        timezone: 'Window timezone (IANA)',
+        timezoneHint: 'Defaults to America/Los_Angeles. Invalid timezones fall back to UTC. Saved settings reach all nodes within 60 seconds.',
+        saved: 'Unlimited access window settings saved',
+        saveFailed: 'Failed to save unlimited access window settings'
+      },
       securityIPBlacklist: {
         title: 'Site-wide IP Blacklist',
         description: 'An IP/CIDR ban list enforced on registration, login and the model gateway alike — matches get 403 on every entry point. Built for stopping abusive registrations and misuse from known source IPs.',

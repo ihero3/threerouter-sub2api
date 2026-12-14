@@ -387,6 +387,20 @@ export default {
         saved: '每日赠送金额配置已保存',
         saveFailed: '保存每日赠送金额配置失败'
       },
+      promotionFreeWindow: {
+        title: '免限时段',
+        description: '每天固定时段放开频率与额度限制，适合运营活动期间让用户敞开来用',
+        note: '时段内对所有登录用户跳过：未充值用户每小时 token 上限、用户与分组每分钟请求数（RPM）、用户最大并发数。仍然正常计费与记账，余额/订阅/平台额度校验照常；上游账号级并发与 API Key 5h/1d/7d 窗口限额保留。免限不等于免费。',
+        enabled: '启用免限时段',
+        enabledHint: '关闭时三道限制全部按原配置生效；开启后仅在下方时段内放开。',
+        startHour: '开始小时（0-23）',
+        endHour: '结束小时（0-23，不含）',
+        hoursHint: '按 [开始, 结束) 计算，整点生效。开始大于结束表示跨午夜，例如 22 → 2 表示 22:00 到次日 02:00；两者不能相同。',
+        timezone: '时段时区（IANA）',
+        timezoneHint: '默认 America/Los_Angeles（美西时间）。非法时区会回退到 UTC。配置保存后最多 60 秒在全部节点生效。',
+        saved: '免限时段配置已保存',
+        saveFailed: '保存免限时段配置失败'
+      },
       securityIPBlacklist: {
         title: '全站 IP 黑名单',
         description: '对注册、登录与模型网关统一生效的 IP/CIDR 封禁列表，命中即 403；适合拦截恶意注册和滥用的来源 IP',

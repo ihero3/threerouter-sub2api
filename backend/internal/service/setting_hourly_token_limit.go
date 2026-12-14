@@ -508,6 +508,11 @@ func (s *BillingCacheService) HourlyTokenGate(ctx context.Context, userID int64)
 	if s == nil || s.cache == nil || userID <= 0 {
 		return nil, nil
 	}
+	// 运营推广免限时段：跳过未充值用户每小时 token 上限。
+	// 仍由后扣链路正常计费与记录用量，免限不等于免费。
+	if s.settingService != nil && s.settingService.IsPromotionFreeAccessWindowActive(ctx) {
+		return nil, nil
+	}
 	settings := s.hourlyTokenLimitSettings(ctx)
 	if !settings.NonRechargedEnabled && !settings.RechargedBonusEnabled {
 		return nil, nil

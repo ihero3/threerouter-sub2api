@@ -203,6 +203,8 @@ export interface PromotionDailyCreditStatus {
   claimed: boolean
   remaining_usd: number
   claimed_at?: string | null
+  /** 当前是否处于运营推广免限时段 */
+  free_access_window_active?: boolean
 }
 
 export async function getPromotionDailyCredit(): Promise<PromotionDailyCreditStatus> {

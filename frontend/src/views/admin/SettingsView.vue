@@ -10534,6 +10534,131 @@
               </template>
             </div>
           </div>
+
+          <div class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800">
+            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+              <div class="flex items-center gap-2">
+                <Icon name="bolt" size="md" class="text-primary-500" />
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+                  {{ t("admin.settings.promotionFreeWindow.title") }}
+                </h2>
+              </div>
+              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {{ t("admin.settings.promotionFreeWindow.description") }}
+              </p>
+            </div>
+            <div class="space-y-5 p-6">
+              <div
+                v-if="promotionWindowLoading"
+                class="flex items-center gap-2 text-gray-500"
+              >
+                <div
+                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                ></div>
+                {{ t("common.loading") }}
+              </div>
+              <template v-else>
+                <div
+                  class="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20"
+                >
+                  <div class="flex items-start">
+                    <Icon
+                      name="infoCircle"
+                      size="md"
+                      class="mt-0.5 flex-shrink-0 text-amber-500"
+                    />
+                    <p class="ml-3 text-sm text-amber-700 dark:text-amber-300">
+                      {{ t("admin.settings.promotionFreeWindow.note") }}
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <div>
+                    <label class="font-medium text-gray-900 dark:text-white">
+                      {{ t("admin.settings.promotionFreeWindow.enabled") }}
+                    </label>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.promotionFreeWindow.enabledHint") }}
+                    </p>
+                  </div>
+                  <Toggle v-model="promotionWindowForm.enabled" />
+                </div>
+
+                <div class="grid gap-4 border-t border-gray-100 pt-4 dark:border-dark-700 sm:grid-cols-2">
+                  <div>
+                    <label
+                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                    >
+                      {{ t("admin.settings.promotionFreeWindow.startHour") }}
+                    </label>
+                    <input
+                      v-model.number="promotionWindowForm.start_hour"
+                      data-testid="promotion-window-start"
+                      type="number"
+                      min="0"
+                      max="23"
+                      class="input w-32"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                    >
+                      {{ t("admin.settings.promotionFreeWindow.endHour") }}
+                    </label>
+                    <input
+                      v-model.number="promotionWindowForm.end_hour"
+                      data-testid="promotion-window-end"
+                      type="number"
+                      min="0"
+                      max="23"
+                      class="input w-32"
+                    />
+                  </div>
+                  <p class="text-xs text-gray-500 dark:text-gray-400 sm:col-span-2">
+                    {{ t("admin.settings.promotionFreeWindow.hoursHint") }}
+                  </p>
+                </div>
+
+                <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                  <label
+                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{ t("admin.settings.promotionFreeWindow.timezone") }}
+                  </label>
+                  <input
+                    v-model="promotionWindowForm.timezone"
+                    data-testid="promotion-window-timezone"
+                    type="text"
+                    class="input w-72"
+                    placeholder="America/Los_Angeles"
+                  />
+                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.promotionFreeWindow.timezoneHint") }}
+                  </p>
+                </div>
+
+                <div
+                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                >
+                  <button
+                    type="button"
+                    data-testid="promotion-window-save"
+                    @click="savePromotionFreeWindowSettings"
+                    :disabled="promotionWindowSaving"
+                    class="btn btn-primary btn-sm"
+                  >
+                    {{
+                      promotionWindowSaving
+                        ? t("common.saving")
+                        : t("common.save")
+                    }}
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
         </div>
         <!-- /Tab: Promotion -->
 
@@ -10930,6 +11055,16 @@ const promotionDailyCreditSaving = ref(false);
 const promotionDailyCreditForm = reactive({
   enabled: false,
   amount_usd: 1,
+  timezone: "America/Los_Angeles",
+});
+
+// 运营推广免限时段：token 小时限额 / 用户 RPM / 用户并发
+const promotionWindowLoading = ref(true);
+const promotionWindowSaving = ref(false);
+const promotionWindowForm = reactive({
+  enabled: false,
+  start_hour: 19,
+  end_hour: 20,
   timezone: "America/Los_Angeles",
 });
 
@@ -14374,6 +14509,48 @@ async function savePromotionDailyCreditSettings() {
   }
 }
 
+// 运营推广免限时段方法（独立保存）
+async function loadPromotionFreeWindowSettings() {
+  promotionWindowLoading.value = true;
+  try {
+    const settings = await adminAPI.settings.getPromotionFreeAccessWindowSettings();
+    promotionWindowForm.enabled = settings.enabled;
+    promotionWindowForm.start_hour = settings.start_hour;
+    promotionWindowForm.end_hour = settings.end_hour;
+    promotionWindowForm.timezone = settings.timezone;
+  } catch (_error: unknown) {
+    // Silent fail - settings will use defaults
+  } finally {
+    promotionWindowLoading.value = false;
+  }
+}
+
+async function savePromotionFreeWindowSettings() {
+  promotionWindowSaving.value = true;
+  try {
+    const updated = await adminAPI.settings.updatePromotionFreeAccessWindowSettings({
+      enabled: promotionWindowForm.enabled,
+      start_hour: promotionWindowForm.start_hour,
+      end_hour: promotionWindowForm.end_hour,
+      timezone: promotionWindowForm.timezone,
+    });
+    promotionWindowForm.enabled = updated.enabled;
+    promotionWindowForm.start_hour = updated.start_hour;
+    promotionWindowForm.end_hour = updated.end_hour;
+    promotionWindowForm.timezone = updated.timezone;
+    appStore.showSuccess(t("admin.settings.promotionFreeWindow.saved"));
+  } catch (error: unknown) {
+    appStore.showError(
+      extractApiErrorMessage(
+        error,
+        t("admin.settings.promotionFreeWindow.saveFailed"),
+      ),
+    );
+  } finally {
+    promotionWindowSaving.value = false;
+  }
+}
+
 // 全站 IP 黑名单方法
 async function loadSecurityIPBlacklistSettings() {
   securityIPBlacklistLoading.value = true;
@@ -15221,6 +15398,7 @@ onMounted(() => {
   loadGatewayIpRateLimitSettings();
   loadHourlyTokenLimitSettings();
   loadPromotionDailyCreditSettings();
+  loadPromotionFreeWindowSettings();
   loadSecurityIPBlacklistSettings();
   loadSecurityCountryBlocklistSettings();
   loadIPConsistencySettings();

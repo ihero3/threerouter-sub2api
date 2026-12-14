@@ -231,6 +231,10 @@ const (
 type ConcurrencyService struct {
 	cache ConcurrencyCache
 
+	// settingService 可选：运营推广免限时段开启时跳过用户级并发限制。
+	// nil（单测/未装配路径）时保持原有行为。
+	settingService *SettingService
+
 	accountLoadCacheTTL atomic.Int64
 	accountLoadCacheMu  sync.RWMutex
 	accountLoadCache    map[string]cachedAccountLoadBatch
@@ -243,6 +247,15 @@ type cachedAccountLoadBatch struct {
 }
 
 // NewConcurrencyService 创建并发控制服务。
+// SetSettingService 注入运营推广设置服务（可选）。
+// 免限时段内 AcquireUserSlot 直接放行，账号级并发不受影响。
+func (s *ConcurrencyService) SetSettingService(settings *SettingService) {
+	if s == nil {
+		return
+	}
+	s.settingService = settings
+}
+
 func NewConcurrencyService(cache ConcurrencyCache) *ConcurrencyService {
 	svc := &ConcurrencyService{
 		cache:            cache,
@@ -379,6 +392,10 @@ func (s *ConcurrencyService) AcquireAccountSlot(ctx context.Context, accountID i
 // If the user is at max concurrency, it waits until a slot is available or timeout.
 // Returns a release function that MUST be called when the request completes.
 func (s *ConcurrencyService) AcquireUserSlot(ctx context.Context, userID int64, maxConcurrency int) (*AcquireResult, error) {
+	// 运营推广免限时段：用户级并发直接放行；账号级并发走 AcquireAccountSlot，不受影响。
+	if s != nil && s.settingService != nil && s.settingService.IsPromotionFreeAccessWindowActive(ctx) {
+		return &AcquireResult{Acquired: true, ReleaseFunc: func() {}}, nil
+	}
 	// If maxConcurrency is 0 or negative, no limit
 	if maxConcurrency <= 0 {
 		return &AcquireResult{

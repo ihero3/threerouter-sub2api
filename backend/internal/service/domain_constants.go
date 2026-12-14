@@ -411,6 +411,10 @@ const (
 	// 默认关闭；用户每日手动领取，运营日按配置时区计算，未用完当日作废。
 	SettingKeyPromotionDailyCreditSettings = "promotion_daily_credit_settings"
 
+	// 运营推广免限时段设置（JSON：PromotionFreeAccessWindowSettings）。
+	// 时段内跳过未充值 token 小时限额、用户级 RPM 与用户级并发；仍正常计费与记账。
+	SettingKeyPromotionFreeAccessWindow = "promotion_free_access_window_settings"
+
 	// 全站 IP 黑名单设置（JSON：SecurityIPBlacklistSettings）。
 	// 对注册/登录面板与模型网关统一生效，命中即 403；
 	// 管理端 API 与支付 webhook 回调豁免（防止管理员自锁、支付回调被误杀）。

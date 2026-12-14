@@ -160,6 +160,11 @@ type SettingService struct {
 	promotionDailyCreditCache atomic.Value
 	promotionDailyCreditSF    singleflight.Group
 
+	// promotionFreeAccessWindowCache 运营推广免限时段配置进程内缓存
+	// （*cachedPromotionFreeAccessWindowSettings）。网关每个请求都会读取，禁止热路径直查 DB。
+	promotionFreeAccessWindowCache atomic.Value
+	promotionFreeAccessWindowSF    singleflight.Group
+
 	// securityIPBlacklistCache 全站 IP 黑名单配置进程内缓存
 	// （*cachedSecurityIPBlacklistSettings）。全局中间件每个请求都会读取，禁止热路径直查 DB。
 	securityIPBlacklistCache atomic.Value

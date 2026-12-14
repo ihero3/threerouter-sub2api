@@ -1086,6 +1086,11 @@ func (s *BillingCacheService) checkRPM(ctx context.Context, user *User, group *G
 		return nil
 	}
 
+	// 运营推广免限时段：用户级与分组级 RPM 都不做计数、不拦截。
+	if s.settingService != nil && s.settingService.IsPromotionFreeAccessWindowActive(ctx) {
+		return nil
+	}
+
 	// ── 第一层：分组级检查（override 或 group.rpm_limit） ──
 	if group != nil {
 		// 解析 override：优先从 auth cache snapshot，nil 时回退 DB。

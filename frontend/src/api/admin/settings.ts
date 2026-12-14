@@ -1606,6 +1606,31 @@ export async function updatePromotionDailyCreditSettings(
   return data;
 }
 
+/** 运营推广免限时段配置：时段内放开 token 小时限额 / 用户 RPM / 用户并发。 */
+export interface PromotionFreeAccessWindowSettings {
+  enabled: boolean;
+  start_hour: number;
+  end_hour: number;
+  timezone: string;
+}
+
+export async function getPromotionFreeAccessWindowSettings(): Promise<PromotionFreeAccessWindowSettings> {
+  const { data } = await apiClient.get<PromotionFreeAccessWindowSettings>(
+    "/admin/settings/promotion-free-access-window",
+  );
+  return data;
+}
+
+export async function updatePromotionFreeAccessWindowSettings(
+  settings: PromotionFreeAccessWindowSettings,
+): Promise<PromotionFreeAccessWindowSettings> {
+  const { data } = await apiClient.put<PromotionFreeAccessWindowSettings>(
+    "/admin/settings/promotion-free-access-window",
+    settings,
+  );
+  return data;
+}
+
 // ==================== Security IP Blacklist ====================
 
 /**
@@ -1950,6 +1975,8 @@ export const settingsAPI = {
   updateHourlyTokenLimitSettings,
   getPromotionDailyCreditSettings,
   updatePromotionDailyCreditSettings,
+  getPromotionFreeAccessWindowSettings,
+  updatePromotionFreeAccessWindowSettings,
   getSecurityIPBlacklistSettings,
   updateSecurityIPBlacklistSettings,
   getSecurityCountryBlocklistSettings,

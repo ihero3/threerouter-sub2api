@@ -67,7 +67,8 @@ export default {
       claiming: '领取中…',
       claimSuccess: '今日赠送金额已领取',
       claimFailed: '领取失败',
-      note: '赠送金额仅用于网关按量消费，会优先于账户余额扣除。'
+      note: '赠送金额仅用于网关按量消费，会优先于账户余额扣除。',
+      freeWindowActive: '当前处于免限时段：token 小时限额、每分钟请求数与并发上限已放开，仍正常计费。'
     }
   },
 
