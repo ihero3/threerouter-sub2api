@@ -134,8 +134,10 @@ func TestIPReputationWiringGuards(t *testing.T) {
 		"管理员单个禁用必须沉淀 IP")
 
 	adminBatch := read("admin_user_email_blacklist.go")
-	require.Contains(t, adminBatch, "s.ipReputation.IngestUserNetworkAsync(ctx, userID",
-		"管理员批量禁用必须沉淀 IP")
+	require.Contains(t, adminBatch, "s.ipReputation.IngestUserNetwork(ingestCtx, userID",
+		"管理员批量禁用必须沉淀 IP（且必须单 goroutine 顺序处理，不能每用户一个 goroutine）")
+	require.NotContains(t, adminBatch, "IngestUserNetworkAsync(ctx, userID",
+		"批量禁用不能给每个用户起一个异步 goroutine")
 
 	userSvc := read("user_service.go")
 	require.Contains(t, userSvc, "s.ipReputation.IngestUserNetworkAsync(ctx, userID",

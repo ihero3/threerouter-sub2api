@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
@@ -108,10 +109,25 @@ func (s *adminServiceImpl) BatchDisableUsers(ctx context.Context, userIDs []int6
 	}
 	logger.LegacyPrintf("service.admin", "audit: batch disable users requested=%d disabled=%d", len(cleaned), len(disabled))
 	// 批量禁用同样要沉淀 IP：垃圾注册清理往往是批量的，漏掉这条路径 IP 库就建不起来。
-	if s.ipReputation != nil {
-		for _, userID := range disabled {
-			s.ipReputation.IngestUserNetworkAsync(ctx, userID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable)
-		}
+	// 上限 MaxBatchDisableUsers 可达 20000，绝不能一个用户起一个 goroutine——
+	// 那会让批量清理瞬间打出上万路并发查询，直接压垮数据库连接池。
+	// 改成单 goroutine 顺序处理：请求立即返回，证据不丢，DB 压力可控。
+	if s.ipReputation != nil && len(disabled) > 0 {
+		ids := append([]int64(nil), disabled...)
+		ingestCtx := context.WithoutCancel(ctx)
+		go func() {
+			const progressEvery = 100
+			for i, userID := range ids {
+				if err := s.ipReputation.IngestUserNetwork(ingestCtx, userID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable); err != nil {
+					slog.Warn("risk_ip.batch_ingest_failed",
+						"component", "service.admin", "user_id", userID, "error", err)
+				}
+				if (i+1)%progressEvery == 0 || i == len(ids)-1 {
+					slog.Info("risk_ip.batch_ingest_progress",
+						"component", "service.admin", "processed", i+1, "total", len(ids))
+				}
+			}
+		}()
 	}
 	return len(disabled), nil
 }
