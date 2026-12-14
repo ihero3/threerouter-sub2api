@@ -35,8 +35,9 @@ type CountryLookup interface {
 //   - fail-open：GeoIP 库缺失 / 损坏 / 未启用、私有 IP、查不到国家代码、
 //     查询报错，一律放行，绝不因风控组件异常把整站打挂。
 //   - 配置走进程内缓存（60s TTL + singleflight），热路径零 DB 访问。
-//   - 命中时写结构化审计日志（audit=true），供事后回溯；错误请求日志按窗口聚合，
-//     不再每个被拒请求都落一条，避免互联网背景流量把 ops_error_logs 冲爆。
+//   - 命中时写结构化审计日志（audit=true），供事后回溯；审计日志与错误请求日志
+//     都按「国家 + 路径组」窗口聚合，同一 bucket 每个窗口只写一条，避免互联网
+//     背景流量（爬虫 / favicon / 静态资源）把 ops_error_logs 与系统日志冲爆。
 type CountryGuard struct {
 	settingService *service.SettingService
 	geoIP          CountryLookup
@@ -88,20 +89,23 @@ func newCountryBlockLogAggregator(ops *service.OpsService, window time.Duration)
 	}
 }
 
-func (a *countryBlockLogAggregator) record(country, path string, entry *service.OpsInsertErrorLogInput) {
+func (a *countryBlockLogAggregator) record(country, path string, entry *service.OpsInsertErrorLogInput) bool {
 	if a == nil || a.ops == nil || entry == nil {
-		return
+		return true
 	}
 	key := country + "\x00" + path
 	a.mu.Lock()
 	b := a.buckets[key]
-	if b == nil {
+	// first 表示这是本窗口内该 bucket 的首条命中，调用方据此决定是否写审计日志。
+	first := b == nil
+	if first {
 		b = &countryBlockLogBucket{country: country, sample: entry}
 		a.buckets[key] = b
 		b.timer = time.AfterFunc(a.window, func() { a.flush(key) })
 	}
 	b.count++
 	a.mu.Unlock()
+	return first
 }
 
 func (a *countryBlockLogAggregator) flush(key string) {
@@ -173,15 +177,20 @@ func (p *CountryGuard) Middleware() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		slog.Warn("request blocked by site-wide country blocklist",
-			"audit", true,
-			"client_ip", clientIP,
-			"country", strings.ToUpper(strings.TrimSpace(country)),
-			"method", c.Request.Method,
-			"path", path,
-		)
 		blocked := strings.ToUpper(strings.TrimSpace(country))
-		p.recordCountryBlock(c, blocked, path)
+		// 同一「国家 + 路径组」在聚合窗口内只写首条审计日志：命中仍逐次 403，
+		// 但背景流量不会每个请求都灌一条系统日志（warn 级会进 ops_system_logs）。
+		// 窗口到期时由 flush 写一条带命中次数的错误请求日志。
+		if p.recordCountryBlock(c, blocked, path) {
+			slog.Warn("request blocked by site-wide country blocklist",
+				"audit", true,
+				"client_ip", clientIP,
+				"country", blocked,
+				"method", c.Request.Method,
+				"path", path,
+				"aggregated_window", defaultCountryBlockLogWindow.String(),
+			)
+		}
 		abortCountryBlocklistBlocked(c, blocked, isAuthPath(path))
 	}
 }
@@ -224,13 +233,13 @@ func isAuthPath(path string) bool {
 }
 
 // recordCountryBlock 把国家/地区封禁命中交给聚合器写入「错误请求」日志。
-// 每个被拒请求仍会写 journal 审计（见 Middleware 的 slog.Warn），但错误请求
-// 日志按窗口聚合，避免爬虫/favicon 这类背景流量把真正需要排查的日志冲掉。
+// 返回 true 表示这是本窗口内该 bucket 的首条命中，调用方应写一条审计日志；
+// 后续命中只累加计数，避免每个被拒请求都写一条系统日志。
 // 登录/注册被拦截时通常没有已认证用户，归属统一记 admin(id=1)，便于在
 // 「使用记录 → 错误请求」中观测，防止登录坍塌毫不知情。
-func (p *CountryGuard) recordCountryBlock(c *gin.Context, country, path string) {
+func (p *CountryGuard) recordCountryBlock(c *gin.Context, country, path string) bool {
 	if p.blockLogs == nil {
-		return
+		return true
 	}
 	clientIP := SecurityClientIP(c)
 	uid := int64(authErrorDefaultUserID)
@@ -249,7 +258,7 @@ func (p *CountryGuard) recordCountryBlock(c *gin.Context, country, path string) 
 		UserAgent:       c.GetHeader("User-Agent"),
 		CreatedAt:       time.Now(),
 	}
-	p.blockLogs.record(country, bucketPath, entry)
+	return p.blockLogs.record(country, bucketPath, entry)
 }
 
 // countryBlocklisted 判断国家/地区代码是否命中名单（大小写不敏感）。

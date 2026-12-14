@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -193,6 +194,29 @@ func TestCountryGuardBlockLogAggregatesNoisyPaths(t *testing.T) {
 	}
 	require.Contains(t, byPath["web/static"], "8 requests", "favicon + blog hits share one bucket")
 	require.Contains(t, byPath["/api/v1/auth/*"], "2 requests", "auth endpoints keep their own bucket")
+}
+
+// TestCountryGuardAuditLogAggregatedPerWindow 覆盖「系统日志也不刷屏」：
+// 同一国家 + 路径组在窗口内只写一条审计日志（warn 级会进 ops_system_logs），
+// 避免背景流量每个被拒请求都灌一行数据库日志；但 403 仍逐次返回。
+func TestCountryGuardAuditLogAggregatedPerWindow(t *testing.T) {
+	sink := initMiddlewareTestLogger(t)
+	geo := &fakeCountryLookup{available: true, country: "CN"}
+	ops, _ := newCapturingOpsService()
+	router, _ := newCountryGuardTestRouterWithOps(t, `{"enabled":true,"countries":["CN"]}`, geo, ops)
+
+	for i := 0; i < 20; i++ {
+		resp := performCountryGuardRequest(router, http.MethodGet, "/favicon.ico", "198.51.100.7:1000")
+		require.Equal(t, http.StatusForbidden, resp.Code)
+	}
+
+	warns := 0
+	for _, event := range sink.list() {
+		if event.Level == "warn" && strings.Contains(event.Message, "country blocklist") {
+			warns++
+		}
+	}
+	require.Equal(t, 1, warns, "同一窗口内 20 次命中只应写一条审计日志")
 }
 
 // TestIPBlacklistBlockRecordsOpsErrorLog 验证 IP 黑名单命中时写入「错误请求」日志，
