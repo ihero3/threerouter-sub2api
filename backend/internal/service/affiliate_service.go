@@ -645,6 +645,22 @@ func (s *AffiliateService) BumpUserRiskMarksBatch(ctx context.Context, marks []U
 	s.invalidateRiskMarkedCaches(ctx, applied)
 }
 
+// MarkUserRiskBatch 批量写入同一等级的风险标记（一次 SQL），供团伙风控批量处置使用。
+// 语义与 MarkUserRisk 一致：只升不降、失败只记日志，调用方逐用户的返回值语义不适用。
+func (s *AffiliateService) MarkUserRiskBatch(ctx context.Context, userIDs []int64, level string, reasons []string) {
+	if s == nil || s.repo == nil || level == "" || len(userIDs) == 0 {
+		return
+	}
+	marks := make([]UserRiskMark, 0, len(userIDs))
+	for _, userID := range userIDs {
+		if userID <= 0 {
+			continue
+		}
+		marks = append(marks, UserRiskMark{UserID: userID, Level: level, Reasons: reasons})
+	}
+	s.BumpUserRiskMarksBatch(ctx, marks)
+}
+
 // IsEnabled reports whether the affiliate (邀请返利) feature is turned on.
 func (s *AffiliateService) IsEnabled(ctx context.Context) bool {
 	if s == nil || s.settingService == nil {

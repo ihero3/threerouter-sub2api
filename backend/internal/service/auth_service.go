@@ -461,6 +461,8 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// 回溯补打标（用户拍板 2026-11-21）：阈值命中时把窗口内同注册 IP 的全部账号一并处理。
 	// 2026-12-04 起处置收敛到 IPConsistencyService.MarkIPClusterAbuse（B4/B5 统一内核），
 	// 与周期扫描共用同一幂等键，消除重复扣费。
+	// 2026-12-14 起分批：新号必须同步处置（窗口期内不能被「还没轮到」绕过冻结闸门），
+	// 存量账号的回溯补打标全部转后台，不再拖慢本次注册请求。
 	if s.ipConsistency != nil && registerIP != "" {
 		if ipRepo, ok := s.userRepo.(RegistrationIPQuotaRepository); ok {
 			if cnt, ipErr := ipRepo.CountUsersByRegisterIP(ctx, registerIP, time.Now().Add(-24*time.Hour)); ipErr == nil && cnt >= AffiliateRiskRegistrationIPCorrelationThreshold {
@@ -472,10 +474,16 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 						logger.LegacyPrintf("service.auth", "[Auth] Failed to list users by register IP %s: %v", registerIP, listErr)
 					}
 				}
-				if len(ids) == 0 {
-					ids = []int64{user.ID}
+				s.ipConsistency.MarkIPClusterAbuse(ctx, []int64{user.ID}, AffiliateRiskReasonRegistrationIPCorrelation)
+				others := make([]int64, 0, len(ids))
+				for _, id := range ids {
+					if id != user.ID {
+						others = append(others, id)
+					}
 				}
-				s.ipConsistency.MarkIPClusterAbuse(ctx, ids, AffiliateRiskReasonRegistrationIPCorrelation)
+				if len(others) > 0 {
+					s.ipConsistency.MarkIPClusterAbuseAsync(ctx, others, AffiliateRiskReasonRegistrationIPCorrelation)
+				}
 			}
 		}
 	}
@@ -1535,21 +1543,78 @@ func (s *AuthService) GetRegistrationIPHourlyLimit(ctx context.Context) int {
 	return s.settingService.GetRegistrationIPHourlyLimit(ctx)
 }
 
-// CountRecentRegistrationsByIP 统计该 IP 最近一小时内成功注册的账号数。
-// 仓储不支持统计时返回 0（不阻塞），统计错误由调用方决定是否放行。
-func (s *AuthService) CountRecentRegistrationsByIP(ctx context.Context, registerIP string) (int, error) {
-	if s == nil || s.userRepo == nil {
-		return 0, nil
+// RegistrationIPCounts 同一注册 IP 在小时窗口与 6 小时配额窗口内的注册数。
+type RegistrationIPCounts struct {
+	Hourly int
+	Quota  int
+}
+
+// registrationIPCountsContextKey 把「小时 + 配额」双窗口计数挂在请求上下文上，
+// 让同一次请求里的小时限流与配额预检共用一次查询。
+type registrationIPCountsContextKey struct{}
+
+type registrationIPCountsCache struct {
+	registerIP string
+	counts     RegistrationIPCounts
+}
+
+// WithRegistrationIPCounts 把一次合并查询的结果写入请求上下文。
+// registerIP 会做 TrimSpace 归一化，保证与配额校验的取值一致。
+func WithRegistrationIPCounts(ctx context.Context, registerIP string, counts RegistrationIPCounts) context.Context {
+	if ctx == nil {
+		return ctx
 	}
-	repo, ok := s.userRepo.(RegistrationIPQuotaRepository)
-	if !ok {
-		return 0, nil
+	return context.WithValue(ctx, registrationIPCountsContextKey{}, registrationIPCountsCache{
+		registerIP: strings.TrimSpace(registerIP),
+		counts:     counts,
+	})
+}
+
+// registrationIPCountsFromContext 取出同请求内已算好的双窗口计数；IP 不一致视为未命中。
+func registrationIPCountsFromContext(ctx context.Context, registerIP string) (RegistrationIPCounts, bool) {
+	if ctx == nil {
+		return RegistrationIPCounts{}, false
+	}
+	cached, ok := ctx.Value(registrationIPCountsContextKey{}).(registrationIPCountsCache)
+	if !ok || cached.registerIP == "" || cached.registerIP != strings.TrimSpace(registerIP) {
+		return RegistrationIPCounts{}, false
+	}
+	return cached.counts, true
+}
+
+// CountRegistrationIPWindows 一次查询返回该 IP 在「1 小时」与「6 小时配额」两个窗口内的注册数。
+// 仓储支持合并查询时走单条条件聚合 SQL；否则回退为两个单窗口查询（测试桩兼容）。
+func (s *AuthService) CountRegistrationIPWindows(ctx context.Context, registerIP string) (RegistrationIPCounts, error) {
+	if s == nil || s.userRepo == nil {
+		return RegistrationIPCounts{}, nil
 	}
 	registerIP = strings.TrimSpace(registerIP)
 	if registerIP == "" {
-		return 0, nil
+		return RegistrationIPCounts{}, nil
 	}
-	return repo.CountUsersByRegisterIP(ctx, registerIP, time.Now().Add(-time.Hour))
+	now := time.Now()
+	hourlySince := now.Add(-time.Hour)
+	quotaSince := now.Add(-RegistrationIPQuotaWindow)
+	if counter, ok := s.userRepo.(RegistrationIPWindowCounter); ok {
+		hourly, quota, err := counter.CountUsersByRegisterIPWindows(ctx, registerIP, hourlySince, quotaSince)
+		if err != nil {
+			return RegistrationIPCounts{}, err
+		}
+		return RegistrationIPCounts{Hourly: hourly, Quota: quota}, nil
+	}
+	repo, ok := s.userRepo.(RegistrationIPQuotaRepository)
+	if !ok {
+		return RegistrationIPCounts{}, nil
+	}
+	quota, err := repo.CountUsersByRegisterIP(ctx, registerIP, quotaSince)
+	if err != nil {
+		return RegistrationIPCounts{}, err
+	}
+	hourly, err := repo.CountUsersByRegisterIP(ctx, registerIP, hourlySince)
+	if err != nil {
+		return RegistrationIPCounts{}, err
+	}
+	return RegistrationIPCounts{Hourly: hourly, Quota: quota}, nil
 }
 
 // validateRegistrationIPQuota 在注册预检阶段拦截同一 IP 在 6 小时与 3 天滚动窗口内超额的注册请求。
@@ -1570,7 +1635,7 @@ func (s *AuthService) validateRegistrationIPQuota(ctx context.Context, registerI
 	}
 	registerIP = strings.TrimSpace(registerIP)
 	if limit > 0 {
-		count, err := repo.CountUsersByRegisterIP(ctx, registerIP, since)
+		count, err := s.registrationIPQuotaCount(ctx, registerIP)
 		if err != nil {
 			logger.LegacyPrintf("service.auth", "[Auth] Failed to count registrations by IP %s: %v", registerIP, err)
 			return ErrServiceUnavailable
@@ -1592,6 +1657,19 @@ func (s *AuthService) validateRegistrationIPQuota(ctx context.Context, registerI
 		}
 	}
 	return nil
+}
+
+// registrationIPQuotaCount 优先复用请求上下文里 handler 已算好的双窗口计数（小时限流 + 配额一次 SQL），
+// 上下文没有时才单独查一次库。
+func (s *AuthService) registrationIPQuotaCount(ctx context.Context, registerIP string) (int, error) {
+	if cached, ok := registrationIPCountsFromContext(ctx, registerIP); ok {
+		return cached.Quota, nil
+	}
+	counts, err := s.CountRegistrationIPWindows(ctx, registerIP)
+	if err != nil {
+		return 0, err
+	}
+	return counts.Quota, nil
 }
 
 func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, user *User) error {

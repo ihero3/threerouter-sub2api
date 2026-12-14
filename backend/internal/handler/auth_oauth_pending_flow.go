@@ -1783,7 +1783,7 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 	if !ok {
 		return
 	}
-	if !h.enforceRegistrationIPHourlyRisk(c, clientIP) {
+	if registrationCtx, ok = h.enforceRegistrationIPHourlyRisk(registrationCtx, c, clientIP); !ok {
 		return
 	}
 	if err := h.authService.CheckRegistrationIPConsistency(c.Request.Context(), email, clientIP); err != nil {

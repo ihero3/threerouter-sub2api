@@ -23,6 +23,8 @@ import (
 //   2026-12-04 起 B4（注册 IP 关联）与本服务合并为统一内核：
 //   打标、扣费、豁免全部由 IPConsistencyService.MarkIPClusterAbuse 统一处理，
 //   共用幂等键 ipguard:ip-cluster-penalty:<userID>，消除重复扣费。
+//   2026-12-14 起两档合并为一次查询：只扫一次 10 天窗口，用条件聚合同时算出
+//   24h 与 10d 两档人数，避免每轮两条全表扫描。
 //
 // 阈值：
 //   - 快速档 sharedIPRiskShortMinUsers = 3 / 1 天；长期档 sharedIPRiskMinUsers = 5 / 10 天。
@@ -55,10 +57,10 @@ const (
 	sharedIPRiskReason = "shared_ip_abuse"
 )
 
-// SharedIPUserLister 查出命中共享 IP 风险的用户 ID 集合（由 *usageLogRepository 实现）。
-// B4/B5 统一使用合并口径（注册 IP + 使用 IP）。
+// SharedIPUserLister 一次扫描返回快速档与长期档命中的用户 ID 集合（由 *usageLogRepository 实现）。
+// B4/B5 统一使用合并口径（注册 IP + 使用 IP）；两档共用同一次 10 天窗口扫描。
 type SharedIPUserLister interface {
-	ListUserIDsBySharedIPAnySource(ctx context.Context, minUsers int, window time.Duration) ([]int64, error)
+	ListSharedIPRiskCandidates(ctx context.Context, shortMin int, shortWindow time.Duration, longMin int, longWindow time.Duration) (shortIDs, longIDs []int64, err error)
 }
 
 // SharedIPRiskScanService 周期扫描服务。
@@ -140,20 +142,20 @@ func (s *SharedIPRiskScanService) runOnce() {
 	}
 	defer release()
 
-	// 快速档：1 天 ≥3 用户 → 统一内核处置（suspect + 扣费 + 邮件）。
-	s.scanTier(ctx, sharedIPRiskShortMinUsers, sharedIPRiskShortWindow, "short")
-	// 长期档：10 天 ≥5 用户 → 统一内核处置。
-	s.scanTier(ctx, sharedIPRiskMinUsers, sharedIPRiskWindow, "long")
-}
-
-// scanTier 跑单档扫描：查命中用户（注册 IP + 使用 IP 合并口径）→ 统一内核处置。
-// 打标、扣费、豁免全部由 IPConsistencyService.MarkIPClusterAbuse 统一处理。
-func (s *SharedIPRiskScanService) scanTier(ctx context.Context, minUsers int, window time.Duration, tier string) {
-	ids, err := s.userLister.ListUserIDsBySharedIPAnySource(ctx, minUsers, window)
+	// 单次查询同时算出快速档（1 天 ≥3）与长期档（10 天 ≥5），只扫一次 10 天窗口。
+	shortIDs, longIDs, err := s.userLister.ListSharedIPRiskCandidates(ctx,
+		sharedIPRiskShortMinUsers, sharedIPRiskShortWindow,
+		sharedIPRiskMinUsers, sharedIPRiskWindow)
 	if err != nil {
-		slog.Warn("shared ip risk scan: list users failed", "audit", true, "tier", tier, "error", err)
+		slog.Warn("shared ip risk scan: list candidates failed", "audit", true, "error", err)
 		return
 	}
+	s.markTier(ctx, shortIDs, "short", sharedIPRiskShortMinUsers, sharedIPRiskShortWindow)
+	s.markTier(ctx, longIDs, "long", sharedIPRiskMinUsers, sharedIPRiskWindow)
+}
+
+// markTier 处置单档命中用户（打标、扣费、豁免全部由 MarkIPClusterAbuse 统一处理）。
+func (s *SharedIPRiskScanService) markTier(ctx context.Context, ids []int64, tier string, minUsers int, window time.Duration) {
 	if len(ids) == 0 {
 		return
 	}

@@ -236,14 +236,17 @@ func (h *AuthHandler) validateClickCaptchaForEmailSending(c *gin.Context, token,
 	return h.clickCaptcha.ClaimTokenSendQuota(c.Request.Context(), token, email, ipHash, ipHash)
 }
 
-// enforceRegistrationIPHourlyRisk 同一 IP 1 小时内的注册数上限（默认 8，可在后台配置），
-// 超出后直接拦截后续注册与发码请求。统计失败时放行，避免误伤正常用户。
-func (h *AuthHandler) enforceRegistrationIPHourlyRisk(c *gin.Context, clientIP string) bool {
+// enforceRegistrationIPHourlyRisk 同一 IP 1 小时内的注册数上限（默认 3，可在后台配置），
+// 超出后直接拦截后续注册与发码请求。统计失败时退化为进程内固定窗口，避免给机器人空窗。
+//
+// 返回的 ctx 携带本次「小时 + 配额」双窗口计数：同一次请求内注册服务的 6 小时配额预检
+// 直接复用，不再重复查库；建号事务内的并发复查仍然保留。
+func (h *AuthHandler) enforceRegistrationIPHourlyRisk(ctx context.Context, c *gin.Context, clientIP string) (context.Context, bool) {
 	if h == nil || h.authService == nil {
-		return true
+		return ctx, true
 	}
-	limit := h.authService.GetRegistrationIPHourlyLimit(c.Request.Context())
-	count, err := h.authService.CountRecentRegistrationsByIP(c.Request.Context(), clientIP)
+	limit := h.authService.GetRegistrationIPHourlyLimit(ctx)
+	counts, err := h.authService.CountRegistrationIPWindows(ctx, clientIP)
 	if err != nil {
 		// 计数存储故障时不再全放行：退化为进程内固定窗口，宁可保守也不给机器人空窗。
 		slog.Warn("[Register] count recent registrations by IP failed, using local fallback", "ip", clientIP, "error", err)
@@ -254,15 +257,15 @@ func (h *AuthHandler) enforceRegistrationIPHourlyRisk(c *gin.Context, clientIP s
 		})
 		if !h.registrationIPHourlyFallback.Allow("registration-ip-hourly:"+clientIP, limit, time.Hour, time.Now()) {
 			response.ErrorFrom(c, service.ErrRegistrationIPHourlyLimit)
-			return false
+			return ctx, false
 		}
-		return true
+		return ctx, true
 	}
-	if count >= limit {
+	if counts.Hourly >= limit {
 		response.ErrorFrom(c, service.ErrRegistrationIPHourlyLimit)
-		return false
+		return ctx, false
 	}
-	return true
+	return service.WithRegistrationIPCounts(ctx, clientIP, counts), true
 }
 
 // registrationDeviceFingerprintContext 生成服务端设备指纹、执行同设备注册数预检，
@@ -364,7 +367,8 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if !h.enforceRegistrationIPHourlyRisk(c, clientIP) {
+	// 与注册服务的 6 小时配额共用这一次双窗口计数查询。
+	if registrationCtx, ok = h.enforceRegistrationIPHourlyRisk(registrationCtx, c, clientIP); !ok {
 		return
 	}
 
@@ -458,7 +462,8 @@ func (h *AuthHandler) SendVerifyCode(c *gin.Context) {
 
 	// 同一 IP 1 小时内注册超过上限时不再下发验证码。放在发码额度绑定之前：
 	// 被风控拦截的请求不该白白占掉 token 的邮箱额度。
-	if !h.enforceRegistrationIPHourlyRisk(c, clientIP) {
+	// 发码路径后续不再做配额预检，上下文里的双窗口计数无需继续传递。
+	if _, ok := h.enforceRegistrationIPHourlyRisk(c.Request.Context(), c, clientIP); !ok {
 		return
 	}
 

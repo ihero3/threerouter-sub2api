@@ -9,37 +9,51 @@ import (
 
 // ---------------- 共享 IP 风险扫描单测（不依赖 DB / Redis） ----------------
 
-// listCall 记录一次查询的参数，用于断言双档口径。
-type listCall struct {
-	minUsers int
-	window   time.Duration
+// candidateCall 记录一次查询的参数，用于断言「两档合并为单次扫描」。
+type candidateCall struct {
+	shortMin    int
+	shortWindow time.Duration
+	longMin     int
+	longWindow  time.Duration
 }
 
-// listResult 是 fake 按调用顺序吐出的结果（runOnce 固定先快速档后长期档）。
-type listResult struct {
-	ids []int64
-	err error
+// candidateResult 是 fake 按调用顺序吐出的双档结果（runOnce 现在只查一次）。
+type candidateResult struct {
+	shortIDs []int64
+	longIDs  []int64
+	err      error
 }
 
 type fakeSharedIPLister struct {
-	queue []listResult
-	calls []listCall
+	queue []candidateResult
+	calls []candidateCall
 }
 
-func (f *fakeSharedIPLister) ListUserIDsBySharedIPAnySource(_ context.Context, minUsers int, window time.Duration) ([]int64, error) {
-	f.calls = append(f.calls, listCall{minUsers: minUsers, window: window})
+func (f *fakeSharedIPLister) ListSharedIPRiskCandidates(
+	_ context.Context,
+	shortMin int,
+	shortWindow time.Duration,
+	longMin int,
+	longWindow time.Duration,
+) ([]int64, []int64, error) {
+	f.calls = append(f.calls, candidateCall{
+		shortMin:    shortMin,
+		shortWindow: shortWindow,
+		longMin:     longMin,
+		longWindow:  longWindow,
+	})
 	if len(f.queue) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	r := f.queue[0]
 	f.queue = f.queue[1:]
-	return r.ids, r.err
+	return r.shortIDs, r.longIDs, r.err
 }
 
 // fakeClusterMarker 记录 MarkIPClusterAbuse 的调用。
 type fakeClusterMarker struct {
-	mu     sync.Mutex
-	calls  []clusterMarkCall
+	mu    sync.Mutex
+	calls []clusterMarkCall
 }
 
 type clusterMarkCall struct {
@@ -61,25 +75,27 @@ func (f *fakeClusterMarker) snapshot() []clusterMarkCall {
 	return out
 }
 
-// TestSharedIPScan_DoubleTierQueryParams 锁死双档口径：先查 1 天 ≥3（快速档），
-// 再查 10 天 ≥5（长期档）。改口径必须有意为之并同步本测试。
-func TestSharedIPScan_DoubleTierQueryParams(t *testing.T) {
-	lister := &fakeSharedIPLister{queue: []listResult{{}, {}}}
+// TestSharedIPScan_SingleQueryDoubleTierParams 锁死「两档合并为一次查询」：
+// 只扫一次 10 天窗口，快速档 1 天 ≥3、长期档 10 天 ≥5 作为参数传入。
+// 改口径必须有意为之并同步本测试。
+func TestSharedIPScan_SingleQueryDoubleTierParams(t *testing.T) {
+	lister := &fakeSharedIPLister{queue: []candidateResult{{}}}
 	marker := &fakeClusterMarker{}
 	svc := NewSharedIPRiskScanService(lister, marker)
 
 	svc.runOnce()
 
-	if len(lister.calls) != 2 {
-		t.Fatalf("expected 2 tier queries, got %d", len(lister.calls))
+	if len(lister.calls) != 1 {
+		t.Fatalf("expected exactly 1 merged query, got %d", len(lister.calls))
 	}
-	if lister.calls[0].minUsers != sharedIPRiskShortMinUsers || lister.calls[0].window != sharedIPRiskShortWindow {
+	call := lister.calls[0]
+	if call.shortMin != sharedIPRiskShortMinUsers || call.shortWindow != sharedIPRiskShortWindow {
 		t.Fatalf("short tier = %d/%s, want %d/%s",
-			lister.calls[0].minUsers, lister.calls[0].window, sharedIPRiskShortMinUsers, sharedIPRiskShortWindow)
+			call.shortMin, call.shortWindow, sharedIPRiskShortMinUsers, sharedIPRiskShortWindow)
 	}
-	if lister.calls[1].minUsers != sharedIPRiskMinUsers || lister.calls[1].window != sharedIPRiskWindow {
+	if call.longMin != sharedIPRiskMinUsers || call.longWindow != sharedIPRiskWindow {
 		t.Fatalf("long tier = %d/%s, want %d/%s",
-			lister.calls[1].minUsers, lister.calls[1].window, sharedIPRiskMinUsers, sharedIPRiskWindow)
+			call.longMin, call.longWindow, sharedIPRiskMinUsers, sharedIPRiskWindow)
 	}
 }
 
@@ -115,9 +131,8 @@ func (f *fakeExemptionCheck) Invalidate(_ int64) {}
 
 // TestSharedIPScan_ShortTierMarksSuspect 快速档命中 → 统一内核处置（suspect + 扣费）。
 func TestSharedIPScan_ShortTierMarksSuspect(t *testing.T) {
-	lister := &fakeSharedIPLister{queue: []listResult{
-		{ids: []int64{1, 2, 3}}, // 快速档命中
-		{},                      // 长期档无命中
+	lister := &fakeSharedIPLister{queue: []candidateResult{
+		{shortIDs: []int64{1, 2, 3}}, // 快速档命中
 	}}
 	marker := &fakeClusterMarker{}
 	svc := newScanServiceForTest(lister, marker)
@@ -138,9 +153,8 @@ func TestSharedIPScan_ShortTierMarksSuspect(t *testing.T) {
 
 // TestSharedIPScan_LongTierMarksSuspect 长期档命中 → 统一内核处置。
 func TestSharedIPScan_LongTierMarksSuspect(t *testing.T) {
-	lister := &fakeSharedIPLister{queue: []listResult{
-		{},                   // 快速档无命中
-		{ids: []int64{7, 8}}, // 长期档命中
+	lister := &fakeSharedIPLister{queue: []candidateResult{
+		{longIDs: []int64{7, 8}}, // 长期档命中
 	}}
 	marker := &fakeClusterMarker{}
 	svc := newScanServiceForTest(lister, marker)
@@ -169,9 +183,8 @@ func TestSharedIPScan_NoCandidatesIsNoop(t *testing.T) {
 }
 
 func TestSharedIPScan_ListFailureIsNoop(t *testing.T) {
-	lister := &fakeSharedIPLister{queue: []listResult{
-		{err: context.DeadlineExceeded}, // 快速档查询失败
-		{},                              // 长期档仍执行
+	lister := &fakeSharedIPLister{queue: []candidateResult{
+		{err: context.DeadlineExceeded},
 	}}
 	marker := &fakeClusterMarker{}
 	svc := newScanServiceForTest(lister, marker)

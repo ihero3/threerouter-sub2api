@@ -375,7 +375,7 @@ func (h *AuthHandler) completeEmailOAuthRegistration(c *gin.Context, provider st
 	if !ok {
 		return
 	}
-	if !h.enforceRegistrationIPHourlyRisk(c, clientIP) {
+	if registrationCtx, ok = h.enforceRegistrationIPHourlyRisk(registrationCtx, c, clientIP); !ok {
 		return
 	}
 	if err := h.authService.CheckRegistrationIPConsistency(c.Request.Context(), strings.TrimSpace(session.ResolvedEmail), clientIP); err != nil {

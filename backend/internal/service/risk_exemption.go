@@ -43,6 +43,13 @@ type RiskExemptionRepository interface {
 	IsRiskExemptByID(ctx context.Context, id int64) (bool, error)
 }
 
+// RiskExemptionBatchRepository 批量豁免查询（由 *userRepository 实现，可选能力）。
+// 未实现时批量路径回退逐用户 IsRiskExemptByID。
+type RiskExemptionBatchRepository interface {
+	// ListRiskExemptUserIDs 返回 ids 中命中豁免的用户集合。
+	ListRiskExemptUserIDs(ctx context.Context, ids []int64) (map[int64]struct{}, error)
+}
+
 // RiskExemptionChecker 全局自动风控豁免检查器（并发安全）。
 type RiskExemptionChecker struct {
 	repo RiskExemptionRepository
@@ -112,6 +119,69 @@ func (c *RiskExemptionChecker) evictExpiredOrOverflowLocked() {
 		}
 		delete(c.cache, id)
 	}
+}
+
+// ExcludeExempt 批量返回未被豁免（仍需处置）的用户子集。
+// 先命中进程内缓存，未命中的用一条批量 SQL 查库并回填缓存；查询失败按「不豁免」
+// fail-open，与 IsExempt 的单用户语义完全一致。
+func (c *RiskExemptionChecker) ExcludeExempt(ctx context.Context, userIDs []int64) []int64 {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	if c == nil || c.repo == nil {
+		return userIDs
+	}
+
+	now := time.Now()
+	exempt := make(map[int64]bool, len(userIDs))
+	misses := make([]int64, 0, len(userIDs))
+
+	c.mu.RLock()
+	for _, id := range userIDs {
+		if id <= 0 {
+			continue
+		}
+		if entry, ok := c.cache[id]; ok && now.Before(entry.expiresAt) {
+			exempt[id] = entry.exempt
+			continue
+		}
+		misses = append(misses, id)
+	}
+	c.mu.RUnlock()
+
+	if len(misses) > 0 {
+		if batchRepo, ok := c.repo.(RiskExemptionBatchRepository); ok {
+			found, err := batchRepo.ListRiskExemptUserIDs(ctx, misses)
+			if err != nil {
+				slog.Warn("batch risk exemption check failed, fail-open to not exempt",
+					"audit", true, "users", len(misses), "error", err)
+			} else {
+				c.mu.Lock()
+				if len(c.cache)+len(misses) >= riskExemptionCacheMaxEntries {
+					c.evictExpiredOrOverflowLocked()
+				}
+				for _, id := range misses {
+					_, isExempt := found[id]
+					exempt[id] = isExempt
+					c.cache[id] = riskExemptionEntry{exempt: isExempt, expiresAt: now.Add(c.ttl)}
+				}
+				c.mu.Unlock()
+			}
+		} else {
+			for _, id := range misses {
+				exempt[id] = c.IsExempt(ctx, id)
+			}
+		}
+	}
+
+	out := make([]int64, 0, len(userIDs))
+	for _, id := range userIDs {
+		if id <= 0 || exempt[id] {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 // Invalidate 主动失效某用户的豁免缓存。管理端人工复核放行后调用，立即生效（工单标记不影响豁免）。

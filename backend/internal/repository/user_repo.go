@@ -45,6 +45,8 @@ type userRepository struct {
 
 var _ service.RedeemUserAdjustmentRepository = (*userRepository)(nil)
 var _ service.RegistrationIPQuotaRepository = (*userRepository)(nil)
+var _ service.RegistrationIPWindowCounter = (*userRepository)(nil)
+var _ service.RiskExemptionBatchRepository = (*userRepository)(nil)
 var _ service.UserRiskReviewRepository = (*userRepository)(nil)
 var _ service.UserReviewMarkRepository = (*userRepository)(nil)
 var _ service.IPPenaltyRefundRepository = (*userRepository)(nil)
@@ -76,6 +78,52 @@ func (r *userRepository) CountUsersByEmailDomain(ctx context.Context, domain str
 // CountUsersByRegisterIP 统计同一注册 IP 在 since 之后创建的未删除用户（每日配额窗口）。
 func (r *userRepository) CountUsersByRegisterIP(ctx context.Context, ip string, since time.Time) (int, error) {
 	return countUsersByRegisterIPWithClient(ctx, clientFromContext(ctx, r.client), ip, since)
+}
+
+// countUsersByRegisterIPWindowsSQL 一条条件聚合同时算出小时窗口与配额窗口的注册数。
+// $1 注册 IP；$2 小时窗口起点；$3 较长窗口起点（须不晚于 $2）。
+// 谓词与 countUsersByRegisterIPWithClient 保持一致（含 register_ip 非空，以命中部分索引）。
+const countUsersByRegisterIPWindowsSQL = `
+SELECT
+    COUNT(*) FILTER (WHERE created_at >= $2) AS hourly_count,
+    COUNT(*) AS quota_count
+FROM users
+WHERE register_ip = $1
+  AND register_ip <> ''
+  AND deleted_at IS NULL
+  AND created_at >= $3
+`
+
+// CountUsersByRegisterIPWindows 一次查询同时返回同一 IP 在小时窗口与配额窗口内的注册数，
+// 供注册入口把「小时限流」和「6 小时配额」合并为一次数据库往返。
+// 并发兜底仍由建号事务内的 CreateWithRegistrationGuards 复查完成。
+func (r *userRepository) CountUsersByRegisterIPWindows(ctx context.Context, ip string, hourlySince, quotaSince time.Time) (int, int, error) {
+	if r.sql == nil {
+		return 0, 0, fmt.Errorf("sql executor is not configured")
+	}
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return 0, 0, nil
+	}
+	if quotaSince.After(hourlySince) {
+		quotaSince = hourlySince
+	}
+	rows, err := r.sql.QueryContext(ctx, countUsersByRegisterIPWindowsSQL, ip, hourlySince, quotaSince)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, 0, err
+		}
+		return 0, 0, nil
+	}
+	var hourly, quota int
+	if err := rows.Scan(&hourly, &quota); err != nil {
+		return 0, 0, err
+	}
+	return hourly, quota, rows.Err()
 }
 
 // ListUserIDsByRegisterIP 返回同一注册 IP 在 since 之后创建的未删除用户 ID 列表。
@@ -1660,6 +1708,43 @@ SELECT EXISTS (
       AND order_type IN ('balance', 'subscription')
 )
 `
+
+// listRiskExemptUserIDsSQL 批量豁免查询：复核放行 ∪ 真实充值付费。
+// 条件与单用户版 isRiskExemptByIDSQL 完全一致，只是把 $1 换成 id 数组。
+const listRiskExemptUserIDsSQL = `
+SELECT DISTINCT user_id FROM user_risk_review_exemptions WHERE user_id = ANY($1)
+UNION
+SELECT DISTINCT user_id FROM payment_orders
+WHERE user_id = ANY($1)
+  AND paid_at IS NOT NULL
+  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
+  AND order_type IN ('balance', 'subscription')
+`
+
+// ListRiskExemptUserIDs 批量返回 ids 中命中自动风控豁免的用户集合。
+// 供团伙风控批量处置使用：一次查询替代逐用户往返。
+func (r *userRepository) ListRiskExemptUserIDs(ctx context.Context, ids []int64) (map[int64]struct{}, error) {
+	if r.sql == nil {
+		return nil, fmt.Errorf("sql executor is not configured")
+	}
+	exempt := make(map[int64]struct{}, len(ids))
+	if len(ids) == 0 {
+		return exempt, nil
+	}
+	rows, err := r.sql.QueryContext(ctx, listRiskExemptUserIDsSQL, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		exempt[id] = struct{}{}
+	}
+	return exempt, rows.Err()
+}
 
 // IsRiskExemptByID 查询用户是否命中自动风控豁免（复核放行 / 充值付费）。
 // 由 service 层的 RiskExemptionChecker 调用并缓存，避免鉴权热路径每次查库。

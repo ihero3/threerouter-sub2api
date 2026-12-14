@@ -299,6 +299,12 @@ type RegistrationIPQuotaRepository interface {
 	CreateWithRegistrationGuards(ctx context.Context, user *User, guard RegistrationCreateGuard) error
 }
 
+// RegistrationIPWindowCounter 一次查询同时返回小时窗口与配额窗口的注册数
+// （由 *userRepository 实现）。未实现时注册路径回退为两个单窗口查询。
+type RegistrationIPWindowCounter interface {
+	CountUsersByRegisterIPWindows(ctx context.Context, ip string, hourlySince, quotaSince time.Time) (hourly int, quota int, err error)
+}
+
 // RegistrationIPLister 返回同一注册 IP 在窗口内关联的用户 ID 列表（由 *userRepository 实现）。
 // 供注册 IP 关联规则的回溯补打标使用；独立窄接口避免测试桩被迫实现。
 type RegistrationIPLister interface {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -91,6 +92,15 @@ const (
 	// ipClusterAbusePenaltyKeyPrefix 「IP → 多账号」团伙风险的统一扣减幂等键。
 	// B4（注册 IP 关联）与 B5（共享 IP 扫描）共用此键，24h 冷却内只扣一次、只发一封邮件。
 	ipClusterAbusePenaltyKeyPrefix = "ipguard:ip-cluster-penalty:"
+	// ipClusterAbuseBatchSize 单批处置的用户上限：限制单条批量 SQL 与并发处罚规模，
+	// 超出部分按批滚动处理，避免一次扫描把 DB / SMTP 打满。
+	ipClusterAbuseBatchSize = 200
+	// ipClusterAbusePenaltyConcurrency 批量处罚的并发上限（每条处罚含余额写入与 SMTP 发信）。
+	ipClusterAbusePenaltyConcurrency = 8
+	// ipClusterAbusePenaltyTimeout 单批处罚的整体超时；批量远大于单账号的 15s。
+	ipClusterAbusePenaltyTimeout = 3 * time.Minute
+	// ipClusterAbuseAsyncTimeout 异步存量回溯处置的整体超时。
+	ipClusterAbuseAsyncTimeout = 5 * time.Minute
 	// ipInviterFirstUseEvalGatePrefix 被邀请人首用评估的一次性门控键：每个被邀请人
 	// 只评估一次邀请人（注册时不再即时评估，见 2026-11-23 拍板）。TTL 取 30 天，
 	// 足够覆盖「首用」语义；评估/处罚失败不重复触发，fail-open 不阻断请求。
@@ -487,35 +497,180 @@ type IPClusterAbuseMarker interface {
 	MarkIPClusterAbuse(ctx context.Context, userIDs []int64, reason string)
 }
 
+// NewUserRiskBatchMarker 批量写同一等级风险标记的能力（由 *AffiliateService 实现）。
+// 未实现时回退逐用户 MarkUserRisk，保证旧测试桩与旧装配仍可用。
+type NewUserRiskBatchMarker interface {
+	MarkUserRiskBatch(ctx context.Context, userIDs []int64, level string, reasons []string)
+}
+
+// RiskExemptionBatchCheck 批量豁免判断能力（由 *RiskExemptionChecker 实现）。
+// 未实现时回退逐用户 IsExempt，语义保持一致。
+type RiskExemptionBatchCheck interface {
+	// ExcludeExempt 返回 userIDs 中未被豁免（仍需处置）的子集。
+	ExcludeExempt(ctx context.Context, userIDs []int64) []int64
+}
+
 // MarkIPClusterAbuse 是「IP → 多账号」团伙风险的统一处置内核（B4/B5 合并）。
 //
-// 对每个命中用户依次执行：
-//  1. 豁免检查（付费 / 人工复核放行 → 跳过）；
-//  2. 打 suspect 标记（MarkUserRisk，只升不降）；
-//  3. 扣费到 floor + 邮件（统一幂等键 ipguard:ip-cluster-penalty:<userID>，24h 冷却）。
+// 批量语义（避免逐用户往返）：
+//  1. 去重后按 ipClusterAbuseBatchSize 分批，单批上限避免超大 SQL 与并发爆发；
+//  2. 每批一次性排除豁免用户（进程内缓存 + 单条批量 SQL）；
+//  3. 每批一次批量写入 suspect（只升不降）；
+//  4. 每批只起一个后台 goroutine，内部按 ipClusterAbusePenaltyConcurrency 并发扣费 + 邮件，
+//     统一幂等键 ipguard:ip-cluster-penalty:<userID> 保证 24h 冷却内只扣一次。
 //
-// 统一幂等键消除 B4/B5 重复扣费；豁免检查收敛至此，不再分散到各调用方。
+// 同步执行，供需要立即生效的调用方（注册新号）使用。
 func (s *IPConsistencyService) MarkIPClusterAbuse(ctx context.Context, userIDs []int64, reason string) {
-	if s == nil || len(userIDs) == 0 {
+	if s == nil {
+		return
+	}
+	s.applyIPClusterAbuse(ctx, userIDs, reason)
+}
+
+// MarkIPClusterAbuseAsync 异步处置（存量账号回溯补打标），不阻塞注册 / 扫描主循环。
+// 客户端断连不影响处置完成（context.WithoutCancel）。
+func (s *IPConsistencyService) MarkIPClusterAbuseAsync(ctx context.Context, userIDs []int64, reason string) {
+	if s == nil {
+		return
+	}
+	ids := normalizeIPClusterAbuseUserIDs(userIDs)
+	if len(ids) == 0 {
+		return
+	}
+	go func() {
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ipClusterAbuseAsyncTimeout)
+		defer cancel()
+		s.applyIPClusterAbuse(bgCtx, ids, reason)
+	}()
+}
+
+func (s *IPConsistencyService) applyIPClusterAbuse(ctx context.Context, userIDs []int64, reason string) {
+	ids := normalizeIPClusterAbuseUserIDs(userIDs)
+	if len(ids) == 0 {
 		return
 	}
 	settings := *DefaultIPConsistencySettings()
 	if s.settingsProvider != nil {
 		settings = s.settingsProvider.GetIPConsistencySettingsCached(ctx)
 	}
-	for _, userID := range userIDs {
-		if userID <= 0 {
+	for start := 0; start < len(ids); start += ipClusterAbuseBatchSize {
+		end := start + ipClusterAbuseBatchSize
+		if end > len(ids) {
+			end = len(ids)
+		}
+		batch := s.excludeExempt(ctx, ids[start:end])
+		if len(batch) == 0 {
 			continue
 		}
-		if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(ctx, userID) {
-			continue
-		}
-		if s.newUserRiskMarker != nil {
-			s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{reason})
-		}
-		s.scheduleBalancePenaltyWithKey(ctx, userID, settings.BalancePenaltyFloor,
-			settings.PenaltyNotifyEmail, ipClusterAbusePenaltyKeyPrefix+fmt.Sprintf("%d", userID))
+		s.markClusterSuspects(ctx, batch, reason)
+		s.scheduleClusterAbusePenalties(ctx, batch, settings.BalancePenaltyFloor, settings.PenaltyNotifyEmail)
 	}
+}
+
+// normalizeIPClusterAbuseUserIDs 去重并过滤非法 ID，保持首次出现顺序。
+func normalizeIPClusterAbuseUserIDs(userIDs []int64) []int64 {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{}, len(userIDs))
+	out := make([]int64, 0, len(userIDs))
+	for _, id := range userIDs {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+// excludeExempt 批量排除豁免用户；优先走批量接口，未实现时回退逐用户判断。
+func (s *IPConsistencyService) excludeExempt(ctx context.Context, userIDs []int64) []int64 {
+	if s.exemptionChecker == nil {
+		return userIDs
+	}
+	if batch, ok := s.exemptionChecker.(RiskExemptionBatchCheck); ok {
+		return batch.ExcludeExempt(ctx, userIDs)
+	}
+	out := make([]int64, 0, len(userIDs))
+	for _, id := range userIDs {
+		if s.exemptionChecker.IsExempt(ctx, id) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// markClusterSuspects 批量写入 suspect；未实现批量接口时回退逐用户写入。
+func (s *IPConsistencyService) markClusterSuspects(ctx context.Context, userIDs []int64, reason string) {
+	if s.newUserRiskMarker == nil || len(userIDs) == 0 {
+		return
+	}
+	if batch, ok := s.newUserRiskMarker.(NewUserRiskBatchMarker); ok {
+		batch.MarkUserRiskBatch(ctx, userIDs, AffiliateRiskLevelSuspect, []string{reason})
+		logRiskMarkEvent(ctx, true, "users marked suspect: ip cluster abuse",
+			"users", len(userIDs), "reason", reason)
+		return
+	}
+	for _, userID := range userIDs {
+		s.newUserRiskMarker.MarkUserRisk(ctx, userID, AffiliateRiskLevelSuspect, []string{reason})
+	}
+}
+
+// scheduleClusterAbusePenalties 为一个批次统一调度扣费：只起一个后台 goroutine，
+// 内部按并发上限执行，避免「候选人数 = goroutine 数」的瞬时爆发。
+func (s *IPConsistencyService) scheduleClusterAbusePenalties(ctx context.Context, userIDs []int64, floor float64, notify bool) {
+	if len(userIDs) == 0 {
+		return
+	}
+	if s.penalty == nil || s.penaltyLocker == nil {
+		slog.Warn("ip cluster penalty skipped: penalty dependencies not wired",
+			"audit", true, "users", len(userIDs))
+		return
+	}
+	penalty := s.penalty
+	locker := s.penaltyLocker
+	go func() {
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ipClusterAbusePenaltyTimeout)
+		defer cancel()
+		sem := make(chan struct{}, ipClusterAbusePenaltyConcurrency)
+		var wg sync.WaitGroup
+		for _, userID := range userIDs {
+			key := ipClusterAbusePenaltyKeyPrefix + fmt.Sprintf("%d", userID)
+			claimed, err := locker.TryClaimPenalty(bgCtx, key, ipConsistencyPenaltyCooldown)
+			if err != nil {
+				// 锁不可用时不处罚（fail-open），下次扫描仍有机会重试。
+				slog.Warn("ip cluster penalty claim failed", "user_id", userID, "error", err)
+				continue
+			}
+			if !claimed {
+				continue // 冷却期内已处罚过
+			}
+			sem <- struct{}{}
+			wg.Add(1)
+			go func(userID int64, key string) {
+				defer wg.Done()
+				defer func() { <-sem }()
+				if err := penalty.ApplyIPBalancePenalty(bgCtx, userID, floor, IPAbnormalityMessage, notify); err != nil {
+					slog.Error("ip cluster penalty failed",
+						"audit", true, "user_id", userID, "error", err)
+					// 与单用户调度一致：余额/流水失败释放锁以便重试；释放用独立 context，
+					// bgCtx 可能刚好因整体超时被取消。
+					releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 3*time.Second)
+					defer releaseCancel()
+					if releaseErr := locker.ReleasePenalty(releaseCtx, key); releaseErr != nil {
+						slog.Warn("ip cluster penalty lock release failed",
+							"user_id", userID, "error", releaseErr)
+					}
+				}
+			}(userID, key)
+		}
+		wg.Wait()
+	}()
 }
 
 // EvaluateInviterRiskOnFirstUse 被邀请人首次调用 API 时的邀请人风险评估（用户拍板 2026-11-23）。

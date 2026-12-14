@@ -6,70 +6,110 @@ import (
 	"time"
 )
 
-// sharedIPAnySourceUserIDsSQL 合并「注册 IP」与「使用 IP」两个维度，查出命中共享 IP 风险的用户 ID。
+// sharedIPRiskCandidatesSQL 单次扫描同时判定「快速档」与「长期档」，只扫一次最长窗口。
 //
 // B4（注册 IP 关联）与 B5（共享 IP 扫描）的统一查询口径：
 //   - 注册维度：users.register_ip（窗口内注册的新号）
 //   - 使用维度：usage_logs.ip_address（窗口内有 API 调用的账号）
-//   - UNION ALL 合并后按 IP 分组，任一维度达到阈值即命中
+//   - UNION ALL 合并后按 IP 聚合，两档各自统计不同用户数
 //
-// 参数：
-//   - $1: 最少不同用户数（阈值）
-//   - $2: 统计时间窗口起点
-const sharedIPAnySourceUserIDsSQL = `
+// 两档口径（用户拍板 2026-11-20；2026-12-14 合并为单条条件聚合）：
+//   - 快速档：$2 之后同 IP ≥ $1 个用户（默认 24h ≥3，抓短时间批量注册的团伙）
+//   - 长期档：$4 之后同 IP ≥ $3 个用户（默认 10d ≥5，与管理端展示口径一致）
+//
+// recent 只物化一次 10 天窗口；ip_stats 用条件聚合同时算出两档人数，避免两条全表扫描。
+// 返回行带 short_tier 标记，供调用方分别记录档位；两档用户集合按各自窗口过滤，
+// 不会把快速档用户按 10 天窗口额外扩大处置范围。
+const sharedIPRiskCandidatesSQL = `
 WITH recent AS MATERIALIZED (
-    SELECT id AS user_id, register_ip AS ip_address
+    SELECT id AS user_id, register_ip AS ip_address, created_at
     FROM users
     WHERE register_ip IS NOT NULL
       AND register_ip <> ''
       AND deleted_at IS NULL
-      AND created_at >= $2
+      AND created_at >= $4
     UNION ALL
-    SELECT DISTINCT user_id, ip_address
+    SELECT user_id, ip_address, MAX(created_at) AS created_at
     FROM usage_logs
     WHERE ip_address IS NOT NULL
       AND ip_address <> ''
-      AND created_at >= $2
+      AND created_at >= $4
+    GROUP BY user_id, ip_address
 ),
-shared_ips AS (
-    SELECT ip_address
+ip_stats AS (
+    SELECT ip_address,
+           COUNT(DISTINCT user_id) FILTER (WHERE created_at >= $2) AS short_users,
+           COUNT(DISTINCT user_id) AS long_users
     FROM recent
     GROUP BY ip_address
-    HAVING COUNT(DISTINCT user_id) >= $1
+    HAVING COUNT(DISTINCT user_id) FILTER (WHERE created_at >= $2) >= $1
+        OR COUNT(DISTINCT user_id) >= $3
 )
-SELECT DISTINCT r.user_id
+SELECT DISTINCT r.user_id, TRUE AS short_tier
 FROM recent r
-JOIN shared_ips s ON s.ip_address = r.ip_address
+JOIN ip_stats s ON s.ip_address = r.ip_address
 JOIN users u ON u.id = r.user_id
-WHERE u.deleted_at IS NULL
+WHERE s.short_users >= $1
+  AND r.created_at >= $2
+  AND u.deleted_at IS NULL
+UNION
+SELECT DISTINCT r.user_id, FALSE AS short_tier
+FROM recent r
+JOIN ip_stats s ON s.ip_address = r.ip_address
+JOIN users u ON u.id = r.user_id
+WHERE s.long_users >= $3
+  AND u.deleted_at IS NULL
 `
 
-// ListUserIDsBySharedIPAnySource 返回命中共享 IP 风险的用户 ID 集合（注册 IP + 使用 IP 合并口径）。
-// minUsers 是阈值，window 是统计窗口。B4/B5 统一使用此查询。
-func (r *usageLogRepository) ListUserIDsBySharedIPAnySource(ctx context.Context, minUsers int, window time.Duration) ([]int64, error) {
+// ListSharedIPRiskCandidates 一次查询返回快速档与长期档命中的用户 ID。
+// shortIDs 对应 24h 窗口内的命中用户，longIDs 对应长期窗口内的全部关联用户；
+// 同一用户可能同时出现在两档（处置内核会去重并共用幂等键）。
+func (r *usageLogRepository) ListSharedIPRiskCandidates(
+	ctx context.Context,
+	shortMin int,
+	shortWindow time.Duration,
+	longMin int,
+	longWindow time.Duration,
+) ([]int64, []int64, error) {
 	if r == nil || r.sql == nil {
-		return nil, fmt.Errorf("sql executor is not configured")
+		return nil, nil, fmt.Errorf("sql executor is not configured")
 	}
-	if minUsers < 2 {
-		minUsers = 2
+	if shortMin < 2 {
+		shortMin = 2
 	}
-	if window <= 0 {
-		window = 10 * 24 * time.Hour
+	if longMin < shortMin {
+		longMin = shortMin
 	}
-	since := time.Now().Add(-window)
-	rows, err := r.sql.QueryContext(ctx, sharedIPAnySourceUserIDsSQL, minUsers, since)
+	if shortWindow <= 0 {
+		shortWindow = 24 * time.Hour
+	}
+	if longWindow < shortWindow {
+		longWindow = shortWindow
+	}
+	now := time.Now()
+	shortSince := now.Add(-shortWindow)
+	longSince := now.Add(-longWindow)
+
+	rows, err := r.sql.QueryContext(ctx, sharedIPRiskCandidatesSQL, shortMin, shortSince, longMin, longSince)
 	if err != nil {
-		return nil, fmt.Errorf("list user ids by shared ip any source: %w", err)
+		return nil, nil, fmt.Errorf("list shared ip risk candidates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	ids := make([]int64, 0)
+	var shortIDs, longIDs []int64
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		var (
+			id        int64
+			shortTier bool
+		)
+		if err := rows.Scan(&id, &shortTier); err != nil {
+			return nil, nil, err
 		}
-		ids = append(ids, id)
+		if shortTier {
+			shortIDs = append(shortIDs, id)
+			continue
+		}
+		longIDs = append(longIDs, id)
 	}
-	return ids, rows.Err()
+	return shortIDs, longIDs, rows.Err()
 }

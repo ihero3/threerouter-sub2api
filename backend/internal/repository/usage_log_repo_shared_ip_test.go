@@ -7,8 +7,8 @@ import (
 
 // 这些测试不依赖真实数据库：直接对 SQL 字符串做契约断言，锁住安全约束。
 
-func TestSharedIPAnySourceUserIDsSQL_Contracts(t *testing.T) {
-	sql := sharedIPAnySourceUserIDsSQL
+func TestSharedIPRiskCandidatesSQL_Contracts(t *testing.T) {
+	sql := sharedIPRiskCandidatesSQL
 	for _, want := range []string{
 		"WITH recent AS MATERIALIZED",
 		"UNION ALL",
@@ -16,21 +16,22 @@ func TestSharedIPAnySourceUserIDsSQL_Contracts(t *testing.T) {
 		"register_ip",
 		"usage_logs",
 		"ip_address",
-		"HAVING COUNT(DISTINCT user_id) >= $1",
-		"SELECT DISTINCT r.user_id",
+		"COUNT(DISTINCT user_id) FILTER (WHERE created_at >= $2)",
+		"HAVING COUNT(DISTINCT user_id) FILTER (WHERE created_at >= $2) >= $1",
+		"COUNT(DISTINCT user_id) >= $3",
 		"JOIN users u ON u.id = r.user_id",
-		"created_at >= $2",
+		"created_at >= $4",
 		"u.deleted_at IS NULL",
 		"ip_address <> ''",
 		"register_ip <> ''",
 	} {
 		if !strings.Contains(sql, want) {
-			t.Fatalf("shared IP any-source SQL missing %q", want)
+			t.Fatalf("shared IP candidates SQL missing %q", want)
 		}
 	}
-	// 阈值必须是参数而非硬编码，便于运营调整。
-	if !strings.Contains(sql, ">= $1") {
-		t.Fatal("min-users threshold must be parameterized ($1)")
+	// 两档阈值都必须是参数而非硬编码，便于运营调整。
+	if !strings.Contains(sql, ">= $1") || !strings.Contains(sql, ">= $3") {
+		t.Fatal("both tier thresholds must be parameterized ($1 / $3)")
 	}
 	// 必须是只读查询：绝不在这里写标记或扣钱。
 	upper := strings.ToUpper(sql)
@@ -50,10 +51,10 @@ func TestGetSharedUsageIPsSQLWindowIsTenDays(t *testing.T) {
 	}
 }
 
-func TestListUserIDsBySharedIPAnySource_NoExecutorReturnsError(t *testing.T) {
+func TestListSharedIPRiskCandidates_NoExecutorReturnsError(t *testing.T) {
 	// 无 sql 执行器时返回错误而不是 panic。
 	r := &usageLogRepository{}
-	if _, err := r.ListUserIDsBySharedIPAnySource(t.Context(), 0, 0); err == nil {
+	if _, _, err := r.ListSharedIPRiskCandidates(t.Context(), 0, 0, 0, 0); err == nil {
 		t.Fatal("expected error when sql executor is not configured")
 	}
 }
