@@ -1118,6 +1118,8 @@ export type OpsErrorListQueryParams = {
   phase?: string
   // 分类(用户侧粗分类码,如 auth/rate_limit/upstream),后端反查为 phase/type ANY 条件
   category?: string
+  // 排除指定 error_type（逗号分隔），如 region_blocked；用于隐藏预期拦截噪音
+  exclude_error_types?: string
   error_owner?: string
   error_source?: string
   resolved?: string

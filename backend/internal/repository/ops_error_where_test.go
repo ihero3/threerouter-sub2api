@@ -151,3 +151,15 @@ func TestBuildOpsErrorLogsWhere_UserOwnershipIsDirectOnly(t *testing.T) {
 		t.Fatalf("user ownership must not depend on deleted-key attribution: %s", where)
 	}
 }
+
+func TestBuildOpsErrorLogsWhere_ExcludeErrorTypes(t *testing.T) {
+	where, args := buildOpsErrorLogsWhere(&service.OpsErrorLogFilter{
+		ExcludeErrorTypes: []string{"region_blocked"},
+	})
+	if !strings.Contains(where, "COALESCE(e.error_type,'') <> ALL($") {
+		t.Fatalf("where missing exclude_error_types clause\nfull: %s", where)
+	}
+	if len(args) != 1 {
+		t.Fatalf("expected 1 arg, got %d", len(args))
+	}
+}

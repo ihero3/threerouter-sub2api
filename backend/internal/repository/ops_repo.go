@@ -1105,6 +1105,12 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 		args = append(args, pq.Array(filter.ErrorTypesAny))
 		clauses = append(clauses, "e.error_type = ANY($"+itoa(len(args))+")")
 	}
+	// 排除型过滤（region_blocked 等预期拦截）：COALESCE 避免 error_type 为 NULL 时
+	// 三值逻辑把整行过滤掉。
+	if len(filter.ExcludeErrorTypes) > 0 {
+		args = append(args, pq.Array(filter.ExcludeErrorTypes))
+		clauses = append(clauses, "COALESCE(e.error_type,'') <> ALL($"+itoa(len(args))+")")
+	}
 
 	return "WHERE " + strings.Join(clauses, " AND "), args
 }

@@ -80,6 +80,24 @@ func applyOpsErrorSortParams(c *gin.Context, filter *service.OpsErrorLogFilter) 
 	filter.SetSort(c.Query("sort_by"), c.Query("sort_order"))
 }
 
+// parseExcludeErrorTypes 解析 exclude_error_types（逗号分隔）。
+// 用于在「错误请求」列表中排除预期拦截（如 region_blocked），
+// 避免互联网背景流量淹没真正需要排查的错误；不传则不过滤。
+func parseExcludeErrorTypes(c *gin.Context) []string {
+	raw := strings.TrimSpace(c.Query("exclude_error_types"))
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if v := strings.TrimSpace(part); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // GET /api/v1/admin/ops/errors
 func (h *OpsHandler) GetErrorLogs(c *gin.Context) {
 	if h.opsService == nil {
@@ -133,6 +151,7 @@ func (h *OpsHandler) GetErrorLogs(c *gin.Context) {
 		filter.ErrorPhasesAny = phases
 		filter.ErrorTypesAny = types
 	}
+	filter.ExcludeErrorTypes = parseExcludeErrorTypes(c)
 
 	if platform := strings.TrimSpace(c.Query("platform")); platform != "" {
 		filter.Platform = platform
@@ -262,6 +281,7 @@ func (h *OpsHandler) ListRequestErrors(c *gin.Context) {
 		filter.ErrorPhasesAny = phases
 		filter.ErrorTypesAny = types
 	}
+	filter.ExcludeErrorTypes = parseExcludeErrorTypes(c)
 
 	if platform := strings.TrimSpace(c.Query("platform")); platform != "" {
 		filter.Platform = platform

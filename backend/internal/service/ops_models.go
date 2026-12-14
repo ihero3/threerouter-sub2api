@@ -154,6 +154,10 @@ type OpsErrorLogFilter struct {
 	ErrorPhasesAny []string
 	ErrorTypesAny  []string
 
+	// ExcludeErrorTypes 排除指定 error_type（如 region_blocked 这类预期拦截）。
+	// 「错误请求」页默认隐藏地区封禁噪音，需要时由前端显式关闭该排除。
+	ExcludeErrorTypes []string
+
 	// View controls error categorization for list endpoints.
 	// - errors: show actionable errors (exclude business-limited / 429 / 529)
 	// - excluded: only show excluded errors

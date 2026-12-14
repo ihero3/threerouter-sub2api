@@ -87,6 +87,21 @@
              直接隐藏筛选栏，避免摆一排不生效的控件；时间范围仍由顶部选择器控制 -->
         <UsageFilters v-if="activeTab !== 'ip-ranking'" v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-gray-100 dark:border-dark-700/50" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel">
           <template #after-reset>
+            <!-- 地区封禁是预期 403，默认隐藏，避免把真正的错误挤出视野 -->
+            <label
+              v-if="activeTab === 'errors'"
+              data-testid="usage-errors-show-region-blocked"
+              class="inline-flex cursor-pointer select-none items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-gray-500 transition-colors hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-700"
+              :title="t('usage.errors.showRegionBlockedHint')"
+            >
+              <input
+                v-model="showRegionBlockedErrors"
+                type="checkbox"
+                class="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+                @change="onShowRegionBlockedChange"
+              />
+              {{ t('usage.errors.showRegionBlocked') }}
+            </label>
             <!-- 外层 v-if 已排除 ip-ranking，此处只需排除 ranking -->
             <div v-if="activeTab !== 'ranking'" class="relative" ref="columnDropdownRef">
               <button
@@ -837,6 +852,8 @@ const errSortBy = ref('created_at')
 const errSortOrder = ref<'asc' | 'desc'>('desc')
 const showErrorModal = ref(false)
 const selectedErrorId = ref<number | null>(null)
+// 地区封禁（region_blocked）属于预期拦截，默认隐藏；勾选后才请求/展示。
+const showRegionBlockedErrors = ref(false)
 
 // 注意：'YYYY-MM-DDT00:00:00' 无时区后缀，按本地时区解析后再转 UTC——与页面其它日期处理语义一致，刻意如此，勿改成 'T00:00:00Z'
 const toRFC3339 = (d: string | undefined, endOfDay = false): string | undefined =>
@@ -858,6 +875,8 @@ const loadAdminErrors = async () => {
       model: filters.value.model || undefined,
       phase: filters.value.error_phase || undefined,
       category: filters.value.error_category || undefined,
+      // 默认排除地区封禁（预期 403），勾选「显示地区封禁」后才包含
+      exclude_error_types: showRegionBlockedErrors.value ? undefined : 'region_blocked',
       status_codes: filters.value.status_code != null ? String(filters.value.status_code) : undefined,
       sort_by: errSortBy.value,
       sort_order: errSortOrder.value,
@@ -880,6 +899,8 @@ const onErrSort = (sortBy: string, sortOrder: 'asc' | 'desc') => {
 }
 const onErrPage = (p: number) => { errPage.value = p; loadAdminErrors() }
 const onErrPageSize = (s: number) => { errPageSize.value = s; errPage.value = 1; loadAdminErrors() }
+// 切换「显示地区封禁」后重新拉第一页（仅错误请求 tab 生效）
+const onShowRegionBlockedChange = () => { errPage.value = 1; loadAdminErrors() }
 const openError = (id: number) => { selectedErrorId.value = id; showErrorModal.value = true }
 
 const showColumnDropdown = ref(false)
