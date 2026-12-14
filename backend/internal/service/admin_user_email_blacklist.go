@@ -107,5 +107,11 @@ func (s *adminServiceImpl) BatchDisableUsers(ctx context.Context, userIDs []int6
 		}
 	}
 	logger.LegacyPrintf("service.admin", "audit: batch disable users requested=%d disabled=%d", len(cleaned), len(disabled))
+	// 批量禁用同样要沉淀 IP：垃圾注册清理往往是批量的，漏掉这条路径 IP 库就建不起来。
+	if s.ipReputation != nil {
+		for _, userID := range disabled {
+			s.ipReputation.IngestUserNetworkAsync(ctx, userID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable)
+		}
+	}
 	return len(disabled), nil
 }

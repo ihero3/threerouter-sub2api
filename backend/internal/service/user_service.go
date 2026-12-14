@@ -416,8 +416,14 @@ type UserService struct {
 	settingRepo          SettingRepository
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCache         BillingCache
+	ipReputation         *IPReputationService
 	lastActiveTouchL1    sync.Map
 	lastActiveTouchSF    singleflight.Group
+}
+
+// SetIPReputationService 注入垃圾 IP 库服务（setter 注入，保持构造函数与测试桩兼容）。
+func (s *UserService) SetIPReputationService(ipReputation *IPReputationService) {
+	s.ipReputation = ipReputation
 }
 
 // NewUserService 创建用户服务实例
@@ -1321,6 +1327,10 @@ func (s *UserService) UpdateStatus(ctx context.Context, userID int64, status str
 	}
 	if s.authCacheInvalidator != nil {
 		s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
+	}
+	// 禁用即入库：把该账号用过的全部 IP 沉淀到垃圾 IP 库，阻断后续换号重注册。
+	if status == StatusDisabled && s.ipReputation != nil {
+		s.ipReputation.IngestUserNetworkAsync(ctx, userID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable)
 	}
 
 	return nil

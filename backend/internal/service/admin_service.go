@@ -727,6 +727,15 @@ type adminServiceImpl struct {
 	riskExemptionInvalidator RiskExemptionInvalidator
 	// 上游账号状态变更通知（可选依赖，未装配时不发送）
 	accountStatusNotifier AccountStatusChangeNotifier
+	// 垃圾 IP 库：管理员禁用用户时把该账号用过的 IP 入库（可选依赖）
+	ipReputation *IPReputationService
+}
+
+// SetIPReputationService 注入垃圾 IP 库服务（可选依赖，装配期调用一次）。
+// 与 SetRiskExemptionInvalidator 一样不加入 AdminService 大接口，避免所有测试桩都要实现；
+// wire_gen.go 用类型断言取到 *adminServiceImpl 后调用。
+func (s *adminServiceImpl) SetIPReputationService(svc *IPReputationService) {
+	s.ipReputation = svc
 }
 
 // SetAccountStatusNotifier 以窄接口形式注入通知能力（可选依赖，装配期调用一次）。

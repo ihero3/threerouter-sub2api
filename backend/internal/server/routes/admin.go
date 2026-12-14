@@ -315,6 +315,14 @@ func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers
 		risk.DELETE("/hashes", h.Admin.ContentModeration.DeleteFlaggedHash)
 		risk.DELETE("/hashes/all", h.Admin.ContentModeration.ClearFlaggedHashes)
 	}
+
+	// 垃圾 IP 库：禁用账号用过的 IP 的查询、人工放行与历史回溯。
+	riskIP := admin.Group("/risk/ip-blacklist")
+	{
+		riskIP.GET("", h.Admin.User.ListRiskIPBlacklist)
+		riskIP.POST("/backfill", h.Admin.User.BackfillRiskIPBlacklist)
+		riskIP.PATCH("/:ip", h.Admin.User.UpdateRiskIPBlacklist)
+	}
 }
 
 func registerAdminAPIKeyRoutes(admin *gin.RouterGroup, h *handler.Handlers) {

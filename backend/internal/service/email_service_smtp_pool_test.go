@@ -195,21 +195,31 @@ func TestSendEmail_RotationDisabledExcludesSingleAccount(t *testing.T) {
 	}
 }
 
-// TestSendEmail_RotationDisabledAndListEmptyErrors 锁死回落语义：
-// 开关关闭且列表没有可用账号时，直接报未配置，不得偷偷用被排除的单账号发信。
-func TestSendEmail_RotationDisabledAndListEmptyErrors(t *testing.T) {
+// TestSendEmail_RotationDisabledButListEmptyFallsBackToSingle 锁死回落语义（2026-12-14 修正）：
+//
+// 原断言是「开关关闭 + 列表为空 → 直接报未配置，不得用被排除的单账号发信」。
+// 这条规则直接造成了线上故障：smtp_accounts 被写成 []、smtp_single_in_rotation 变成
+// false 之后，smtp_host/username/password 全都配好也一律 ErrEmailNotConfigured，
+// 10 天内没有一封验证码发出去，注册链路彻底静默中断。
+//
+// 正确语义：「参与轮换」只决定轮换池非空时单账号要不要入池；池子为空时必须回落，
+// 因为「一个发信账号都没有」永远不是期望状态。
+func TestSendEmail_RotationDisabledButListEmptyFallsBackToSingle(t *testing.T) {
+	server, port := startSMTPPoolFakeServer(t)
 	repo := newSMTPPoolSettingRepo(t, nil, map[string]string{
 		SettingKeySMTPHost:             "127.0.0.1",
-		SettingKeySMTPPort:             "587",
+		SettingKeySMTPPort:             strconv.Itoa(port),
 		SettingKeySMTPUsername:         "primary@example.com",
 		SettingKeySMTPPassword:         "pw",
+		SettingKeySMTPFrom:             "primary@example.com",
 		SettingKeySMTPSingleInRotation: "false",
 	})
 	svc := NewEmailService(repo, nil)
 
 	err := svc.SendEmail(context.Background(), "user@example.com", "subject", "<p>body</p>")
 
-	require.ErrorIs(t, err, ErrEmailNotConfigured)
+	require.NoError(t, err, "轮换池为空时必须回落单账号，否则邮箱配好了也发不出信")
+	require.NotEmpty(t, server.senders(), "应当真的投递到单账号")
 }
 
 // smtpPoolFakeServer 是不 advertise STARTTLS 的最小明文 SMTP 服务器。
@@ -348,4 +358,51 @@ func TestSendEmail_FailsOverToPrimarySMTPAccount(t *testing.T) {
 	senders := server.senders()
 	require.Len(t, senders, 1, "应通过上方单账号投递一次")
 	require.Contains(t, senders[0], "primary@example.com")
+}
+
+// ---------------------------------------------------------------------------
+// 2026-12-14 线上故障回归。
+//
+// 现象：后台「SMTP 设置」单账号配置完整、Test Connection 显示成功，但真实发信
+// 一律失败，日志 47 次 EMAIL_NOT_CONFIGURED，10 天内没有一封验证码发出去。
+// 根因：smtp_accounts 被写成 []（一次批量设置保存把 299 项设置覆盖了），
+// 同时 smtp_single_in_rotation 变成 "false"，旧实现据此直接判定「邮件未配置」。
+//
+// 正确语义：「参与发信轮换」只决定轮换池非空时要不要把单账号并入池子；
+// 池子为空时必须回落到单账号，否则等于邮箱配好了却宣布没配。
+// ---------------------------------------------------------------------------
+
+func TestIsConfigured_EmptyPoolStillFallsBackToSingleAccount(t *testing.T) {
+	repo := newSMTPPoolSettingRepo(t, nil, map[string]string{
+		SettingKeySMTPHost:             "smtp.gmail.com",
+		SettingKeySMTPPort:             "587",
+		SettingKeySMTPUsername:         "ihero.cn@gmail.com",
+		SettingKeySMTPPassword:         "app-password",
+		SettingKeySMTPFrom:             "ihero.cn@gmail.com",
+		SettingKeySMTPSingleInRotation: "false",
+	})
+	svc := NewEmailService(repo, nil)
+
+	require.NoError(t, svc.IsConfigured(context.Background()),
+		"轮换池为空且单账号被排除出轮换时，只要单账号配置完整就必须判定为可用")
+}
+
+func TestIsConfigured_NoAccountsAtAll(t *testing.T) {
+	repo := newSMTPPoolSettingRepo(t, nil, map[string]string{
+		SettingKeySMTPSingleInRotation: "false",
+	})
+	svc := NewEmailService(repo, nil)
+
+	require.ErrorIs(t, svc.IsConfigured(context.Background()), ErrEmailNotConfigured,
+		"真的一个发信账号都没有时才允许判定为未配置")
+}
+
+func TestIsConfigured_EnabledPoolAccount(t *testing.T) {
+	listed := []SMTPAccountSetting{{
+		ID: "smtp-1", Host: "smtp.163.com", Port: 587,
+		Username: "ifuhai163@163.com", Password: "p", Enabled: true, DailyLimit: 500,
+	}}
+	svc := NewEmailService(newSMTPPoolSettingRepo(t, listed, map[string]string{}), nil)
+
+	require.NoError(t, svc.IsConfigured(context.Background()), "轮换池里有启用账号即视为已配置")
 }

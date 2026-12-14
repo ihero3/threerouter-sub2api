@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -79,4 +81,33 @@ func TestLookupTempMailMXCluster_InvalidEmailNoPanic(t *testing.T) {
 	hit, err = lookupTempMailMXCluster(context.Background(), "foo@")
 	require.False(t, hit)
 	require.NoError(t, err)
+}
+
+func TestTempMailMXCache(t *testing.T) {
+	tempMailMXCacheMu.Lock()
+	tempMailMXCache = make(map[string]tempMailMXCacheEntry, 4)
+	tempMailMXCacheMu.Unlock()
+
+	// 未写入时视为未命中缓存。
+	_, ok := tempMailMXCacheGet("cache-test.example")
+	require.False(t, ok)
+
+	tempMailMXCacheSet("cache-test.example", true, time.Minute)
+	hit, ok := tempMailMXCacheGet("cache-test.example")
+	require.True(t, ok)
+	require.True(t, hit)
+
+	// 过期条目不再返回，避免 DNS 结果永久生效。
+	tempMailMXCacheSet("cache-expired.example", false, -time.Second)
+	_, ok = tempMailMXCacheGet("cache-expired.example")
+	require.False(t, ok)
+
+	// 容量上限时不无限增长：塞满后仍然可读，且不会 panic。
+	for i := 0; i < tempMailMXCacheMaxEntries+10; i++ {
+		tempMailMXCacheSet("bulk-"+strconv.Itoa(i)+".example", false, time.Minute)
+	}
+	tempMailMXCacheMu.RLock()
+	size := len(tempMailMXCache)
+	tempMailMXCacheMu.RUnlock()
+	require.LessOrEqual(t, size, tempMailMXCacheMaxEntries)
 }

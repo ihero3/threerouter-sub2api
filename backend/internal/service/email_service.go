@@ -241,6 +241,28 @@ func (s *EmailService) GetSMTPConfig(ctx context.Context) (*SMTPConfig, error) {
 	}, nil
 }
 
+// IsConfigured 判断当前是否已配置可用的发信后端，供同步接口在「入队前」快速失败。
+//
+// 背景：SendVerifyCodeAsync 只把任务丢进内存队列就返回成功，真正的配置错误发生在
+// 异步 worker 里，用户拿到的仍是 200，于是「收不到验证码」变成不可诊断的静默故障。
+// 这里复用 SendEmail 的判定口径（多账号轮换池优先，其次单账号 SMTP 配置），
+// 保证「预检通过」和「真正发信」用的是同一套配置。
+func (s *EmailService) IsConfigured(ctx context.Context) error {
+	if s == nil || s.settingRepo == nil {
+		return ErrEmailNotConfigured
+	}
+	accounts, err := s.GetSMTPAccounts(ctx)
+	if err == nil && len(enabledSMTPAccounts(accounts)) > 0 {
+		return nil
+	}
+	// 与 SendEmail 同一口径：轮换池为空时始终回落到单账号，
+	// 不能因为「参与发信轮换」开关为 false 就判定成「邮件未配置」。
+	if _, err := s.GetSMTPConfig(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
 // SendEmail 发送邮件（使用数据库中保存的配置）。
 // 配置了 smtp_accounts 时按账号轮换发信；否则回落到单账号配置。
 func (s *EmailService) SendEmail(ctx context.Context, to, subject, body string) error {
@@ -250,14 +272,23 @@ func (s *EmailService) SendEmail(ctx context.Context, to, subject, body string) 
 	}
 	enabled := enabledSMTPAccounts(accounts)
 	if len(enabled) == 0 {
-		// 单账号已被「参与发信轮换」开关排除时不回落发信：
-		// 管理员刻意把它退出了轮换，不能绕过开关继续用它。
-		if !s.singleSMTPInRotation(ctx) {
-			return ErrEmailNotConfigured
-		}
+		// 轮换池为空时**必须**回落到上方「SMTP 设置」的单账号。
+		//
+		// 2026-12-14 修复：原逻辑在这里用 singleSMTPInRotation 一票否决——
+		// 「参与发信轮换」开关为 false 就直接返回 ErrEmailNotConfigured。结果是
+		// smtp_host / username / password 全都配好了、后台 Test Connection 也显示
+		// 成功，但真实发信一律失败：线上 47 次 EMAIL_NOT_CONFIGURED、10 天内没有
+		// 一封验证码发出去，注册链路彻底静默中断。
+		//
+		// 「参与轮换」的语义只应该是「轮换池非空时，要不要把单账号也放进池子一起轮」。
+		// 池子为空时连一个发信账号都没有，拒绝发信永远不是期望行为，所以这里始终回落。
 		config, err := s.GetSMTPConfig(ctx)
 		if err != nil {
 			return err
+		}
+		if !s.singleSMTPInRotation(ctx) {
+			slog.Warn("smtp rotation pool is empty and the single account is excluded from rotation; " +
+				"falling back to the single SMTP account to keep mail deliverable")
 		}
 		if err := s.checkEmailDailySendQuota(ctx, to, emailDailyGlobalSendLimit); err != nil {
 			return err

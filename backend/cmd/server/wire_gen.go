@@ -121,7 +121,12 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// 被邀请人首用评估邀请人：复用 affiliateService 的邀请信号采集与充值豁免判定。
 	// 评估延后到首用、只罚邀请人（2026-11-23 用户拍板）。
 	ipConsistencyService.SetInviterRiskEvaluator(affiliateService)
+	// 垃圾 IP 库：禁用账号用过的 IP 自动入库，注册命中即拒绝。
+	// 与 IP 一致性风控互补：后者治「同一个号换 IP」，本库治「换号换 IP 反复注册」。
+	ipReputationService := service.NewIPReputationService(repository.ProvideIPReputationRepository(userRepository), settingService)
+	userService.SetIPReputationService(ipReputationService)
 	authService := service.ProvideAuthService(client, userRepository, redeemCodeRepository, refreshTokenCache, configConfig, settingService, emailService, turnstileService, tencentCaptchaService, aliyunCaptchaService, emailQueueService, promoService, subscriptionService, affiliateService, serviceUserPlatformQuotaRepository, geoIPService, mcpoAuthService, ipConsistencyService)
+	authService.SetIPReputationService(ipReputationService)
 	registrationCaptchaProofCache := repository.NewRegistrationCaptchaProofCache(redisClient)
 	registrationCaptchaProofService := service.NewRegistrationCaptchaProofService(registrationCaptchaProofCache)
 	authService.SetRegistrationCaptchaProofService(registrationCaptchaProofService)
@@ -255,6 +260,13 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// IP 一致性「减额度」处罚：adminService 在 ipConsistencyService 之后才构造，
 	// 因此用 setter 后注入（同一个指针，前面引用它的 AuthService / 鉴权中间件都会看到）。
 	// 注意：本文件不能用 go generate 重生成，改装配必须手工同步（既有 provider 缺失）。
+	// 垃圾 IP 库是可选依赖：用类型断言取到 *adminServiceImpl 后注入，
+	// 不往 AdminService 大接口加方法（否则所有测试桩都要实现）。
+	if adminWithIPReputation, ok := adminService.(interface {
+		SetIPReputationService(*service.IPReputationService)
+	}); ok {
+		adminWithIPReputation.SetIPReputationService(ipReputationService)
+	}
 	ipConsistencyPenaltyService := service.NewIPConsistencyPenaltyService(adminService, emailService)
 	ipConsistencyPenaltyLocker := service.ProvideIPConsistencyPenaltyLocker(ipConsistencyCache)
 	ipConsistencyService.SetPenaltyService(ipConsistencyPenaltyService, ipConsistencyPenaltyLocker)
@@ -301,6 +313,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	linkedClusterRiskScanService.Start()
 	adminUserHandler := admin.NewUserHandler(adminService, concurrencyService, serviceUserPlatformQuotaRepository, billingCache, totpService, userService, settingService)
 	adminUserHandler.SetEmailService(emailService)
+	adminUserHandler.SetIPReputationService(ipReputationService)
 	groupCapacityService := service.NewGroupCapacityService(accountRepository, groupRepository, concurrencyService, sessionLimitCache, rpmCache)
 	groupHandler := admin.NewGroupHandlerWithConfig(adminService, dashboardService, groupCapacityService, configConfig)
 	claudeUsageFetcher := repository.NewClaudeUsageFetcher(httpUpstream)

@@ -36,6 +36,15 @@ type UserHandler struct {
 	userService           *service.UserService
 	settingService        *service.SettingService // step-up 功能开关
 	emailService          *service.EmailService   // 管理员给用户发邮件（复用统一发信额度/轮换）
+	ipReputation          *service.IPReputationService
+}
+
+// SetIPReputationService 注入垃圾 IP 库服务（setter 注入，避免改动构造函数签名波及大量测试）。
+func (h *UserHandler) SetIPReputationService(s *service.IPReputationService) {
+	if h == nil {
+		return
+	}
+	h.ipReputation = s
 }
 
 // SetEmailService 注入邮件服务（setter 注入，避免改动构造函数签名波及大量测试）。

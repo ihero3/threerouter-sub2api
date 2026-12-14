@@ -24,6 +24,17 @@ const (
 	umqLockIndexCleanupBatchSize = 1000
 )
 
+// 读取「已到期的锁索引候选」必须显式走 ZRANGEBYSCORE。
+//
+// 坑：go-redis v9 的 ZRangeByScore 会把命令编译成 `ZRANGE key min max BYSCORE`
+// （Redis 6.2+ 语法），而不是旧的 `ZRANGEBYSCORE`。在 Redis 6.0 上它会把 "-inf"
+// 当成整数索引解析，返回 "ERR value is not an integer or out of range"，
+// 于是孤儿锁清理每分钟失败一次、整轮失效——线上每分钟一条 ERROR 就是这么来的。
+// 包进 Lua 用 ZRANGEBYSCORE，对 6.0 / 7.x / 8.x 都是同一个命令，行为不再依赖客户端版本。
+var rangeExpiredLockIndexScript = redis.NewScript(`
+return redis.call('ZRANGEBYSCORE', KEYS[1], ARGV[1], ARGV[2], 'LIMIT', 0, ARGV[3])
+`)
+
 // Lua 脚本：原子获取串行锁（SET NX PX + 重入安全）
 // 返回 {是否获取成功, 锁预计过期时间毫秒}，让 Go 侧用同一 Redis 时间源更新索引。
 // 获取失败（锁被他人持有）时也返回观测到的到期时间，供 Go 侧回填锁索引：
@@ -186,13 +197,9 @@ func (c *userMsgQueueCache) ReconcileExpiredLockCandidates(ctx context.Context, 
 	if err != nil {
 		return 0, err
 	}
-	// 使用 ZRANGEBYSCORE 而非 ZRANGE ... BYSCORE：后者需要 Redis 6.2+，
-	// 线上 Redis 6.0 会把 "-inf" 当作整数索引解析并直接报错。
-	members, err := c.rdb.ZRangeByScore(ctx, umqLockIndexKey, &redis.ZRangeBy{
-		Min:   "-inf",
-		Max:   strconv.FormatInt(nowMs, 10),
-		Count: int64(maxCount),
-	}).Result()
+	// 命令形式与版本兼容性见 rangeExpiredLockIndexScript 的注释。
+	members, err := rangeExpiredLockIndexScript.Run(ctx, c.rdb, []string{umqLockIndexKey},
+		"-inf", strconv.FormatInt(nowMs, 10), maxCount).StringSlice()
 	if err != nil {
 		return 0, fmt.Errorf("umq read lock index: %w", err)
 	}

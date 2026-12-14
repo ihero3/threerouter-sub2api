@@ -6,6 +6,7 @@ import (
 	"net/mail"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -247,6 +248,10 @@ func isRiskyEmailDomain(domain string) bool {
 // 绝不因解析异常误杀正常注册。命中条件：邮箱域本身、或其任一 MX 主机域（含父域）
 // 以 AffiliateRiskTempMailMXClusters 中任一后缀结尾。例如 x@foo.com 的 MX 为
 // mail.temp-mail-pro.com 即命中——无需逐个收录 temp-mail 的下级域名，守株待兔。
+//
+// 每次发码与注册都会走到这里，而 QQ/163/Gmail 这类主流邮箱的结果长期不变，
+// 所以按域名做进程内 TTL 缓存。线上日志里真实用户会在 5 分钟内连点 5 次「重发」，
+// 不缓存就是 5 次同步 DNS 往返（每次最长 registrationMXLookupTimeout）。
 func lookupTempMailMXCluster(ctx context.Context, email string) (bool, error) {
 	at := strings.LastIndex(email, "@")
 	if at < 0 || at == len(email)-1 {
@@ -256,19 +261,77 @@ func lookupTempMailMXCluster(ctx context.Context, email string) (bool, error) {
 	if domain == "" {
 		return false, nil
 	}
+	if hit, ok := tempMailMXCacheGet(domain); ok {
+		return hit, nil
+	}
 	// 带超时的上下文做 DNS 解析：解析器慢/卡死时 fail-open，绝不拖垮注册/发码主流程。
 	resolveCtx, cancel := context.WithTimeout(ctx, registrationMXLookupTimeout)
 	defer cancel()
 	mx, err := net.DefaultResolver.LookupMX(resolveCtx, domain)
 	if err != nil {
 		// 解析失败、超时或无 MX 记录：放行，避免把正常用户挡在门外。
+		// 用更短的 TTL 缓存失败结果，避免 DNS 故障期间每次请求都重试。
+		tempMailMXCacheSet(domain, false, tempMailMXCacheErrorTTL)
 		return false, nil
 	}
 	hosts := make([]string, 0, len(mx))
 	for _, r := range mx {
 		hosts = append(hosts, strings.TrimSuffix(strings.ToLower(r.Host), "."))
 	}
-	return tempMailMXClusterHit(domain, hosts, AffiliateRiskTempMailMXClusters), nil
+	hit := tempMailMXClusterHit(domain, hosts, AffiliateRiskTempMailMXClusters)
+	if hit {
+		tempMailMXCacheSet(domain, true, tempMailMXCacheHitTTL)
+	} else {
+		tempMailMXCacheSet(domain, false, tempMailMXCacheMissTTL)
+	}
+	return hit, nil
+}
+
+// 一次性邮箱 MX 判定结果缓存。
+// 命中结果（确认是临时邮箱）缓存更久；否定结果 1 小时；DNS 失败 5 分钟。
+const (
+	tempMailMXCacheHitTTL     = 24 * time.Hour
+	tempMailMXCacheMissTTL    = 1 * time.Hour
+	tempMailMXCacheErrorTTL   = 5 * time.Minute
+	tempMailMXCacheMaxEntries = 4096
+)
+
+type tempMailMXCacheEntry struct {
+	hit       bool
+	expiresAt time.Time
+}
+
+var (
+	tempMailMXCacheMu sync.RWMutex
+	tempMailMXCache   = make(map[string]tempMailMXCacheEntry, 128)
+)
+
+func tempMailMXCacheGet(domain string) (bool, bool) {
+	tempMailMXCacheMu.RLock()
+	entry, ok := tempMailMXCache[domain]
+	tempMailMXCacheMu.RUnlock()
+	if !ok || time.Now().After(entry.expiresAt) {
+		return false, false
+	}
+	return entry.hit, true
+}
+
+func tempMailMXCacheSet(domain string, hit bool, ttl time.Duration) {
+	now := time.Now()
+	tempMailMXCacheMu.Lock()
+	defer tempMailMXCacheMu.Unlock()
+	if len(tempMailMXCache) >= tempMailMXCacheMaxEntries {
+		// 容量上限保护：先清过期项，仍然满就放弃本次缓存（只是少一次优化，不影响正确性）。
+		for key, entry := range tempMailMXCache {
+			if now.After(entry.expiresAt) {
+				delete(tempMailMXCache, key)
+			}
+		}
+		if len(tempMailMXCache) >= tempMailMXCacheMaxEntries {
+			return
+		}
+	}
+	tempMailMXCache[domain] = tempMailMXCacheEntry{hit: hit, expiresAt: now.Add(ttl)}
 }
 
 // tempMailMXClusterHit 是 lookupTempMailMXCluster 的纯函数核心，便于单测。

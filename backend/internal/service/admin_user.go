@@ -386,6 +386,13 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		return nil, err
 	}
 
+	// 禁用即入库：管理员把账号改成 disabled 时，把该账号用过的全部 IP
+	// 沉淀到垃圾 IP 库，阻断同一批人换邮箱换 IP 继续注册。
+	// 只在「非禁用 → 禁用」的跃迁时触发，重复保存不会重复入库（入库本身也幂等）。
+	if fields.Status && oldStatus != StatusDisabled && user.Status == StatusDisabled && s.ipReputation != nil {
+		s.ipReputation.IngestUserNetworkAsync(ctx, user.ID, RiskIPReasonDisabledUser, RiskIPSourceAdminDisable)
+	}
+
 	// 管理员变更该用户的允许分组后，让 API Key 的分组自动跟随，避免 Key 停留在
 	// 已不再允许的分组上：那种状态下 Key 列表徽标仍显示旧分组，但请求会被
 	// 403 GROUP_NOT_ALLOWED 拦截，用户只能逐个手动改 Key，且很容易漏掉。

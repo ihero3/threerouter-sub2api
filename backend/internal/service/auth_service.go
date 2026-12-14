@@ -195,6 +195,7 @@ type AuthService struct {
 	geoIPService              *GeoIPService
 	mcpGrantRevoker           MCPGrantRevoker
 	ipConsistency             *IPConsistencyService
+	ipReputation              *IPReputationService
 	registrationCaptchaProof  *RegistrationCaptchaProofService
 	deviceSignalEntropy       *deviceSignalEntropyTracker
 	deviceSignalEntropyOnce   sync.Once
@@ -311,6 +312,12 @@ func (s *AuthService) CheckRegistrationIPConsistency(ctx context.Context, email,
 	return s.ipConsistency.CheckRegistration(ctx, email, clientIP)
 }
 
+// SetIPReputationService 注入垃圾 IP 库服务。
+// 用 setter 注入而非构造参数，保持 NewAuthService 与既有测试桩兼容。
+func (s *AuthService) SetIPReputationService(ipReputation *IPReputationService) {
+	s.ipReputation = ipReputation
+}
+
 // SetRegistrationCaptchaProofService 注入发码阶段人机验证凭据服务。
 func (s *AuthService) SetRegistrationCaptchaProofService(proof *RegistrationCaptchaProofService) {
 	s.registrationCaptchaProof = proof
@@ -409,6 +416,14 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	}
 	if err := s.validateRegistrationIPQuota(ctx, registerIP); err != nil {
 		return "", nil, err
+	}
+	// 垃圾 IP 库：禁用/判风险账号用过的 IP 直接拒绝注册。
+	// 放在配额校验之后：配额是「这个网络注册太多」的限流，黑名单是「这个网络属于垃圾用户」
+	// 的定性判定，两者都拒绝但语义不同；先做便宜的计数，再做一次主键精确查。
+	if s.ipReputation != nil {
+		if err := s.ipReputation.CheckRegistrationIP(ctx, registerIP); err != nil {
+			return "", nil, err
+		}
 	}
 
 	// 密码哈希
@@ -642,10 +657,26 @@ func (s *AuthService) SendVerifyCodeAsync(ctx context.Context, email string, loc
 		return nil, err
 	}
 
+	// 垃圾 IP 库：命中黑名单的网络不给它发信，避免继续消耗 SMTP 配额。
+	// 客户端 IP 由 SessionBindingContext 中间件注入请求上下文。
+	if s.ipReputation != nil {
+		if err := s.ipReputation.CheckRegistrationIP(ctx, clientIPFromContext(ctx)); err != nil {
+			return nil, err
+		}
+	}
+
 	// 检查邮件队列服务是否配置
 	if s.emailQueueService == nil {
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Email queue service not configured")
 		return nil, errors.New("email queue service not configured")
+	}
+
+	// 邮件后端必须真的可用：此前只在异步 worker 里失败，接口照样返回 200，
+	// 用户收不到验证码却看不到任何错误（2026-12-14 线上 47 次 EMAIL_NOT_CONFIGURED
+	// 全部静默失败）。这里在入队前探测一次，未配置直接回 503，让前端能明确提示。
+	if err := s.emailService.IsConfigured(ctx); err != nil {
+		logger.LegacyPrintf("service.auth", "[Auth] Email backend not configured, rejecting send verify code: %v", err)
+		return nil, err
 	}
 
 	// 获取网站名称
