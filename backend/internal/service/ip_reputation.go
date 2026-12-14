@@ -49,6 +49,8 @@ const (
 
 	// 入库原因/来源枚举。
 	RiskIPReasonDisabledUser = "disabled_user"
+	// RiskIPReasonRiskUser 被判风险（suspect / abnormal）但尚未禁用（或已禁用）的账号。
+	RiskIPReasonRiskUser     = "risk_user"
 	RiskIPReasonClusterAbuse = "cluster_abuse"
 	RiskIPReasonManual       = "manual"
 	RiskIPSourceAdminDisable = "admin_disable"
@@ -72,6 +74,12 @@ type RiskIPUpsert struct {
 	IP     string
 	Reason string
 	Source string
+}
+
+// RiskIPBackfillTarget 回溯入库的一个目标用户，Reason 按「禁用账号 / 仅判风险账号」区分。
+type RiskIPBackfillTarget struct {
+	UserID int64
+	Reason string
 }
 
 // RiskIPBlacklistEntry IP 库单行。
@@ -108,7 +116,7 @@ type IPReputationRepository interface {
 	IncrementRiskIPHit(ctx context.Context, ip string) error
 	ListRiskIPBlacklist(ctx context.Context, filter RiskIPListFilter) ([]RiskIPBlacklistEntry, int, error)
 	UpdateRiskIPBlacklistStatus(ctx context.Context, ip, status, note string) error
-	ListDisabledUserIDs(ctx context.Context, limit int) ([]int64, error)
+	ListRiskIPBackfillTargets(ctx context.Context, limit int) ([]RiskIPBackfillTarget, error)
 }
 
 // IPReputationService 垃圾 IP 库服务。
@@ -310,21 +318,28 @@ func (s *IPReputationService) IngestUserNetworkAsync(ctx context.Context, userID
 	}()
 }
 
-// BackfillDisabledUsers 把历史禁用用户回溯入库，返回本次处理的用户数。
+// BackfillRiskUsers 把历史禁用与判风险账号的网络痕迹回溯入库，返回本次处理的用户数。
+// 范围包含 status=disabled 以及 risk_level ∈ {suspect, abnormal} 的账号——
+// suspect 账号在人工复核前仍是 active，但「它用过的 IP」已经是可用的注册拦截信号，
+// 不能等到禁用才入库（线上 1571 个 suspect+active 在本次回溯前一个 IP 都没入库）。
 // 只处理还没有任何 IP 证据的用户，可重复调用。
-func (s *IPReputationService) BackfillDisabledUsers(ctx context.Context, limit int) (int, error) {
+func (s *IPReputationService) BackfillRiskUsers(ctx context.Context, limit int) (int, error) {
 	if s == nil || s.repo == nil {
 		return 0, nil
 	}
-	ids, err := s.repo.ListDisabledUserIDs(ctx, limit)
+	targets, err := s.repo.ListRiskIPBackfillTargets(ctx, limit)
 	if err != nil {
 		return 0, err
 	}
 	processed := 0
-	for _, id := range ids {
-		if err := s.IngestUserNetwork(ctx, id, RiskIPReasonDisabledUser, RiskIPSourceBackfill); err != nil {
+	for _, target := range targets {
+		reason := target.Reason
+		if reason == "" {
+			reason = RiskIPReasonDisabledUser
+		}
+		if err := s.IngestUserNetwork(ctx, target.UserID, reason, RiskIPSourceBackfill); err != nil {
 			slog.Warn("risk_ip.backfill_failed",
-				"component", "service.ip_reputation", "user_id", id, "error", err)
+				"component", "service.ip_reputation", "user_id", target.UserID, "error", err)
 			continue
 		}
 		processed++

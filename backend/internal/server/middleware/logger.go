@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -19,6 +20,24 @@ func skipAccessLogPath(path string) bool {
 		return true
 	}
 	return strings.HasPrefix(path, "/assets/")
+}
+
+// accessLogBaseLogger 构建 access 日志的基座 logger。
+//
+// 不能直接复用 logger.FromContext(ctx)：RequestLogger 已在它上面绑了
+// component=http / request_id / path / method，再 With 一次同名字段会让同一条
+// JSON 日志出现重复 key（解析器取最后一个，行内容白涨一倍）。access 日志的字段
+// 必须在这里一次性给全：component=http.access、request_id、有值时才有 client_request_id。
+func accessLogBaseLogger(ctx context.Context) *zap.Logger {
+	fields := make([]zap.Field, 0, 3)
+	fields = append(fields, zap.String("component", "http.access"))
+	if requestID, _ := ctx.Value(ctxkey.RequestID).(string); strings.TrimSpace(requestID) != "" {
+		fields = append(fields, zap.String("request_id", strings.TrimSpace(requestID)))
+	}
+	if clientRequestID, _ := ctx.Value(ctxkey.ClientRequestID).(string); strings.TrimSpace(clientRequestID) != "" {
+		fields = append(fields, zap.String("client_request_id", strings.TrimSpace(clientRequestID)))
+	}
+	return logger.L().With(fields...)
 }
 
 // Logger 请求日志中间件
@@ -57,8 +76,7 @@ func Logger() gin.HandlerFunc {
 			// 全局那一层是为了兜住轮换 IP 的扫描。
 			allowed, droppedSummary := globalIngressRejectAccessSampler.allowFor(endTime, clientIP)
 			if droppedSummary > 0 {
-				logger.FromContext(c.Request.Context()).Info("ingress rejection access logs dropped",
-					zap.String("component", "http.access"),
+				accessLogBaseLogger(c.Request.Context()).Info("ingress rejection access logs dropped",
 					zap.Uint64("dropped_count", droppedSummary),
 					zap.Bool(logger.OpsSystemLogSkipField, true),
 				)
@@ -69,7 +87,6 @@ func Logger() gin.HandlerFunc {
 		}
 
 		fields := []zap.Field{
-			zap.String("component", "http.access"),
 			zap.Int("status_code", statusCode),
 			zap.Int64("latency_ms", latency.Milliseconds()),
 			zap.String("client_ip", clientIP),
@@ -93,7 +110,7 @@ func Logger() gin.HandlerFunc {
 			fields = append(fields, zap.String("model", model))
 		}
 
-		l := logger.FromContext(c.Request.Context()).With(fields...)
+		l := accessLogBaseLogger(c.Request.Context()).With(fields...)
 		l.Info("http request completed", zap.Time("completed_at", endTime))
 
 		if len(c.Errors) > 0 {

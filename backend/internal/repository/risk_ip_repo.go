@@ -224,15 +224,23 @@ func (r *userRepository) UpdateRiskIPBlacklistStatus(ctx context.Context, ip, st
 	return err
 }
 
-// ListDisabledUserIDs 列出待回溯入库的禁用用户。
-// 回溯只处理「还没贡献过任何 IP 证据」的用户，避免每次全量重扫。
-func (r *userRepository) ListDisabledUserIDs(ctx context.Context, limit int) ([]int64, error) {
+// ListRiskIPBackfillTargets 列出待回溯入库的用户，并给出各自应记录的入库原因。
+//
+// 范围比「仅禁用账号」宽：status=disabled 之外，还包括 risk_level ∈ {suspect, abnormal}
+// 的账号——suspect 在人工复核前仍是 active，但风控已经判定它可疑，它用过的 IP
+// 属于可沉淀的注册拦截信号（线上 1571 个 suspect+active 曾经一个 IP 都没入库）。
+// ip_suspect 是已废弃的轻标记（账号照常可用，误伤率高），刻意不纳入。
+// 只返回还没有贡献过 IP 证据的用户，可重复调用。
+func (r *userRepository) ListRiskIPBackfillTargets(ctx context.Context, limit int) ([]service.RiskIPBackfillTarget, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
 	rows, err := r.sql.QueryContext(ctx, `
-		SELECT u.id FROM users u
-		WHERE u.status = 'disabled'
+		SELECT u.id,
+		       CASE WHEN u.status = 'disabled' THEN 'disabled_user' ELSE 'risk_user' END AS reason
+		FROM users u
+		WHERE (u.status = 'disabled' OR u.risk_level IN ('suspect', 'abnormal'))
+		  AND u.deleted_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM risk_ip_user_links l WHERE l.user_id = u.id)
 		ORDER BY u.id
 		LIMIT $1`, limit)
@@ -241,13 +249,13 @@ func (r *userRepository) ListDisabledUserIDs(ctx context.Context, limit int) ([]
 	}
 	defer rows.Close()
 
-	ids := make([]int64, 0, limit)
+	targets := make([]service.RiskIPBackfillTarget, 0, limit)
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var target service.RiskIPBackfillTarget
+		if err := rows.Scan(&target.UserID, &target.Reason); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		targets = append(targets, target)
 	}
-	return ids, rows.Err()
+	return targets, rows.Err()
 }

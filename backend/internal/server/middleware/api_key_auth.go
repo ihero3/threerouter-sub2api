@@ -363,14 +363,12 @@ func hasAPIKeyCredentialInput(c *gin.Context) bool {
 // abortWithInsufficientBalanceError 余额不足的统一出口。
 //
 // 两个目的：
-//  1. 口径一致：此前认证阶段返回 403，网关余额熔断返回 402，同一语义两种状态码，
-//     客户端行为不一致（403 常被当成权限问题直接重试）。
-//  2. 降噪：标记为 ingress reject，让访问日志走「单 IP + 全局」双层采样，
+//  1. 降噪：标记为 ingress reject，让访问日志走「单 IP + 全局」双层采样，
 //     并进 ops_ingress_reject_aggregates 聚合——线上曾有一个零余额客户端
 //     以 10 req/s 死循环重试，一天打出 7 万条 402/403、占全站日志量 88%。
-//
-// 只对 OpenAI 兼容入口使用 insufficient_quota 错误体（客户端认这个语义）；
-// 其余入口（Anthropic /v1/messages 等）保持既有错误体结构，仅把状态码统一成 402。
+//  2. OpenAI 兼容入口返回 402 + insufficient_quota 错误体（客户端认这个语义）；
+//     其余入口（Anthropic /v1/messages 等）保持既有 403 + INSUFFICIENT_BALANCE
+//     错误体，不改状态码以免破坏既有客户端契约（api_key_auth_test.go 锁死 403）。
 func abortWithInsufficientBalanceError(c *gin.Context) {
 	const message = "Insufficient account balance"
 	MarkIngressRejected(c, IngressRejectInsufficientBalance)
@@ -378,7 +376,7 @@ func abortWithInsufficientBalanceError(c *gin.Context) {
 		abortWithOpenAIQuotaError(c, http.StatusPaymentRequired, message)
 		return
 	}
-	AbortWithError(c, http.StatusPaymentRequired, "INSUFFICIENT_BALANCE", message)
+	AbortWithError(c, http.StatusForbidden, "INSUFFICIENT_BALANCE", message)
 }
 
 func abortWithAPIKeyQuotaError(c *gin.Context) {

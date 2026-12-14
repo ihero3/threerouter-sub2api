@@ -10,18 +10,22 @@ import (
 
 // stubIPReputationRepo 只实现被测路径需要的方法，其余保持零值。
 type stubIPReputationRepo struct {
-	entry *RiskIPBlacklistEntry
-	err   error
-	hits  int
+	entry       *RiskIPBlacklistEntry
+	err         error
+	hits        int
+	targets     []RiskIPBackfillTarget
+	networkIPs  []string
+	linkReasons []string
 }
 
 func (r *stubIPReputationRepo) CollectUserNetworkIPs(context.Context, int64) ([]string, error) {
-	return nil, nil
+	return r.networkIPs, nil
 }
 func (r *stubIPReputationRepo) UpsertRiskIPBlacklist(context.Context, []RiskIPUpsert) error {
 	return nil
 }
-func (r *stubIPReputationRepo) AddRiskIPUserLinks(context.Context, []string, int64, string, string) error {
+func (r *stubIPReputationRepo) AddRiskIPUserLinks(_ context.Context, _ []string, _ int64, reason, _ string) error {
+	r.linkReasons = append(r.linkReasons, reason)
 	return nil
 }
 func (r *stubIPReputationRepo) RefreshRiskIPEvidenceCount(context.Context, []string) error {
@@ -40,8 +44,8 @@ func (r *stubIPReputationRepo) ListRiskIPBlacklist(context.Context, RiskIPListFi
 func (r *stubIPReputationRepo) UpdateRiskIPBlacklistStatus(context.Context, string, string, string) error {
 	return nil
 }
-func (r *stubIPReputationRepo) ListDisabledUserIDs(context.Context, int) ([]int64, error) {
-	return nil, nil
+func (r *stubIPReputationRepo) ListRiskIPBackfillTargets(context.Context, int) ([]RiskIPBackfillTarget, error) {
+	return r.targets, nil
 }
 
 func TestNormalizeRiskIP(t *testing.T) {
@@ -141,6 +145,23 @@ func TestCheckRegistrationIP(t *testing.T) {
 	})
 }
 
+// TestBackfillRiskUsers 回溯范围覆盖「已禁用」与「判风险但仍 active」两类账号，
+// 并按目标各自记录入库原因。
+func TestBackfillRiskUsers(t *testing.T) {
+	repo := &stubIPReputationRepo{
+		networkIPs: []string{"37.187.29.146"},
+		targets: []RiskIPBackfillTarget{
+			{UserID: 11, Reason: RiskIPReasonDisabledUser},
+			{UserID: 12, Reason: RiskIPReasonRiskUser},
+		},
+	}
+	svc := NewIPReputationService(repo, nil)
+	processed, err := svc.BackfillRiskUsers(context.Background(), 100)
+	require.NoError(t, err)
+	require.Equal(t, 2, processed)
+	require.Equal(t, []string{RiskIPReasonDisabledUser, RiskIPReasonRiskUser}, repo.linkReasons)
+}
+
 // TestIPReputationWiringGuards 锁死「注册必查库 + 禁用必入库」的接线。
 // IP 库服务本身再有单测，如果某次重构把这两条调用删掉，功能就会静默失效——
 // 这正是生产上「代码写了但风控没生效」的教训，所以用静态哨兵兜住。
@@ -177,4 +198,10 @@ func TestIPReputationWiringGuards(t *testing.T) {
 	require.Contains(t, wire, "authService.SetIPReputationService(ipReputationService)")
 	require.Contains(t, wire, "adminUserHandler.SetIPReputationService(ipReputationService)")
 	require.Contains(t, wire, "SetIPReputationService(*service.IPReputationService)")
+
+	repo := read("../repository/risk_ip_repo.go")
+	require.Contains(t, repo, "u.risk_level IN ('suspect', 'abnormal')",
+		"IP 库回溯必须覆盖 suspect / abnormal 账号，不能只回溯已禁用账号")
+	require.NotContains(t, repo, "'ip_suspect'",
+		"ip_suspect 是已废弃的轻标记，不得进入 IP 库回溯范围")
 }

@@ -70,14 +70,15 @@ func (h *UserHandler) UpdateRiskIPBlacklist(c *gin.Context) {
 }
 
 // BackfillRiskIPBlacklist POST /admin/risk/ip-blacklist/backfill
-// 把历史禁用用户的 IP 一次性回溯入库。只处理还没有证据的用户，可重复调用。
+// 把历史禁用 / 判风险（suspect、abnormal）用户的 IP 一次性回溯入库。
+// 只处理还没有证据的用户，可重复调用。
 func (h *UserHandler) BackfillRiskIPBlacklist(c *gin.Context) {
 	if h == nil || h.ipReputation == nil {
 		response.Error(c, 503, "ip blacklist is not available")
 		return
 	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "500"))
-	processed, err := h.ipReputation.BackfillDisabledUsers(c.Request.Context(), limit)
+	processed, err := h.ipReputation.BackfillRiskUsers(c.Request.Context(), limit)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
