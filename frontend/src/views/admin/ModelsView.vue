@@ -173,6 +173,7 @@ import PromoBanner from '@/components/common/PromoBanner.vue'
 import { perTokenToMTok } from '@/components/admin/channel/types'
 import { useAuthStore } from '@/stores/auth'
 import { apiClient } from '@/api/client'
+import { buildGatewayUrl } from '@/api/url'
 import channelsAPI from '@/api/admin/channels'
 import type { BillingMode, ChannelModelPricing } from '@/api/admin/channels'
 
@@ -218,8 +219,8 @@ const modelPricing = ref<Record<string, ModelPricing>>({})
 
 const fetchModelPricing = async (modelName: string) => {
   try {
-    // Use public endpoint when not authenticated, admin endpoint when authenticated
-    const endpoint = authStore.isAuthenticated ? '/admin/channels/model-pricing' : '/models/pricing'
+    // 只有管理员能读 admin 渠道定价；普通用户/匿名走公开定价端点
+    const endpoint = authStore.isAdmin ? '/admin/channels/model-pricing' : '/models/pricing'
     const { data: result } = await apiClient.get(endpoint, { params: { model: modelName } })
     if (result.found) {
       modelPricing.value[modelName] = {
@@ -267,7 +268,8 @@ const minNum = (a: number | null, b: number | null): number | null => {
 // Each entry contributes its normalized name + platform + billing mode; pricing
 // is aggregated separately (lowest wins across channels).
 const fetchChannelPrices = async () => {
-  if (!authStore.isAuthenticated) return
+  // 普通用户即使已登录也没有 admin/channels 权限，请求只会 403 后被静默吞掉。
+  if (!authStore.isAdmin) return
   try {
     const { items } = await channelsAPI.list(1, 1000)
     const exact: Record<string, ChannelAgg> = {}
@@ -335,12 +337,12 @@ const fetchChannelPrices = async () => {
   }
 }
 
-// Anonymous visitors cannot read channel config. Use the public /models endpoint,
-// which is derived from the same real channel/account model whitelist, so the
-// card list still reflects actual configuration instead of a hardcoded catalog.
+// 普通用户和匿名访客都读不到渠道配置，统一走公开 /models 端点。
+// 该端点在网关根路径（buildGatewayUrl），不在 /api/v1 下；此前请求 /api/v1/models 一直 404。
+// 名单来自同一份真实渠道/账号白名单，卡片列表仍是配置驱动而非硬编码。
 const fetchPublicModels = async () => {
   try {
-    const { data } = await apiClient.get<{ data?: string[] }>('/models')
+    const { data } = await apiClient.get<{ data?: string[] }>(buildGatewayUrl('/models'))
     const names = Array.isArray(data?.data) ? data.data : []
     const entries: ChannelModelEntry[] = []
     const seen = new Set<string>()
@@ -387,7 +389,7 @@ const buildPriceView = (agg: ChannelAgg): ChannelPriceView => {
 }
 
 onMounted(async () => {
-  if (authStore.isAuthenticated) {
+  if (authStore.isAdmin) {
     await fetchChannelPrices()
   } else {
     await fetchPublicModels()

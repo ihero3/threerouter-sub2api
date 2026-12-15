@@ -24,8 +24,23 @@ describe('admin model square is driven by real channel configuration', () => {
     expect(source).toMatch(/lastIndexOf\('\/'\)/)
   })
 
-  it('uses the public available-models endpoint for anonymous visitors', () => {
+  it('uses the gateway-root public models endpoint for non-admin visitors', () => {
     expect(source).toContain('fetchPublicModels')
-    expect(source).toContain("apiClient.get<{ data?: string[] }>('/models')")
+    expect(source).toContain("apiClient.get<{ data?: string[] }>(buildGatewayUrl('/models'))")
+    expect(source).not.toContain("apiClient.get<{ data?: string[] }>('/models')")
+  })
+
+  it('never sends a logged-in non-admin to admin-only channel endpoints', () => {
+    // isAuthenticated is not enough: a normal logged-in user still gets 403 on
+    // /admin/channels and /admin/channels/model-pricing, which used to be
+    // swallowed and left the plaza empty.
+    // isAuthenticated is fine for the "log in for discounts" banner, but must
+    // never decide which API endpoint is used.
+    expect(source).not.toContain('authStore.isAuthenticated ?')
+    expect(source).not.toContain('if (!authStore.isAuthenticated) return')
+    expect(source).not.toContain('if (authStore.isAuthenticated) {')
+    expect(source).toContain('if (!authStore.isAdmin) return')
+    expect(source).toContain("authStore.isAdmin ? '/admin/channels/model-pricing' : '/models/pricing'")
+    expect(source).toContain('if (authStore.isAdmin) {')
   })
 })
