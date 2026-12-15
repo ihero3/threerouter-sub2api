@@ -1157,6 +1157,7 @@ func TestAPIContracts(t *testing.T) {
 		"active_site": "site_a",
 		"site_profiles": {
 			"site_a": {
+				"balance_currency": "USD",
 				"footer_html": "",
 				"logo": "",
 				"name": "Three Router",
@@ -1170,6 +1171,7 @@ func TestAPIContracts(t *testing.T) {
 				"subtitle": "AI API Gateway Platform"
 			},
 			"site_b": {
+				"balance_currency": "CNY",
 				"footer_html": "© 三路由 · 保留所有权利 · 安全合规的 AI API 服务",
 				"logo": "",
 				"name": "三路由",
@@ -1614,6 +1616,7 @@ func TestAPIContracts(t *testing.T) {
 		"site_name": "Sub2API",
 		"site_profiles": {
 			"site_a": {
+				"balance_currency": "USD",
 				"footer_html": "",
 				"logo": "",
 				"name": "Three Router",
@@ -1627,6 +1630,7 @@ func TestAPIContracts(t *testing.T) {
 				"subtitle": "AI API Gateway Platform"
 			},
 			"site_b": {
+				"balance_currency": "CNY",
 				"footer_html": "© 三路由 · 保留所有权利 · 安全合规的 AI API 服务",
 				"logo": "",
 				"name": "三路由",
