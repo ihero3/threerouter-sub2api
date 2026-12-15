@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -1256,50 +1255,21 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 // PublicModels 返回公开模型名称列表。
 // GET /models
+// 名单只包含账号/渠道里真实配置的模型；没有配置就返回空数组，
+// 不再用项目内置默认模型兜底（模型广场「填了什么展示什么」）。
 func (h *GatewayHandler) PublicModels(c *gin.Context) {
 	var modelIDs []string
 	if h != nil && h.gatewayService != nil {
 		modelIDs = h.gatewayService.GetAvailableModels(c.Request.Context(), nil, "")
 	}
-	if len(modelIDs) == 0 {
-		modelIDs = defaultPublicModelIDs()
+	if modelIDs == nil {
+		modelIDs = []string{}
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"object": "list",
 		"data":   modelIDs,
 	})
-}
-
-func defaultPublicModelIDs() []string {
-	set := make(map[string]struct{})
-	for _, model := range claude.DefaultModels {
-		if strings.TrimSpace(model.ID) != "" {
-			set[model.ID] = struct{}{}
-		}
-	}
-	for _, model := range openai.DefaultModels {
-		if strings.TrimSpace(model.ID) != "" {
-			set[model.ID] = struct{}{}
-		}
-	}
-	for _, model := range geminicli.DefaultModels {
-		if strings.TrimSpace(model.ID) != "" {
-			set[model.ID] = struct{}{}
-		}
-	}
-	for _, model := range antigravity.DefaultModels() {
-		if strings.TrimSpace(model.ID) != "" {
-			set[model.ID] = struct{}{}
-		}
-	}
-
-	ids := make([]string, 0, len(set))
-	for id := range set {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
 }
 
 // Models lists visible models, or retrieves the exact list entry for a model path parameter.

@@ -95,6 +95,7 @@ func TestGatewayRoutesPinnedModelsDispatchesOrdinaryAndCodexRequests(t *testing.
 
 	// 根路径 /models 是 PublicModels（本地可见名单），返回模型 ID 字符串数组，
 	// 且不做版本协商——即使带 client_version 也不走 pinned 代理或 Codex 目录。
+	// 该测试账号没有配置 model_mapping，按新语义返回空列表，不再注入内置默认模型。
 	for _, path := range []string{"/models", "/models?client_version=", "/models?client_version=" + service.CodexCanonicalClientVersion()} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -105,7 +106,7 @@ func TestGatewayRoutesPinnedModelsDispatchesOrdinaryAndCodexRequests(t *testing.
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 		require.Equal(t, "list", response.Object)
-		require.NotEmpty(t, response.Data)
+		require.Empty(t, response.Data, "%s: 未配置映射时不应返回内置默认模型", path)
 	}
 	require.Zero(t, upstream.codexCalls.Load(), "root /models never dispatches a Codex manifest")
 

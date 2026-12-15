@@ -88,7 +88,8 @@ func TestGatewayRoutesRootModelsPathIsPublicAndReturnsNames(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	require.Equal(t, "list", body.Object)
-	require.NotEmpty(t, body.Data)
+	// 没有配置任何账号/渠道模型时必须返回空数组，不能靠内置默认模型兜底。
+	require.Empty(t, body.Data)
 	for _, model := range body.Data {
 		require.NotEmpty(t, model)
 	}
