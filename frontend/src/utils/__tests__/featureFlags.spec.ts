@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAppStore } from '@/stores/app'
-import { FeatureFlags, isFeatureFlagEnabled, makeSidebarFlag, resolveFeatureFlag } from '@/utils/featureFlags'
+import { FeatureFlags, isFeatureFlagEnabled, makeSidebarFlag, resolveFeatureFlag, resolveProjectLibraryVisible } from '@/utils/featureFlags'
 import type { PublicSettings } from '@/types'
 
 vi.mock('@/api/admin/system', () => ({
@@ -77,5 +77,22 @@ describe('FeatureFlags.mcp', () => {
     expect(resolveFeatureFlag({} as PublicSettings, FeatureFlags.mcp)).toBe(false)
     expect(resolveFeatureFlag({ mcp_enabled: false } as PublicSettings, FeatureFlags.mcp)).toBe(false)
     expect(resolveFeatureFlag({ mcp_enabled: true } as PublicSettings, FeatureFlags.mcp)).toBe(true)
+  })
+})
+
+describe('resolveProjectLibraryVisible (My Videos menu)', () => {
+  it('hides on A站 (active_site = site_a)', () => {
+    expect(resolveProjectLibraryVisible({ active_site: 'site_a' } as PublicSettings)).toBe(false)
+  })
+
+  it('stays visible on B站 (site_b) and any other/non-A site', () => {
+    expect(resolveProjectLibraryVisible({ active_site: 'site_b' } as PublicSettings)).toBe(true)
+    expect(resolveProjectLibraryVisible({ active_site: 'site_c' } as PublicSettings)).toBe(true)
+  })
+
+  it('stays visible before public settings load (宽容显示，避免首屏闪烁)', () => {
+    expect(resolveProjectLibraryVisible(null)).toBe(true)
+    expect(resolveProjectLibraryVisible(undefined)).toBe(true)
+    expect(resolveProjectLibraryVisible({} as PublicSettings)).toBe(true)
   })
 })

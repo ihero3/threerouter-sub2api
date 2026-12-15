@@ -229,3 +229,26 @@ export function isChannelMonitorUserRankingHidden(): boolean {
   const appStore = useAppStore()
   return Boolean(appStore.cachedPublicSettings?.channel_monitor_hide_user_ranking)
 }
+
+/**
+ * 成片库（My Videos / `/projects`）菜单是否可见。
+ *
+ * 按后台 `active_site` 配置判断，不写死品牌名（分站红线）：
+ *   - A站（site_a，ThreeRouter）是纯 API 网关站，成片库写入口在插件里，网页端用不上 → 隐藏；
+ *   - B站（site_b，ThreeVideo）等其它站点保留。
+ *
+ * 未加载设置时返回 true（宽容显示），避免首屏菜单闪一下消失；SSR 注入是同步的，
+ * 正常渲染时 active_site 已在首帧可用，故 A站仍会在首帧隐藏。仅控制菜单显隐，
+ * 不拦截路由——知道 URL 的用户仍可直达 /projects。
+ */
+export function resolveProjectLibraryVisible(
+  settings: Partial<PublicSettings> | null | undefined,
+): boolean {
+  return settings?.active_site !== 'site_a'
+}
+
+/** Sidebar getter for the project-library menu entry. */
+export function isProjectLibraryVisible(): boolean {
+  const appStore = useAppStore()
+  return resolveProjectLibraryVisible(appStore.cachedPublicSettings)
+}
