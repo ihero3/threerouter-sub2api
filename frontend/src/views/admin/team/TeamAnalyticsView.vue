@@ -72,7 +72,7 @@
           <div class="flex items-center justify-between">
             <div>
               <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('admin.team.analytics.totalCost') }}</p>
-              <p class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">${{ formatNumber(kpi.totalCost) }}</p>
+              <p class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{{ moneySymbol }}{{ formatNumber(kpi.totalCost) }}</p>
             </div>
             <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-900/30">
               <Icon name="dollar" size="md" class="text-amber-600 dark:text-amber-400" />
@@ -173,7 +173,7 @@
           </template>
 
           <template #cell-cost="{ value }">
-            <span class="text-sm font-medium text-gray-900 dark:text-white">${{ formatNumber(value, 2) }}</span>
+            <span class="text-sm font-medium text-gray-900 dark:text-white">{{ moneySymbol }}{{ formatNumber(value, 2) }}</span>
           </template>
 
           <template #cell-actions="{ row }">
@@ -254,6 +254,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMoney } from '@/composables/useMoney'
 import { useAppStore } from '@/stores/app'
 import { useTeamContext } from '@/composables/useTeamContext'
 import { formatDateTime } from '@/utils/format'
@@ -268,6 +269,7 @@ import { teamAPI } from '@/api/team'
 import type { DailyTrendPoint, ModelDistributionItem, ConsumerRankingItem, AnalyticsDateRange, Consumer, DepartmentTreeNode } from '@/api/team'
 
 const { t } = useI18n()
+const { symbol: moneySymbol } = useMoney()
 const appStore = useAppStore()
 
 // Types

@@ -351,6 +351,8 @@ export interface PublicSettings {
   site_logo: string
   site_subtitle: string
   active_site?: string
+  /** 当前站点余额记账币种（USD / CNY），由后端 public settings 下发 */
+  balance_currency?: string
   site_profiles?: Record<string, SiteProfile>
   api_base_url: string
   contact_info: string

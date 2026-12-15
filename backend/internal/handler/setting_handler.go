@@ -74,6 +74,7 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 		SiteLogo:                            settings.SiteLogo,
 		SiteSubtitle:                        settings.SiteSubtitle,
 		ActiveSite:                          settings.ActiveSite,
+		BalanceCurrency:                     settings.BalanceCurrency,
 		SiteProfiles:                        settings.SiteProfiles,
 		APIBaseURL:                          settings.APIBaseURL,
 		ContactInfo:                         settings.ContactInfo,

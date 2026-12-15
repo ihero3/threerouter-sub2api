@@ -71,7 +71,7 @@
                     class="tabular-nums"
                     :class="row.balance > 0 ? 'text-gray-700 dark:text-dark-200' : 'text-gray-400 dark:text-dark-500'"
                   >
-                    ${{ (row.balance ?? 0).toFixed(2) }}
+                    {{ moneySymbol }}{{ (row.balance ?? 0).toFixed(2) }}
                   </span>
                 </td>
                 <td class="px-4 py-2">
@@ -143,6 +143,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useMoney } from '@/composables/useMoney'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -156,6 +157,7 @@ import { formatDateTime } from '@/utils/format'
 import { useAppStore } from '@/stores/app'
 
 const { t } = useI18n()
+const { symbol: moneySymbol } = useMoney()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()

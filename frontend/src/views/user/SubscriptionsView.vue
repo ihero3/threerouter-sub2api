@@ -107,7 +107,7 @@
                   {{ t('userSubscriptions.daily') }}
                 </span>
                 <span class="text-sm text-gray-500 dark:text-dark-400">
-                  ${{ (subscription.daily_usage_usd || 0).toFixed(2) }} / ${{
+                  {{ moneySymbol }}{{ (subscription.daily_usage_usd || 0).toFixed(2) }} / {{ moneySymbol }}{{
                     subscription.group.daily_limit_usd.toFixed(2)
                   }}
                 </span>
@@ -144,7 +144,7 @@
                   {{ t('userSubscriptions.weekly') }}
                 </span>
                 <span class="text-sm text-gray-500 dark:text-dark-400">
-                  ${{ (subscription.weekly_usage_usd || 0).toFixed(2) }} / ${{
+                  {{ moneySymbol }}{{ (subscription.weekly_usage_usd || 0).toFixed(2) }} / {{ moneySymbol }}{{
                     subscription.group.weekly_limit_usd.toFixed(2)
                   }}
                 </span>
@@ -185,7 +185,7 @@
                   {{ t('userSubscriptions.monthly') }}
                 </span>
                 <span class="text-sm text-gray-500 dark:text-dark-400">
-                  ${{ (subscription.monthly_usage_usd || 0).toFixed(2) }} / ${{
+                  {{ moneySymbol }}{{ (subscription.monthly_usage_usd || 0).toFixed(2) }} / {{ moneySymbol }}{{
                     subscription.group.monthly_limit_usd.toFixed(2)
                   }}
                 </span>
@@ -250,6 +250,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMoney } from '@/composables/useMoney'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import subscriptionsAPI from '@/api/subscriptions'
@@ -277,6 +278,7 @@ function platformAccentDotClass(p: string): string {
 }
 
 const { t } = useI18n()
+const { symbol: moneySymbol } = useMoney()
 const router = useRouter()
 const appStore = useAppStore()
 

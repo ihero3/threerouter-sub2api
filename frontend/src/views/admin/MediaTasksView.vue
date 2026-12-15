@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMoney } from '@/composables/useMoney'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -16,6 +17,7 @@ import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
 const { t } = useI18n()
+const { symbol: moneySymbol } = useMoney()
 const appStore = useAppStore()
 
 const tasks = ref<MediaTask[]>([])
@@ -203,7 +205,7 @@ onBeforeUnmount(() => {
             <span v-else class="text-xs text-gray-400">-</span>
           </template>
           <template #cell-cost_usd="{ value }">
-            <span class="text-sm text-gray-700 dark:text-gray-300">${{ Number(value || 0).toFixed(4) }}</span>
+            <span class="text-sm text-gray-700 dark:text-gray-300">{{ moneySymbol }}{{ Number(value || 0).toFixed(4) }}</span>
           </template>
           <template #cell-error_message="{ value }">
             <span v-if="value" class="line-clamp-2 max-w-xs text-xs text-red-600 dark:text-red-400" :title="value">{{ value }}</span>

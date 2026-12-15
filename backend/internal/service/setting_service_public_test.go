@@ -334,3 +334,42 @@ func TestSettingService_GetPublicSettings_MCPEnabledFollowsExplicitPublicURL(t *
 		require.Contains(t, string(encoded), fmt.Sprintf(`"mcp_enabled":%t`, tc.want))
 	}
 }
+
+// site_b 的余额按人民币记账（1 balance = ¥1）；公开设置与 SSR 注入都必须
+// 把币种带到前端，否则首屏会先按美元渲染再跳变。
+func TestSettingService_GetPublicSettings_BalanceCurrency(t *testing.T) {
+	cases := []struct {
+		name   string
+		values map[string]string
+		want   string
+	}{
+		{name: "default is USD", values: map[string]string{}, want: BalanceCurrencyUSD},
+		{
+			name: "site_b is CNY",
+			values: map[string]string{
+				SettingKeyActiveSite:   "site_b",
+				SettingKeySiteProfiles: `{"site_a":{"name":"A"},"site_b":{"name":"B"}}`,
+			},
+			want: BalanceCurrencyCNY,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewSettingService(&settingPublicRepoStub{values: tc.values}, &config.Config{})
+
+			settings, err := svc.GetPublicSettings(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, settings.BalanceCurrency)
+
+			raw, err := svc.GetPublicSettingsForInjection(context.Background())
+			require.NoError(t, err)
+			payload, ok := raw.(*PublicSettingsInjectionPayload)
+			require.True(t, ok)
+			require.Equal(t, tc.want, payload.BalanceCurrency)
+
+			encoded, err := json.Marshal(payload)
+			require.NoError(t, err)
+			require.Contains(t, string(encoded), fmt.Sprintf(`"balance_currency":"%s"`, tc.want))
+		})
+	}
+}

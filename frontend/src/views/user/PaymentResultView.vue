@@ -57,7 +57,7 @@
             </div>
             <div v-if="hasAmountFields(order) && orderBonusAmount(order) > 0" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.bonusAmount') }}</span>
-              <span class="font-medium text-amber-600 dark:text-amber-400">+${{ orderBonusAmount(order).toFixed(2) }}</span>
+              <span class="font-medium text-amber-600 dark:text-amber-400">+{{ moneySymbol }}{{ orderBonusAmount(order).toFixed(2) }}</span>
             </div>
             <div v-if="hasAmountFields(order) && (order.amount !== order.pay_amount || orderBonusAmount(order) > 0)" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.creditedAmount') }}</span>
@@ -103,6 +103,7 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMoney } from '@/composables/useMoney'
 import { useRoute, useRouter } from 'vue-router'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import {
@@ -120,6 +121,7 @@ import { normalizePaymentMethodForDisplay, paymentMethodI18nKey } from './paymen
 
 const i18n = useI18n()
 const { t } = i18n
+const { symbol: moneySymbol } = useMoney()
 const route = useRoute()
 const router = useRouter()
 const paymentStore = usePaymentStore()

@@ -392,6 +392,7 @@ type PublicSettings struct {
 	SiteLogo                            string
 	SiteSubtitle                        string
 	ActiveSite                          string
+	BalanceCurrency                     string
 	SiteProfiles                        map[string]SiteProfile
 	APIBaseURL                          string
 	ContactInfo                         string

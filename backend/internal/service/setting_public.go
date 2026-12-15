@@ -359,6 +359,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SiteLogo:                            settings[SettingKeySiteLogo],
 		SiteSubtitle:                        s.getStringOrDefault(settings, SettingKeySiteSubtitle, "Subscription to API Conversion Platform"),
 		ActiveSite:                          activeSite,
+		BalanceCurrency:                     normalizeBalanceCurrency(siteProfiles[activeSite].BalanceCurrency),
 		SiteProfiles:                        siteProfiles,
 		APIBaseURL:                          settings[SettingKeyAPIBaseURL],
 		ContactInfo:                         settings[SettingKeyContactInfo],
@@ -623,6 +624,7 @@ type PublicSettingsInjectionPayload struct {
 	SiteLogo                            string                   `json:"site_logo"`
 	SiteSubtitle                        string                   `json:"site_subtitle"`
 	ActiveSite                          string                   `json:"active_site"`
+	BalanceCurrency                     string                   `json:"balance_currency"`
 	SiteProfiles                        map[string]SiteProfile   `json:"site_profiles"`
 	APIBaseURL                          string                   `json:"api_base_url"`
 	ContactInfo                         string                   `json:"contact_info"`
@@ -726,6 +728,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		SiteLogo:                            settings.SiteLogo,
 		SiteSubtitle:                        settings.SiteSubtitle,
 		ActiveSite:                          settings.ActiveSite,
+		BalanceCurrency:                     settings.BalanceCurrency,
 		SiteProfiles:                        settings.SiteProfiles,
 		APIBaseURL:                          settings.APIBaseURL,
 		ContactInfo:                         settings.ContactInfo,

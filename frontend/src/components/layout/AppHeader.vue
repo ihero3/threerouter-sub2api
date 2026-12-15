@@ -257,6 +257,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
 import { useLocaleAccess } from '@/composables/useLocaleAccess'
+import { useMoney } from '@/composables/useMoney'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
@@ -275,6 +276,7 @@ const authStore = useAuthStore()
 const adminSettingsStore = useAdminSettingsStore()
 const onboardingStore = useOnboardingStore()
 const { localeSwitcherVisible: showLanguageSwitcher } = useLocaleAccess()
+const { symbol: moneySymbol } = useMoney()
 
 const user = computed(() => authStore.user)
 const dropdownOpen = ref(false)
@@ -376,8 +378,7 @@ function handleReplayGuide() {
 }
 
 function formatHeaderMoney(value: number) {
-  if (!Number.isFinite(value)) return '$0.00'
-  return `$${value.toFixed(2)}`
+  return `${moneySymbol.value}${(Number.isFinite(value) ? value : 0).toFixed(2)}`
 }
 
 function handleClickOutside(event: MouseEvent) {
