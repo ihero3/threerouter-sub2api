@@ -458,8 +458,7 @@ export default {
         approx: 'Approx',
         perImage: 'per image',
         perSecond: 'per second',
-        discountTier15: '15% off',
-        discountTier90: '10% off'
+        discount: '{percent}% off'
       },
       categories: {
         text: 'Text',

@@ -591,6 +591,86 @@ func (s *ChannelService) GetModelPricingFromAllChannels(model string) *ChannelMo
 	return nil
 }
 
+// PublicModelPricing 是给模型广场展示用的渠道聚合价。
+// 价格直接来自渠道配置，不读计费目录的硬编码兜底价；同一模型多渠道时取最低价。
+type PublicModelPricing struct {
+	BillingMode     BillingMode `json:"billing_mode"`
+	Platform        string      `json:"platform"`
+	InputPrice      *float64    `json:"input_price"`
+	OutputPrice     *float64    `json:"output_price"`
+	CacheWritePrice *float64    `json:"cache_write_price"`
+	CacheReadPrice  *float64    `json:"cache_read_price"`
+	PerRequestPrice *float64    `json:"per_request_price"`
+}
+
+// AggregatePublicModelPricing 聚合所有启用渠道的模型定价，按模型名取最低价。
+// 禁用渠道不参与，通配符模式（model-*）不作为独立卡片返回；仅用于展示，不参与计费。
+func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPricing {
+	result := make(map[string]PublicModelPricing)
+	if s == nil {
+		return result
+	}
+	cached, ok := s.cache.Load().(*channelCache)
+	if !ok || cached == nil {
+		return result
+	}
+
+	lower := func(v *float64) *float64 {
+		if v == nil {
+			return nil
+		}
+		c := *v
+		return &c
+	}
+	minPtr := func(a, b *float64) *float64 {
+		if a == nil {
+			return lower(b)
+		}
+		if b == nil {
+			return lower(a)
+		}
+		if *b < *a {
+			return lower(b)
+		}
+		return lower(a)
+	}
+
+	for _, ch := range cached.byID {
+		if ch == nil || !ch.IsActive() {
+			continue
+		}
+		for i := range ch.ModelPricing {
+			pricing := &ch.ModelPricing[i]
+			for _, raw := range pricing.Models {
+				name := strings.ToLower(strings.TrimSpace(raw))
+				if name == "" || strings.HasSuffix(name, "*") {
+					continue
+				}
+				cur, exists := result[name]
+				if !exists {
+					result[name] = PublicModelPricing{
+						BillingMode:     pricing.BillingMode,
+						Platform:        pricing.Platform,
+						InputPrice:      lower(pricing.InputPrice),
+						OutputPrice:     lower(pricing.OutputPrice),
+						CacheWritePrice: lower(pricing.CacheWritePrice),
+						CacheReadPrice:  lower(pricing.CacheReadPrice),
+						PerRequestPrice: lower(pricing.PerRequestPrice),
+					}
+					continue
+				}
+				cur.InputPrice = minPtr(cur.InputPrice, pricing.InputPrice)
+				cur.OutputPrice = minPtr(cur.OutputPrice, pricing.OutputPrice)
+				cur.CacheWritePrice = minPtr(cur.CacheWritePrice, pricing.CacheWritePrice)
+				cur.CacheReadPrice = minPtr(cur.CacheReadPrice, pricing.CacheReadPrice)
+				cur.PerRequestPrice = minPtr(cur.PerRequestPrice, pricing.PerRequestPrice)
+				result[name] = cur
+			}
+		}
+	}
+	return result
+}
+
 // ResolveChannelMapping 解析渠道级模型映射（热路径 O(1)）
 // 返回映射结果，包含映射后的模型名、渠道 ID、计费模型来源。
 func (s *ChannelService) ResolveChannelMapping(ctx context.Context, groupID int64, model string) ChannelMappingResult {

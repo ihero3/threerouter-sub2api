@@ -632,6 +632,16 @@ func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 	})
 }
 
+// GetPublicModelPricing 返回公开的模型展示价，直接聚合渠道配置，不读计费目录。
+// GET /api/v1/models/channel-pricing（无需认证，仅返回价格，不含渠道凭据等敏感信息）
+func (h *ChannelHandler) GetPublicModelPricing(c *gin.Context) {
+	if h == nil || h.channelService == nil {
+		response.Success(c, map[string]service.PublicModelPricing{})
+		return
+	}
+	response.Success(c, h.channelService.AggregatePublicModelPricing())
+}
+
 // platformLiteLLMProvider maps a channel platform name to the corresponding
 // LiteLLM provider string used as the key in the pricing catalog (platform list).
 func platformLiteLLMProvider(platform string) (string, bool) {

@@ -82,28 +82,32 @@
                   <span class="rounded-full bg-green-100 px-2 py-1 text-green-600">{{ t('admin.models.status.available') }}</span>
                 </div>
                 <div v-if="model.category !== 'hint'" class="mt-3 flex flex-wrap gap-3 text-xs">
-                  <!-- Channel pricing (from /admin/channels/pricing), lowest price across channels -->
-                  <template v-if="model.price">
-                    <template v-if="model.price.kind === 'token'">
-                      <div class="flex items-center gap-1">
-                        <span class="text-gray-500">{{ t('admin.models.pricing.input') }}:</span>
-                        <span class="font-medium text-gray-700">{{ formatPrice(model.price.input) }}</span>
-                      </div>
-                      <div class="flex items-center gap-1">
-                        <span class="text-gray-500">{{ t('admin.models.pricing.output') }}:</span>
-                        <span class="font-medium text-gray-700">{{ formatPrice(model.price.output) }}</span>
-                      </div>
-                      <div class="flex items-center gap-1">
-                        <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                        <span class="font-medium text-gray-700">1$≈{{ model.price.rate || '-' }}Tokens</span>
-                      </div>
-                    </template>
-                    <template v-else>
+                  <!-- Token pricing: channel price as current, catalog price as struck-through original -->
+                  <template v-if="model.display">
+                    <div class="flex items-center gap-1">
+                      <span class="text-gray-500">{{ t('admin.models.pricing.input') }}:</span>
+                      <span class="font-medium text-gray-700">{{ formatPrice(model.display.currentInput) }}</span>
+                      <span v-if="model.display.originalInput !== null" class="text-gray-400 line-through">{{ formatPrice(model.display.originalInput) }}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <span class="text-gray-500">{{ t('admin.models.pricing.output') }}:</span>
+                      <span class="font-medium text-gray-700">{{ formatPrice(model.display.currentOutput) }}</span>
+                      <span v-if="model.display.originalOutput !== null" class="text-gray-400 line-through">{{ formatPrice(model.display.originalOutput) }}</span>
+                    </div>
+                    <div v-if="model.display.discountPct > 0" class="flex items-center gap-1">
+                      <span class="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-600">{{ t('admin.models.pricing.discount', { percent: model.display.discountPct }) }}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
                       <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                      <span class="font-medium text-gray-700">{{ formatUnitPrice(model.price.price) }}$ {{ unitLabel(model.price.kind) }}</span>
-                    </template>
+                      <span class="font-medium text-gray-700">1$≈{{ model.approx || '-' }}Tokens</span>
+                    </div>
                   </template>
-                  <!-- Fallback: reference pricing -->
+                  <!-- Unit pricing (image / video / per request) -->
+                  <template v-else-if="model.price && model.price.kind !== 'token'">
+                    <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
+                    <span class="font-medium text-gray-700">{{ formatUnitPrice(model.price.price) }}$ {{ unitLabel(model.price.kind) }}</span>
+                  </template>
+                  <!-- Fallback: reference pricing for models without configured price -->
                   <template v-else-if="model.category === 'image'">
                     <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
                     <span class="font-medium text-gray-700">0.3$ {{ t('admin.models.pricing.perImage') }}</span>
@@ -111,48 +115,6 @@
                   <template v-else-if="model.category === 'multimodal'">
                     <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
                     <span class="font-medium text-gray-700">0.9$ {{ t('admin.models.pricing.perSecond') }}</span>
-                  </template>
-                  <template v-else>
-                    <!-- Dual pricing: 1.5折 and 9折 -->
-                    <template v-if="getDualPricing(model.name)">
-                      <div class="w-full space-y-1.5">
-                        <div class="flex items-center justify-between">
-                          <span class="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-600">{{ t('admin.models.pricing.discountTier15') }}</span>
-                          <span class="text-gray-600 text-xs">
-                            <span class="text-gray-500">{{ t('admin.models.pricing.input') }}:</span>
-                            <span class="font-medium">{{ formatPrice(getDualPricing(model.name)!.tier15.input) }}</span>
-                            <span class="mx-1 text-gray-400"> </span>
-                            <span class="text-gray-500">{{ t('admin.models.pricing.output') }}:</span>
-                            <span class="font-medium">{{ formatPrice(getDualPricing(model.name)!.tier15.output) }}</span>
-                          </span>
-                        </div>
-                        <div class="flex items-center justify-between">
-                          <span class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-600">{{ t('admin.models.pricing.discountTier90') }}</span>
-                          <span class="text-gray-600 text-xs">
-                            <span class="text-gray-500">{{ t('admin.models.pricing.input') }}:</span>
-                            <span class="font-medium">{{ formatPrice(getDualPricing(model.name)!.tier90.input) }}</span>
-                            <span class="mx-1 text-gray-400"> </span>
-                            <span class="text-gray-500">{{ t('admin.models.pricing.output') }}:</span>
-                            <span class="font-medium">{{ formatPrice(getDualPricing(model.name)!.tier90.output) }}</span>
-                          </span>
-                        </div>
-                      </div>
-                    </template>
-                    <!-- Standard pricing -->
-                    <template v-else>
-                      <div class="flex items-center gap-1">
-                        <span class="text-gray-500">{{ t('admin.models.pricing.input') }}:</span>
-                        <span class="font-medium text-gray-700">{{ formatPrice(modelPricing[model.name]?.input_price ?? fallbackPriceFromRate(modelUsdTokenRates[model.name])) }}</span>
-                      </div>
-                      <div class="flex items-center gap-1">
-                        <span class="text-gray-500">{{ t('admin.models.pricing.output') }}:</span>
-                        <span class="font-medium text-gray-700">{{ formatPrice(modelPricing[model.name]?.output_price ?? fallbackPriceFromRate(modelUsdTokenRates[model.name])) }}</span>
-                      </div>
-                      <div class="flex items-center gap-1">
-                        <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                        <span class="font-medium text-gray-700">1$≈{{ modelUsdTokenRates[model.name] || '-' }}Tokens</span>
-                      </div>
-                    </template>
                   </template>
                 </div>
               </template>
@@ -171,6 +133,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import PlatformIcon, { type VendorIconPlatform } from '@/components/common/PlatformIcon.vue'
 import PromoBanner from '@/components/common/PromoBanner.vue'
 import { perTokenToMTok } from '@/components/admin/channel/types'
+import { approximateTokensPerDollar, resolveDisplayPrice, type ResolvedDisplayPrice } from '@/utils/modelPricing'
 import { useAuthStore } from '@/stores/auth'
 import { apiClient } from '@/api/client'
 import { buildGatewayUrl } from '@/api/url'
@@ -190,6 +153,8 @@ interface Model {
   category: string
   icon: string
   price?: ChannelPriceView
+  display?: ResolvedDisplayPrice
+  approx?: string
 }
 
 /** Price view resolved from channel pricing (/admin/channels/pricing). */
@@ -205,6 +170,8 @@ interface ChannelAgg {
   platform: string
   input: number | null      // USD per MTokens
   output: number | null     // USD per MTokens
+  cacheRead: number | null  // USD per MTokens
+  cacheWrite: number | null // USD per MTokens
   perRequest: number | null // USD per request / image / second
 }
 
@@ -282,7 +249,11 @@ const fetchChannelPrices = async () => {
         const input = entry.input_price != null ? perTokenToMTok(entry.input_price) : null
         const output = entry.output_price != null ? perTokenToMTok(entry.output_price) : null
         if (input === null && output === null) return null
-        return { mode: 'token', platform: entry.platform, input, output, perRequest: null }
+        return {
+          mode: 'token', platform: entry.platform, input, output, perRequest: null,
+          cacheRead: entry.cache_read_price != null ? perTokenToMTok(entry.cache_read_price) : null,
+          cacheWrite: entry.cache_write_price != null ? perTokenToMTok(entry.cache_write_price) : null,
+        }
       }
       // per_request / image / video: unit price stored in per_request_price
       let perRequest = entry.per_request_price
@@ -293,7 +264,7 @@ const fetchChannelPrices = async () => {
         if (vals.length > 0) perRequest = Math.min(...vals)
       }
       if (perRequest == null) return null
-      return { mode: entry.billing_mode, platform: entry.platform, input: null, output: null, perRequest }
+      return { mode: entry.billing_mode, platform: entry.platform, input: null, output: null, cacheRead: null, cacheWrite: null, perRequest }
     }
 
     const mergeAgg = (cur: ChannelAgg, next: ChannelAgg): ChannelAgg => ({
@@ -301,6 +272,8 @@ const fetchChannelPrices = async () => {
       platform: cur.platform,
       input: minNum(cur.input, next.input),
       output: minNum(cur.output, next.output),
+      cacheRead: minNum(cur.cacheRead, next.cacheRead),
+      cacheWrite: minNum(cur.cacheWrite, next.cacheWrite),
       perRequest: minNum(cur.perRequest, next.perRequest),
     })
 
@@ -359,10 +332,50 @@ const fetchPublicModels = async () => {
   }
 }
 
+interface PublicChannelPricing {
+  billing_mode?: BillingMode
+  platform?: string
+  input_price?: number | null
+  output_price?: number | null
+  cache_read_price?: number | null
+  cache_write_price?: number | null
+  per_request_price?: number | null
+}
+
+// 公开渠道展示价：后端直接聚合渠道配置，不给普通用户暴露 admin 渠道接口。
+// 这是模型广场的价格来源，和计费目录（/models/pricing，仅作官方原价对比）分开。
+const publicChannelPrices = ref<Record<string, ChannelAgg>>({})
+
+const fetchPublicChannelPricing = async () => {
+  try {
+    const { data } = await apiClient.get<{ data?: Record<string, PublicChannelPricing> }>('/models/channel-pricing')
+    const raw = data?.data || {}
+    const agg: Record<string, ChannelAgg> = {}
+    for (const [name, p] of Object.entries(raw)) {
+      const input = p.input_price != null ? perTokenToMTok(p.input_price) : null
+      const output = p.output_price != null ? perTokenToMTok(p.output_price) : null
+      const cacheRead = p.cache_read_price != null ? perTokenToMTok(p.cache_read_price) : null
+      const cacheWrite = p.cache_write_price != null ? perTokenToMTok(p.cache_write_price) : null
+      // per_request_price 是每请求/每图/每秒的单价，不是 per-token，原样使用
+      const perRequest = p.per_request_price != null ? p.per_request_price : null
+      if (input === null && output === null && perRequest === null) continue
+      agg[name.toLowerCase()] = {
+        mode: p.billing_mode || 'token',
+        platform: p.platform || '',
+        input, output, cacheRead, cacheWrite, perRequest,
+      }
+    }
+    publicChannelPrices.value = agg
+  } catch (error) {
+    // 接口不可用时保持空，卡片仍显示，价格回退到官方目录价。
+    publicChannelPrices.value = {}
+  }
+}
+
 const getChannelAgg = (modelName: string): ChannelAgg | null => {
   const key = modelName.toLowerCase()
   const matches: ChannelAgg[] = []
-  const exact = channelExactPrices.value[key]
+  const exact = channelExactPrices.value[key] || publicChannelPrices.value[key]
   if (exact) matches.push(exact)
   for (const w of channelWildcardPrices.value) {
     if (key.startsWith(w.prefix)) matches.push(w.agg)
@@ -373,6 +386,8 @@ const getChannelAgg = (modelName: string): ChannelAgg | null => {
     platform: acc.platform,
     input: minNum(acc.input, cur.input),
     output: minNum(acc.output, cur.output),
+    cacheRead: minNum(acc.cacheRead, cur.cacheRead),
+    cacheWrite: minNum(acc.cacheWrite, cur.cacheWrite),
     perRequest: minNum(acc.perRequest, cur.perRequest),
   }))
 }
@@ -394,6 +409,8 @@ onMounted(async () => {
   } else {
     await fetchPublicModels()
   }
+  // 所有用户都拉公开渠道展示价；管理员的 admin 渠道价优先，公开接口作兜底。
+  await fetchPublicChannelPricing()
   // Only models actually configured above get their official reference price
   // looked up; no hardcoded catalog is fetched for unconfigured models.
   for (const model of models.value) {
@@ -417,25 +434,6 @@ const unitLabel = (kind: 'per_request' | 'image' | 'video'): string => {
   if (kind === 'image') return 'per image'
   if (kind === 'video') return 'per second'
   return 'per request'
-}
-
-const fallbackPriceFromRate = (rate: string | undefined): number | undefined => {
-  if (!rate || rate === '-') return undefined
-  const match = rate.match(/^([\d.]+)M$/)
-  if (!match) return undefined
-  const tokensPerDollar = parseFloat(match[1])
-  if (tokensPerDollar <= 0) return undefined
-  return 1 / tokensPerDollar
-}
-
-const modelUsdTokenRates: Record<string, string> = {
-  'deepseek-v4-pro': '29.49M',
-  'kimi-k3': '6.18M',
-  'minimax-m3': '3.40M',
-  'qwen3.8-max': '3.06M',
-  'glm-5.3': '3.35M',
-  'seedance-2.0': '-',
-  'gpt-image-2': '-',
 }
 
 const providerDescriptions: Record<string, { en: string; zh: string }> = {
@@ -562,40 +560,6 @@ const vendorDescriptions: Record<string, { en: string; zh: string }> = {
   }
 }
 
-// Dual pricing: 1.5折 (15%) and 9折 (90%) of official price
-// Official prices sourced from https://api.huanxing.ai/pricing
-interface DualPricing {
-  officialInput: number  // USD per MTokens
-  officialOutput: number // USD per MTokens
-}
-const dualPricingModels: Record<string, DualPricing> = {
-  // Claude models (CNY → USD at ~7 CNY/USD)
-  'claude-haiku-4-5-20251001': { officialInput: 1.00, officialOutput: 5.00 },
-  'claude-opus-4-5-20251101': { officialInput: 5.00, officialOutput: 25.00 },
-  'claude-opus-4-6': { officialInput: 5.00, officialOutput: 25.00 },
-  'claude-opus-4-7': { officialInput: 5.00, officialOutput: 25.00 },
-  'claude-opus-4-8': { officialInput: 5.00, officialOutput: 25.00 },
-  'claude-opus-5': { officialInput: 5.00, officialOutput: 25.00 },
-  'claude-sonnet-4-6': { officialInput: 3.00, officialOutput: 15.00 },
-  'claude-sonnet-5': { officialInput: 2.00, officialOutput: 10.00 },
-  'claude-fable-5': { officialInput: 10.00, officialOutput: 50.00 },
-  // OpenAI GPT >5.4 models (official USD pricing)
-  'gpt-5.4': { officialInput: 2.50, officialOutput: 10.00 },
-  'gpt-5.5': { officialInput: 2.50, officialOutput: 15.00 },
-  'gpt-5.6-luna': { officialInput: 1.00, officialOutput: 6.00 },
-  'gpt-5.6-terra': { officialInput: 2.50, officialOutput: 15.00 },
-  'gpt-5.6-sol': { officialInput: 5.00, officialOutput: 30.00 },
-}
-
-const getDualPricing = (modelName: string): { tier15: { input: number; output: number }; tier90: { input: number; output: number } } | null => {
-  const pricing = dualPricingModels[modelName]
-  if (!pricing) return null
-  return {
-    tier15: { input: pricing.officialInput * 0.15, output: pricing.officialOutput * 0.15 },
-    tier90: { input: pricing.officialInput * 0.90, output: pricing.officialOutput * 0.90 },
-  }
-}
-
 // Platform (from channel pricing) → vendor key used by providerStyles
 const platformVendors: Record<string, string> = {
   anthropic: 'anthropic',
@@ -660,6 +624,26 @@ const models = computed<Model[]>(() => {
       icon: '',
     }
     if (agg) model.price = buildPriceView(agg)
+
+    const catalog = modelPricing.value[entry.name]
+    const tokenPrice = agg && agg.mode === 'token'
+      ? { input: agg.input, output: agg.output, cacheRead: agg.cacheRead, cacheWrite: agg.cacheWrite }
+      : { input: null, output: null }
+    // 渠道没配价时回退到官方目录价，避免卡片只剩一个横杠。
+    const currentInput = tokenPrice.input ?? catalog?.input_price ?? null
+    const currentOutput = tokenPrice.output ?? catalog?.output_price ?? null
+    const hasTokenPrice = currentInput !== null || currentOutput !== null
+    if (hasTokenPrice) {
+      model.display = resolveDisplayPrice(
+        entry.name,
+        { input: currentInput, output: currentOutput, cacheRead: tokenPrice.cacheRead, cacheWrite: tokenPrice.cacheWrite },
+        catalog ? { input: catalog.input_price, output: catalog.output_price } : null,
+      )
+      model.approx = approximateTokensPerDollar(
+        entry.name,
+        { input: currentInput, output: currentOutput, cacheRead: tokenPrice.cacheRead, cacheWrite: tokenPrice.cacheWrite },
+      )
+    }
     return model
   })
 

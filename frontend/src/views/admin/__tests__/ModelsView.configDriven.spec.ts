@@ -43,4 +43,25 @@ describe('admin model square is driven by real channel configuration', () => {
     expect(source).toContain("authStore.isAdmin ? '/admin/channels/model-pricing' : '/models/pricing'")
     expect(source).toContain('if (authStore.isAdmin) {')
   })
+
+  it('reads display prices from the channel-config aggregation for every visitor', () => {
+    expect(source).toContain("apiClient.get<{ data?: Record<string, PublicChannelPricing> }>('/models/channel-pricing')")
+    expect(source).toContain('await fetchPublicChannelPricing()')
+    // Admin channel prices still win when available; public data is the fallback.
+    expect(source).toContain('channelExactPrices.value[key] || publicChannelPrices.value[key]')
+  })
+
+  it('does not hardcode model prices or fake discount tiers', () => {
+    expect(source).not.toContain('modelUsdTokenRates')
+    expect(source).not.toContain('dualPricingModels')
+    expect(source).not.toContain('getDualPricing')
+    expect(source).not.toContain('fallbackPriceFromRate')
+    expect(source).toContain('approximateTokensPerDollar')
+    expect(source).toContain('resolveDisplayPrice')
+  })
+
+  it('renders the real discount from catalog-vs-channel comparison', () => {
+    expect(source).toContain('model.display.discountPct')
+    expect(source).toContain("t('admin.models.pricing.discount', { percent: model.display.discountPct })")
+  })
 })

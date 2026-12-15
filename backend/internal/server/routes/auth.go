@@ -253,6 +253,8 @@ func RegisterAuthRoutes(
 
 	// 公开模型定价查询（无需认证，仅返回定价信息）
 	v1.GET("/models/pricing", h.Admin.Channel.GetModelDefaultPricing)
+	// 模型广场展示价：直接聚合渠道配置，不读计费目录兜底价
+	v1.GET("/models/channel-pricing", h.Admin.Channel.GetPublicModelPricing)
 
 	// 需要认证的当前用户信息
 	authenticated := v1.Group("")

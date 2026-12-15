@@ -463,8 +463,7 @@ export default {
         approx: '大约',
         perImage: '每张',
         perSecond: '每秒',
-        discountTier15: '1.5折',
-        discountTier90: '9折'
+        discount: '{percent}% 折扣'
       },
       categories: {
         text: '文本',
