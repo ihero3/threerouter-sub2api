@@ -188,6 +188,14 @@ export default defineConfig(({ mode }) => {
         '/setup': {
           target: backendUrl,
           changeOrigin: true
+        },
+        // 公开模型名单在后端根路径 /models。不加这条代理时 dev server 会把它
+        // 当 SPA 路由返回 index.html，模型广场在本地拿到的 data 是空数组。
+        // 精确匹配 /models（含 axios 自动附加的 ?timezone= 查询串），不影响
+        // /models/pricing 等其他路径。Vite 5 的代理键要用 '^...' 字符串而非正则字面量。
+        '^/models(\\?.*)?$': {
+          target: backendUrl,
+          changeOrigin: true
         }
       }
     }
