@@ -80,7 +80,7 @@ type SiteProfile struct {
 const legacyDefaultSiteLogo = "/logo.webp"
 
 // defaultSiteProfilesJSON seeds two sites: site_a keeps the existing English
-// Three Router branding, site_b uses ThreeVideo branding. Logos stay empty so
+// Three Router branding, site_b is a Chinese-branded site. Logos stay empty so
 // both inherit the global site logo unless an admin sets an explicit override.
 const defaultSiteProfilesJSON = `{
   "site_a": {
@@ -98,10 +98,10 @@ const defaultSiteProfilesJSON = `{
     }
   },
   "site_b": {
-    "name": "ThreeVideo",
+    "name": "三路由",
     "logo": "",
     "subtitle": "安全合规的 AI API 网关服务平台",
-    "footer_html": "© ThreeVideo · 保留所有权利 · 安全合规的 AI API 服务",
+    "footer_html": "© 三路由 · 保留所有权利 · 安全合规的 AI API 服务",
     "balance_currency": "CNY",
     "promo": {
       "badge": "限时特惠",

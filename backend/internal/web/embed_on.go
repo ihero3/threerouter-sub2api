@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -119,6 +120,13 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			return
 		}
 
+		// Static documentation is shared by both sites. Render its brand from the
+		// same public settings as the SPA instead of maintaining site-specific files.
+		if isConfigurablePublicTextPath(cleanPath) {
+			s.serveConfiguredPublicText(c, cleanPath)
+			return
+		}
+
 		// Serve static files normally (hashed assets get long-lived cache headers)
 		applyStaticAssetCacheHeaders(c.Writer.Header(), cleanPath)
 		s.fileServer.ServeHTTP(c.Writer, c.Request)
@@ -155,6 +163,65 @@ func (s *FrontendServer) tryServeOverride(c *gin.Context, cleanPath string) bool
 	c.File(filePath)
 	c.Abort()
 	return true
+}
+
+func isConfigurablePublicTextPath(path string) bool {
+	switch strings.ToLower(path) {
+	case "dsh.html", "help-cn.html", "help-en.html", "ppt.html", "readme-cn.html", "readme-en.html",
+		"models/index.html", "llms.txt", "robots.txt", "sitemap.xml":
+		return true
+	default:
+		return false
+	}
+}
+
+// serveConfiguredPublicText renders shared static documentation with the active
+// site's settings. It intentionally does not use the index cache: the canonical
+// origin must follow the request host, and settings changes must be visible on
+// the next request.
+func (s *FrontendServer) serveConfiguredPublicText(c *gin.Context, cleanPath string) {
+	content, err := fs.ReadFile(s.distFS, cleanPath)
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		c.Abort()
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	defer cancel()
+	settings, err := s.settings.GetPublicSettingsForInjection(ctx)
+	if err == nil {
+		if settingsJSON, marshalErr := json.Marshal(settings); marshalErr == nil {
+			content = injectPublicSiteBranding(content, settingsJSON, requestOrigin(c.Request))
+		}
+	}
+
+	content = replaceNoncePlaceholder(content, middleware.GetNonceFromContext(c))
+	c.Header("Cache-Control", "no-cache")
+	c.Data(http.StatusOK, publicTextContentType(cleanPath), content)
+	c.Abort()
+}
+
+func publicTextContentType(path string) string {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".html":
+		return "text/html; charset=utf-8"
+	case ".xml":
+		return "application/xml; charset=utf-8"
+	default:
+		return "text/plain; charset=utf-8"
+	}
+}
+
+func requestOrigin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); forwarded == "http" || forwarded == "https" {
+		scheme = forwarded
+	}
+	return scheme + "://" + r.Host
 }
 
 func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
@@ -230,6 +297,71 @@ func (s *FrontendServer) injectSettings(settingsJSON []byte) []byte {
 	result = injectSiteFavicon(result, settingsJSON)
 
 	return result
+}
+
+var legacySiteBrandPattern = regexp.MustCompile(`(^|[^A-Za-z0-9_.@-])(?i:Threerouter|ThreeRouter|Three Router|三路由)([^A-Za-z0-9_.@-]|$)`)
+
+// injectPublicSiteBranding keeps shared HTML/text documentation neutral in the
+// repository while rendering the active site's identity at request time.
+func injectPublicSiteBranding(content, settingsJSON []byte, siteOrigin string) []byte {
+	var cfg struct {
+		SiteName   string `json:"site_name"`
+		SiteLogo   string `json:"site_logo"`
+		APIBaseURL string `json:"api_base_url"`
+	}
+	if err := json.Unmarshal(settingsJSON, &cfg); err != nil {
+		return content
+	}
+	siteName := strings.TrimSpace(cfg.SiteName)
+	if siteName == "" {
+		siteName = "Sub2API"
+	}
+	logoURL := safeImageURL(cfg.SiteLogo)
+	if bytes.Contains(content, []byte("</head>")) {
+		configJSON := bytes.ReplaceAll(settingsJSON, []byte("<"), []byte(`\u003c`))
+		script := []byte(`<script nonce="` + NonceHTMLPlaceholder + `">window.__APP_CONFIG__=` + string(configJSON) + `;</script>`)
+		content = bytes.Replace(content, []byte("</head>"), append(script, []byte("</head>")...), 1)
+	}
+	apiOrigin := strings.TrimRight(siteOrigin, "/")
+	if parsed, err := url.Parse(strings.TrimSpace(cfg.APIBaseURL)); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+		apiOrigin = parsed.Scheme + "://" + parsed.Host
+	}
+
+	// Do not rewrite inside scripts: HTML entities are not valid JS escaping.
+	tagPattern := regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>`)
+	matches := tagPattern.FindAllStringIndex(string(content), -1)
+	var result strings.Builder
+	last := 0
+	for _, match := range matches {
+		result.WriteString(replacePublicSiteBrand(string(content)[last:match[0]], siteName, logoURL, apiOrigin, strings.TrimRight(siteOrigin, "/"), false))
+		result.WriteString(replacePublicSiteBrand(string(content)[match[0]:match[1]], siteName, logoURL, apiOrigin, strings.TrimRight(siteOrigin, "/"), true))
+		last = match[1]
+	}
+	result.WriteString(replacePublicSiteBrand(string(content)[last:], siteName, logoURL, apiOrigin, strings.TrimRight(siteOrigin, "/"), false))
+	return []byte(result.String())
+}
+
+func replacePublicSiteBrand(value, siteName, logoURL, apiOrigin, siteOrigin string, inTag bool) string {
+	escape := func(s string) string {
+		if inTag {
+			encoded, _ := json.Marshal(s)
+			return strings.ReplaceAll(strings.Trim(string(encoded), `"`), "<", `\u003c`)
+		}
+		return htmlpkg.EscapeString(s)
+	}
+	if logoURL != "" {
+		escapedLogo := escape(logoURL)
+		for _, old := range []string{"https://www.threerouter.com/logo.webp", "/logo.webp", "logo.webp"} {
+			value = strings.ReplaceAll(value, old, escapedLogo)
+		}
+	}
+	value = strings.ReplaceAll(value, "https://api.threerouter.com", apiOrigin)
+	value = strings.ReplaceAll(value, "https://www.threerouter.com", siteOrigin)
+	value = legacySiteBrandPattern.ReplaceAllStringFunc(value, func(match string) string {
+		parts := legacySiteBrandPattern.FindStringSubmatch(match)
+		return parts[1] + escape(siteName) + parts[2]
+	})
+	return value
 }
 
 // injectSiteFavicon replaces the static favicon with a configured, browser-safe image URL.

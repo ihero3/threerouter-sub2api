@@ -56,7 +56,7 @@
 
       <!-- Copyright -->
       <div class="mt-8 text-center text-xs text-gray-400 dark:text-dark-500">
-        &copy; {{ currentYear }} Three Router. All rights reserved.
+        &copy; {{ currentYear }} {{ siteName }}. All rights reserved.
       </div>
     </div>
   </div>
@@ -64,16 +64,22 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useAppStore } from '@/stores'
+import { sanitizeUrl } from '@/utils/url'
 
 // 允许调用方按需放宽卡片宽度（例如登录页需要容纳活动广告横幅）。
 withDefaults(defineProps<{ maxWidth?: string }>(), {
   maxWidth: 'max-w-md'
 })
 
-const siteName = computed(() => 'Three Router')
-const siteLogo = computed(() => '/logo.webp')
-const siteSubtitle = computed(() => 'Enterprise-Grade LLM API Services')
-const settingsLoaded = computed(() => true)
+const appStore = useAppStore()
+const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
+const siteLogo = computed(() => sanitizeUrl(
+  appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '/logo.webp',
+  { allowRelative: true, allowDataUrl: true }
+))
+const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'AI API Gateway Platform')
+const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
 const currentYear = computed(() => new Date().getFullYear())
 </script>

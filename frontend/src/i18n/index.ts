@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n'
+import { applySiteBrandingToMessages } from '@/utils/branding'
 
 type LocaleCode = 'en' | 'zh'
 
@@ -45,12 +46,17 @@ export const i18n = createI18n({
 
 const loadedLocales = new Set<LocaleCode>()
 
+function configuredSiteName(): string {
+  if (typeof window === 'undefined') return 'Sub2API'
+  return window.__APP_CONFIG__?.site_name || 'Sub2API'
+}
+
 export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
   const loader = localeLoaders[locale]
   // 始终用带版本号的 URL 强制 import，绕过 Vite 的模块缓存
   const module = await loader()
   // 始终重新注入最新字典（解决开发态下 Vite HMR 不会重新 import 的问题）
-  i18n.global.setLocaleMessage(locale, module.default)
+  i18n.global.setLocaleMessage(locale, applySiteBrandingToMessages(module.default, configuredSiteName()))
   loadedLocales.add(locale)
 }
 
@@ -60,8 +66,8 @@ if (typeof window !== 'undefined') {
     loadedLocales.clear()
     const enMod = await import(`./locales/en.ts?t=${Date.now()}`)
     const zhMod = await import(`./locales/zh.ts?t=${Date.now()}`)
-    i18n.global.setLocaleMessage('en', enMod.default)
-    i18n.global.setLocaleMessage('zh', zhMod.default)
+    i18n.global.setLocaleMessage('en', applySiteBrandingToMessages(enMod.default, configuredSiteName()))
+    i18n.global.setLocaleMessage('zh', applySiteBrandingToMessages(zhMod.default, configuredSiteName()))
     loadedLocales.add('en')
     loadedLocales.add('zh')
     console.info('[i18n] locales reloaded')

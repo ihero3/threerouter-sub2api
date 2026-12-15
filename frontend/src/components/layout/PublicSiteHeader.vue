@@ -2,13 +2,13 @@
     <header class="relative z-20 border-b border-gray-200 bg-white px-6 py-4 dark:border-dark-800 dark:bg-dark-900">
       <nav class="mx-auto flex max-w-7xl items-center justify-between">
         <!-- Logo -->
-        <router-link to="/" class="flex items-center gap-[12px] pl-0" aria-label="Three Router Home">
-          <img 
-            :src="LogoSvg"
-            alt="Three Router Logo" 
+        <router-link to="/" class="flex items-center gap-[12px] pl-0" :aria-label="siteName + ' Home'">
+          <img
+            :src="siteLogo"
+            :alt="siteName + ' Logo'"
             class="h-[32px] w-[32px] object-contain"
           />
-          <span class="text-[16px] font-semibold text-[#021b4a] dark:text-white" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">Three Router</span>
+          <span class="text-[16px] font-semibold text-[#021b4a] dark:text-white" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">{{ siteName }}</span>
         </router-link>
  
 
@@ -26,10 +26,10 @@
           </router-link>
 
           <!-- Nav Links -->
-          <!-- Deepseek Harness for Threerouter 详情页 -->
+          <!-- Deepseek Harness 详情页 -->
           <a
             href="/dsh.html"
-            title="Deepseek Harness for Threerouter"
+            :title="`Deepseek Harness for ${siteName}`"
             class="group flex items-center gap-[8px] rounded-lg px-3 py-2 text-sm font-medium text-[var(--ds-harness-fg)] transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
           >
               <span class="shrink-0 inline-flex">
@@ -72,11 +72,18 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import LogoSvg from '@/assets/icons/logo.webp'
+import { useAppStore } from '@/stores'
+import { sanitizeUrl } from '@/utils/url'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
+const appStore = useAppStore()
+const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
+const siteLogo = computed(() => sanitizeUrl(
+  appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '/logo.webp',
+  { allowRelative: true, allowDataUrl: true }
+))
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const dashboardPath = computed(() => authStore.isAuthenticated ? (authStore.isAdmin ? '/admin' : '/dashboard') : '/login')

@@ -283,7 +283,17 @@ const routes: RouteRecordRaw[] = [
     name: 'PublicModels',
     component: { render: () => null },
     beforeEnter() {
-      window.location.replace('https://api.threerouter.com/models')
+      const appStore = useAppStore()
+      const apiBaseUrl = appStore.cachedPublicSettings?.api_base_url || appStore.apiBaseUrl
+      let modelsUrl = `${window.location.origin}/models`
+      if (apiBaseUrl) {
+        try {
+          modelsUrl = new URL('/models', apiBaseUrl).toString()
+        } catch {
+          // Keep the current deployment origin when the configured API URL is invalid.
+        }
+      }
+      window.location.replace(modelsUrl)
       return false
     },
     meta: {

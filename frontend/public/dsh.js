@@ -78,6 +78,15 @@ const I18N = {
     legal:"Deepseek Harness for Threerouter is an independent community open-source project with no affiliation, partnership, endorsement or authorization from DeepSeek. dsh-image-video is MIT-licensed. Generation capabilities are provided by the Threerouter platform."
   }
 };
+const siteName = (window.__APP_CONFIG__ && window.__APP_CONFIG__.site_name) || 'Sub2API';
+function applyConfiguredBrand(value) {
+  if (typeof value === 'string') return value.replace(/(^|[^A-Za-z0-9_.@-])(Threerouter|ThreeRouter|Three Router|三路由)(?=$|[^A-Za-z0-9_.@-])/gi, (_, prefix) => prefix + siteName);
+  if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) value[key] = applyConfiguredBrand(value[key]);
+  }
+  return value;
+}
+applyConfiguredBrand(I18N);
 let lang = localStorage.getItem('dsh-lang') || 'zh';
 
 function applyLang() {

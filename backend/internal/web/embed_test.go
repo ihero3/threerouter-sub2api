@@ -149,6 +149,40 @@ func TestInjectSiteFavicon(t *testing.T) {
 	})
 }
 
+func TestInjectPublicSiteBranding(t *testing.T) {
+	html := []byte(`<html><head><title>ThreeRouter</title><link rel="icon" href="/logo.webp"><script>const brand = "Threerouter";</script></head><body><img src="logo.webp"><a href="https://www.threerouter.com/help-en.html">Three Router</a><code>https://api.threerouter.com/v1</code><a href="https://status.threerouter.com/">status</a></body></html>`)
+	settings := []byte(`{"site_name":"ThreeVideo","site_logo":"https://threevideo.com/logo.svg","api_base_url":"https://api.threevideo.com"}`)
+
+	result := string(injectPublicSiteBranding(html, settings, "https://threevideo.com"))
+
+	assert.Contains(t, result, `<title>ThreeVideo</title>`)
+	assert.Contains(t, result, `const brand = "ThreeVideo";`)
+	assert.Contains(t, result, `src="https://threevideo.com/logo.svg"`)
+	assert.Contains(t, result, `href="https://threevideo.com/help-en.html"`)
+	assert.Contains(t, result, `https://api.threevideo.com/v1`)
+	assert.Contains(t, result, `status.threerouter.com`)
+	assert.Contains(t, result, `window.__APP_CONFIG__=`)
+}
+
+func TestInjectPublicSiteBrandingEscapesConfiguredValues(t *testing.T) {
+	html := []byte(`<html><head></head><body>Three Router<script>const brand = "Three Router";</script></body></html>`)
+	settings := []byte(`{"site_name":"</script><script>alert(1)</script>"}`)
+
+	result := string(injectPublicSiteBranding(html, settings, "https://example.com"))
+
+	assert.NotContains(t, result, `<script>alert(1)</script>`)
+	assert.Contains(t, result, `\u003c/script\u003e`)
+}
+
+func TestConfigurablePublicTextPaths(t *testing.T) {
+	for _, path := range []string{"help-en.html", "models/index.html", "llms.txt", "robots.txt", "sitemap.xml"} {
+		assert.True(t, isConfigurablePublicTextPath(path), path)
+	}
+	for _, path := range []string{"assets/index.js", "logo.svg", "dsh.js"} {
+		assert.False(t, isConfigurablePublicTextPath(path), path)
+	}
+}
+
 func TestReplaceNoncePlaceholder(t *testing.T) {
 	t.Run("replaces_single_placeholder", func(t *testing.T) {
 		html := []byte(`<script nonce="__CSP_NONCE_VALUE__">console.log('test');</script>`)

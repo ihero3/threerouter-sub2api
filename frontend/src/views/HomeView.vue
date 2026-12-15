@@ -95,13 +95,13 @@
     <header class="relative z-20 px-6 py-4">
       <nav class="mx-auto flex max-w-7xl items-center justify-between">
         <!-- Logo -->
-        <router-link to="/" class="flex items-center gap-[12px] pl-0" aria-label="Three Router Home">
-          <img 
-            :src="LogoSvg"
-            alt="Three Router Logo" 
+        <router-link to="/" class="flex items-center gap-[12px] pl-0" :aria-label="siteName + ' Home'">
+          <img
+            :src="siteLogo || '/logo.webp'"
+            :alt="siteName + ' Logo'"
             class="h-[32px] w-[32px] object-contain"
           />
-          <span class="text-[16px] font-semibold text-[#021b4a]" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">Three Router</span>
+          <span class="text-[16px] font-semibold text-[#021b4a]" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">{{ siteName }}</span>
         </router-link>
  
 
@@ -227,7 +227,7 @@
                   </div>
                   <div class="code-line line-6">
                     <span class="code-indent-s"></span>
-                    <span class="code-key">base_url</span><span class="code-operator">=</span><span class="code-string">"https://threerouter.com/v1"</span><span class="code-paren">,</span>
+                    <span class="code-key">base_url</span><span class="code-operator">=</span><span class="code-string">"{{ apiBaseUrl }}"</span><span class="code-paren">,</span>
                   </div>
                   <div class="code-line line-7">
                     <span class="code-indent-s"></span>
@@ -594,7 +594,7 @@
     <footer class="relative z-10 border-t border-gray-100 px-6 py-8">
       <div class="mx-auto max-w-7xl">
         <div class="flex flex-col items-center justify-center gap-4 text-center text-sm text-gray-500 sm:flex-row sm:text-left">
-          <p>&copy; {{ currentYear }} Three Router. {{ t('home.footer.allRightsReserved') }}</p>
+          <p>&copy; {{ currentYear }} {{ siteName }}. {{ t('home.footer.allRightsReserved') }}</p>
           <div class="flex items-center gap-6">
             <a :href="currentLang === 'zh' ? 'readme-cn.html' : 'readme-en.html'" class="transition-colors hover:text-gray-700">{{ t('home.footer.advantage') }}</a>
           </div>
@@ -688,11 +688,11 @@ import type { CustomMenuItem } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import PromoBanner from '@/components/common/PromoBanner.vue'
-import LogoSvg from '@/assets/icons/logo.webp'
 import { useSEO } from '@/composables/useSEO'
 import { usePromoAmounts } from '@/composables/usePromoAmounts'
 import { sanitizeUrl } from '@/utils/url'
 import { resolveContactHref } from '@/utils/contactLink'
+import { resolveSiteImageUrl, resolveSiteOrigin } from '@/utils/branding'
 
 const { t, locale } = useI18n()
 
@@ -719,6 +719,8 @@ const isHomeContentUrl = computed(() => {
 const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
 const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
 const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'AI API Gateway Platform')
+const siteOrigin = computed(() => resolveSiteOrigin(appStore.cachedPublicSettings?.api_base_url || appStore.apiBaseUrl))
+const apiBaseUrl = computed(() => appStore.cachedPublicSettings?.api_base_url || appStore.apiBaseUrl || '')
 const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''))
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
@@ -729,19 +731,19 @@ const homeJsonLd = computed(() => [
   {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    'name': 'ThreeRouter',
-    'url': 'https://www.threerouter.com',
+    'name': siteName.value,
+    'url': siteOrigin.value,
     'description': 'Enterprise-grade AI API management platform. One API key to access DeepSeek, Claude, GPT, Kimi, GLM and more.',
     'inLanguage': ['zh-CN', 'en']
   },
   {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
-    'name': 'ThreeRouter',
+    'name': siteName.value,
     'applicationCategory': 'DeveloperApplication',
     'operatingSystem': 'Cloud',
     'description': 'Unified AI API management platform, OpenAI-compatible, with access to DeepSeek, Claude, GPT and more.',
-    'url': 'https://www.threerouter.com',
+    'url': siteOrigin.value,
     // 免费额度结构化数据同样取自后台设置；未配置赠送额度时不输出这条 Offer，
     // 免得搜索引擎里长期收录一个不存在的「送 $X」。
     ...(newUserCredits.value > 0
@@ -758,14 +760,14 @@ const homeJsonLd = computed(() => [
 ].filter(Boolean))
 
 useSEO({
-  title: 'ThreeRouter - Unified AI API Gateway | DeepSeek/Claude/GPT Multi-Model Management Platform',
-  description: 'ThreeRouter is an enterprise-grade AI API management platform. One API key to access DeepSeek, Claude, GPT, Kimi, GLM and more. US-based deployment, OpenAI-compatible, up to 97% cost savings, P99 latency under 200ms.',
-  keywords: 'AI API,API gateway,DeepSeek API,Claude API,GPT API,LLM API,OpenAI compatible,enterprise AI,Token management,AI proxy,US deployment',
+  title: computed(() => `${siteName.value} - Unified AI API Gateway | DeepSeek/Claude/GPT Multi-Model Management Platform`),
+  description: computed(() => `${siteName.value} is an enterprise-grade AI API management platform. One API key to access DeepSeek, Claude, GPT, Kimi, GLM and more. OpenAI-compatible, up to 97% cost savings, P99 latency under 200ms.`),
+  keywords: 'AI API,API gateway,DeepSeek API,Claude API,GPT API,LLM API,OpenAI compatible,enterprise AI,Token management,AI proxy',
   ogType: 'website',
-  ogImage: 'https://www.threerouter.com/logo.webp',
-  ogUrl: 'https://www.threerouter.com/home',
-  ogSiteName: 'ThreeRouter',
-  canonicalUrl: 'https://www.threerouter.com/home',
+  ogImage: computed(() => resolveSiteImageUrl(siteLogo.value, siteOrigin.value)),
+  ogUrl: computed(() => `${siteOrigin.value}/home`),
+  ogSiteName: siteName,
+  canonicalUrl: computed(() => `${siteOrigin.value}/home`),
   jsonLd: homeJsonLd
 })
 

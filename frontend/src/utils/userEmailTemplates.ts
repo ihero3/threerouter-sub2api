@@ -1,3 +1,5 @@
+import { applySiteBrandingToText } from '@/utils/branding'
+
 // 管理员手动给用户发邮件时随机挑选的欢迎/充值引导正文。
 // 每次打开发邮件弹窗随机取一条，用户管理页与用量排行页共用同一份，保证内容统一。
 export const WELCOME_EMAIL_TEMPLATES: readonly string[] = [
@@ -64,7 +66,7 @@ Threerouter`
 ]
 
 /** 随机取一条欢迎正文，用于发邮件弹窗的默认内容。 */
-export function pickRandomWelcomeEmailBody(): string {
+export function pickRandomWelcomeEmailBody(siteName: string): string {
   const idx = Math.floor(Math.random() * WELCOME_EMAIL_TEMPLATES.length)
-  return WELCOME_EMAIL_TEMPLATES[idx]
+  return applySiteBrandingToText(WELCOME_EMAIL_TEMPLATES[idx], siteName)
 }

@@ -76,13 +76,13 @@ watch(
     // 正文从预置欢迎文案中随机取一条（两处入口共用同一份模板池）
     form.to = props.user?.email ?? ''
     form.subject = t('admin.users.sendEmailDefaultSubject')
-    form.body = pickRandomWelcomeEmailBody()
+    form.body = pickRandomWelcomeEmailBody(useAppStore().siteName)
   }
 )
 
 const handleSubmit = async () => {
   if (!props.user) return
-  // 延迟到提交时再取 store，避免组件仅挂载（如列表页初始渲染）时强依赖 Pinia。
+  // 延迟到提交时再取 store，避免组件仅挂载时强依赖 Pinia。
   const appStore = useAppStore()
   if (!form.to || !form.subject || !form.body) {
     appStore.showError(t('admin.users.sendEmailFailed'))

@@ -4,9 +4,9 @@
 
     <nav class="nav" :class="{ solid: navScrolled }">
       <div class="wrap nav-inner">
-        <a class="brand" href="#top" aria-label="三视创作">
-          <img class="brand-logo" :src="siteLogo || '/logo.webp'" alt="" aria-hidden="true" />
-          <span class="brand-text"><b>三视创作</b><small>THREE VIDEO</small></span>
+        <a class="brand" href="#top" :aria-label="siteName + ' Home'">
+          <img class="brand-logo" :src="siteLogo || '/logo.webp'" :alt="siteName + ' Logo'" />
+          <span class="brand-text"><b>{{ siteName }}</b><small>AI VIDEO PRODUCTION</small></span>
         </a>
         <div class="nav-links">
           <a href="#why">为什么</a>
@@ -365,10 +365,10 @@
           <div class="final-fade"></div>
         </div>
         <div class="wrap final-inner">
-          <img class="final-logo" :src="siteLogo || '/logo.webp'" alt="三视创作" loading="lazy" />
+          <img class="final-logo" :src="siteLogo || '/logo.webp'" :alt="siteName + ' Logo'" loading="lazy" />
           <p class="kicker">START HERE / 10</p>
           <h2>让每个团队都拥有自己的 AI 制片厂</h2>
-          <p>从一句剧本，到一部可交付的短剧。ThreeVideo 生态 · 桌面创作端。</p>
+          <p>从一句剧本，到一部可交付的短剧。{{ siteName }} 生态 · 桌面创作端。</p>
           <div class="hero-actions center">
             <router-link class="btn btn-solid" to="/login">开始测试 <span aria-hidden="true">→</span></router-link>
           </div>
@@ -394,6 +394,7 @@ import PublicSiteFooter from '@/components/layout/PublicSiteFooter.vue'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
 const { localeSwitcherVisible: showLanguageSwitcher } = useLocaleAccess()
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
@@ -594,11 +595,11 @@ const faqs = [
 ]
 
 useSEO({
-  title: '三视创作 - AI 原生影视创作工作台',
-  description: '三视创作是 AI 原生影视创作工作台：让每个团队都拥有自己的 AI 制片厂。从一句剧本，到一部可交付的短剧；剧本、分镜、生成、配音、剪辑、成片，一个工作台完成。',
-  keywords: '三视创作,ThreeVideo,AI 制片厂,AI 短剧,剧本生成,分镜生成,AI 生图,AI 生视频,时间轴剪辑,AI 影视创作',
+  title: computed(() => `${siteName.value} - AI 原生影视创作工作台`),
+  description: computed(() => `${siteName.value} 是 AI 原生影视创作工作台：让每个团队都拥有自己的 AI 制片厂。从一句剧本，到一部可交付的短剧；剧本、分镜、生成、配音、剪辑、成片，一个工作台完成。`),
+  keywords: 'AI 制片厂,AI 短剧,剧本生成,分镜生成,AI 生图,AI 生视频,时间轴剪辑,AI 影视创作',
   ogType: 'website',
-  ogSiteName: '三视创作',
+  ogSiteName: siteName,
 })
 
 onMounted(() => {
