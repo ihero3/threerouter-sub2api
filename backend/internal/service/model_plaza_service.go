@@ -103,6 +103,10 @@ func NewModelPlazaService(
 //     组内模型按名称排序。
 //
 // 可见性过滤（专属分组）不在此层做，由 handler 按登录态裁剪。
+//
+// 展示口径跟随 default 分组的模型白名单：default 分组开启白名单后，所有分组都只
+// 展示「渠道实际支持 ∩ 白名单」的模型（白名单有、渠道没有的模型不展示）；
+// default 未开启白名单或不存在时维持全量展示。
 func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error) {
 	channels, err := s.channelRepo.ListAll(ctx)
 	if err != nil {
@@ -116,6 +120,8 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 	sort.SliceStable(channels, func(i, j int) bool {
 		return strings.ToLower(channels[i].Name) < strings.ToLower(channels[j].Name)
 	})
+
+	allowlist := plazaDisplayModelAllowlist(groups)
 
 	byGroup := make(map[int64]*PlazaGroup, len(groups))
 	groupEnt := make(map[int64]*Group, len(groups))
@@ -179,6 +185,9 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 				} else if m.Platform != pg.Platform {
 					continue
 				}
+				if allowlist != nil && !allowlist.Allows(m.Name) {
+					continue
+				}
 				key := modelKey{platform: m.Platform, name: m.Name}
 				if at, seen := idx[key]; seen {
 					// 先见者胜；仅当已存条目无定价而新条目有定价时升级。
@@ -225,6 +234,25 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+// plazaDefaultGroupName 是决定模型广场展示口径的默认分组名（大小写不敏感）。
+const plazaDefaultGroupName = "default"
+
+// plazaDisplayModelAllowlist 返回模型广场的展示白名单：
+// 名为 default 的分组开启白名单时返回其配置，未开启或分组不存在时返回 nil（全量展示）。
+func plazaDisplayModelAllowlist(groups []Group) *GroupModelAllowlist {
+	for i := range groups {
+		if !strings.EqualFold(strings.TrimSpace(groups[i].Name), plazaDefaultGroupName) {
+			continue
+		}
+		if !groups[i].ModelAllowlistEnabled() {
+			return nil
+		}
+		cfg := groups[i].ModelAllowlist
+		return &cfg
+	}
+	return nil
 }
 
 // fillDisplayPricing 把模型的展示定价换成实收口径：

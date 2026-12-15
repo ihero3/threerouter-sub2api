@@ -206,6 +206,92 @@ func TestListPlazaGroups_SortedByRateMultiplierAsc(t *testing.T) {
 	require.Equal(t, "b-standard", out[2].Name)
 }
 
+// plazaModelNames 提取分组内的模型名，便于断言展示口径。
+func plazaModelNames(models []PlazaModel) []string {
+	names := make([]string, 0, len(models))
+	for _, m := range models {
+		names = append(names, m.Name)
+	}
+	return names
+}
+
+func TestListPlazaGroups_DefaultGroupAllowlistFiltersEveryGroup(t *testing.T) {
+	// default 分组开启白名单后，所有分组只展示「渠道支持 ∩ 白名单」的模型；
+	// 整组没有白名单内模型时该分组不展示。
+	ch := plazaPricedChannel(1, "ch", []int64{10, 20}, "anthropic",
+		"deepseek-v4-pro", "glm-5.3", "gpt-5.5")
+	gptOnly := plazaPricedChannel(2, "gpt-ch", []int64{30}, "anthropic", "gpt-5.5")
+	groups := []Group{
+		{
+			ID: 10, Name: "default", Platform: "anthropic", RateMultiplier: 1,
+			ModelAllowlist: GroupModelAllowlist{Enabled: true, Models: []string{"deepseek-v4-pro", "glm-5.3"}},
+		},
+		{ID: 20, Name: "vip", Platform: "anthropic", RateMultiplier: 0.5},
+		{ID: 30, Name: "gpt-only", Platform: "anthropic", RateMultiplier: 2},
+	}
+
+	out, err := newPlazaService([]Channel{ch, gptOnly}, groups, nil).ListGroups(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, out, 2, "白名单外的模型不应展示，无剩余模型的分组应隐藏")
+	require.Equal(t, "vip", out[0].Name, "分组排序不受过滤影响")
+	require.Equal(t, "default", out[1].Name)
+	for _, group := range out {
+		require.Equal(t, []string{"deepseek-v4-pro", "glm-5.3"}, plazaModelNames(group.Models))
+	}
+}
+
+func TestListPlazaGroups_DefaultGroupAllowlistWildcardAndCaseInsensitiveName(t *testing.T) {
+	ch := plazaPricedChannel(1, "ch", []int64{10, 20}, "anthropic",
+		"deepseek-v4-pro", "deepseek-v4.1-flash-1214", "glm-5.3")
+	groups := []Group{
+		{
+			ID: 10, Name: " DEFAULT ", Platform: "anthropic", RateMultiplier: 1,
+			ModelAllowlist: GroupModelAllowlist{Enabled: true, Models: []string{"deepseek-*"}},
+		},
+		{ID: 20, Name: "vip", Platform: "anthropic", RateMultiplier: 1},
+	}
+
+	out, err := newPlazaService([]Channel{ch}, groups, nil).ListGroups(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, out, 2)
+	for _, group := range out {
+		require.Equal(t, []string{"deepseek-v4-pro", "deepseek-v4.1-flash-1214"}, plazaModelNames(group.Models))
+	}
+}
+
+func TestListPlazaGroups_DefaultGroupWithoutAllowlistKeepsAllModels(t *testing.T) {
+	source := []string{"deepseek-v4-pro", "glm-5.3", "gpt-5.5"}
+	cases := []struct {
+		name   string
+		groups []Group
+	}{
+		{
+			name: "allowlist disabled",
+			groups: []Group{
+				{
+					ID: 10, Name: "default", Platform: "anthropic", RateMultiplier: 1,
+					ModelAllowlist: GroupModelAllowlist{Enabled: false, Models: []string{"glm-5.3"}},
+				},
+			},
+		},
+		{
+			name:   "no default group",
+			groups: []Group{{ID: 10, Name: "vip", Platform: "anthropic", RateMultiplier: 1}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ch := plazaPricedChannel(1, "ch", []int64{10}, "anthropic", source...)
+			out, err := newPlazaService([]Channel{ch}, tc.groups, nil).ListGroups(context.Background())
+			require.NoError(t, err)
+			require.Len(t, out, 1)
+			require.Equal(t, source, plazaModelNames(out[0].Models), "未开启白名单时维持全量展示")
+		})
+	}
+}
+
 func TestListPlazaGroups_OfficialPricingFill(t *testing.T) {
 	pricingSvc := newStubPricingServiceFromMap(map[string]*LiteLLMModelPricing{
 		"claude-sonnet": {
