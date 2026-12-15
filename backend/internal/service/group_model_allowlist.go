@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -243,4 +244,62 @@ func allowlistSourcePatternAllowsModel(patterns []string, model string) bool {
 		}
 	}
 	return false
+}
+
+// defaultGroupAllowlistCacheKey 与模型列表缓存共用进程内缓存（同 TTL），
+// 避免公开 /models 每次请求都查一次分组表。管理端改白名单后最迟一个 TTL 生效。
+const defaultGroupAllowlistCacheKey = "allowlist|default"
+
+// DefaultGroupModelAllowlist 返回名为 default 的分组的模型白名单。
+// 分组未开启白名单或不存在时返回 nil（调用方维持全量展示）。
+func (s *GatewayService) DefaultGroupModelAllowlist(ctx context.Context) *GroupModelAllowlist {
+	if s == nil || s.groupRepo == nil {
+		return nil
+	}
+	if s.modelsListCache != nil {
+		if cached, found := s.modelsListCache.Get(defaultGroupAllowlistCacheKey); found {
+			if cfg, ok := cached.(GroupModelAllowlist); ok {
+				if !cfg.Enabled {
+					return nil
+				}
+				return &cfg
+			}
+		}
+	}
+
+	cfg := GroupModelAllowlist{}
+	if groups, err := s.groupRepo.ListActive(ctx); err == nil {
+		for i := range groups {
+			if !strings.EqualFold(strings.TrimSpace(groups[i].Name), defaultModelGroupName) {
+				continue
+			}
+			if groups[i].ModelAllowlistEnabled() {
+				cfg = groups[i].ModelAllowlist
+			}
+			break
+		}
+	}
+	if s.modelsListCache != nil {
+		s.modelsListCache.Set(defaultGroupAllowlistCacheKey, cfg, s.modelsListCacheTTL)
+	}
+	if !cfg.Enabled {
+		return nil
+	}
+	return &cfg
+}
+
+// FilterModelsByDefaultGroupAllowlist 按 default 分组的模型白名单裁剪公开模型列表。
+// default 未开启白名单时原样返回，保持历史行为。
+func (s *GatewayService) FilterModelsByDefaultGroupAllowlist(ctx context.Context, models []string) []string {
+	allowlist := s.DefaultGroupModelAllowlist(ctx)
+	if allowlist == nil {
+		return models
+	}
+	filtered := make([]string, 0, len(models))
+	for _, model := range models {
+		if allowlist.Allows(model) {
+			filtered = append(filtered, model)
+		}
+	}
+	return filtered
 }

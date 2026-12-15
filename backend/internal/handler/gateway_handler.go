@@ -1261,6 +1261,8 @@ func (h *GatewayHandler) PublicModels(c *gin.Context) {
 	var modelIDs []string
 	if h != nil && h.gatewayService != nil {
 		modelIDs = h.gatewayService.GetAvailableModels(c.Request.Context(), nil, "")
+		// 展示口径跟随 default 分组的模型白名单：开启后公开列表只返回白名单内的模型。
+		modelIDs = h.gatewayService.FilterModelsByDefaultGroupAllowlist(c.Request.Context(), modelIDs)
 	}
 	if modelIDs == nil {
 		modelIDs = []string{}

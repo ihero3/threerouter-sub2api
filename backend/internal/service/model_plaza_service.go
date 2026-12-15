@@ -236,14 +236,14 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 	return out, nil
 }
 
-// plazaDefaultGroupName 是决定模型广场展示口径的默认分组名（大小写不敏感）。
-const plazaDefaultGroupName = "default"
+// defaultModelGroupName 是决定模型展示口径的默认分组名（大小写不敏感）。
+const defaultModelGroupName = "default"
 
 // plazaDisplayModelAllowlist 返回模型广场的展示白名单：
 // 名为 default 的分组开启白名单时返回其配置，未开启或分组不存在时返回 nil（全量展示）。
 func plazaDisplayModelAllowlist(groups []Group) *GroupModelAllowlist {
 	for i := range groups {
-		if !strings.EqualFold(strings.TrimSpace(groups[i].Name), plazaDefaultGroupName) {
+		if !strings.EqualFold(strings.TrimSpace(groups[i].Name), defaultModelGroupName) {
 			continue
 		}
 		if !groups[i].ModelAllowlistEnabled() {
