@@ -7,8 +7,8 @@ import (
 )
 
 // 公开模型广场的价格必须来自渠道配置本身：同一模型在多个渠道出现时取最低价，
-// 禁用渠道不参与，通配符条目不直接作为卡片价格。这是展示口径，不影响计费。
-func TestAggregatePublicModelPricing_PicksLowestAcrossActiveChannels(t *testing.T) {
+// 禁用渠道照样贡献价格（展示口径只看报价，不参与路由/计费），通配符条目不直接作为卡片价格。
+func TestAggregatePublicModelPricing_PicksLowestAcrossChannels(t *testing.T) {
 	ptr := func(v float64) *float64 { return &v }
 	cache := &channelCache{
 		byID: map[int64]*Channel{
@@ -44,7 +44,7 @@ func TestAggregatePublicModelPricing_PicksLowestAcrossActiveChannels(t *testing.
 	require.True(t, ok)
 	require.Equal(t, BillingModeToken, pro.BillingMode)
 	require.NotNil(t, pro.InputPrice)
-	require.InDelta(t, 2e-8, *pro.InputPrice, 1e-15, "must use the lowest price across active channels")
+	require.InDelta(t, 1e-9, *pro.InputPrice, 1e-15, "disabled channels also contribute their configured price")
 	require.NotNil(t, pro.OutputPrice)
 	require.InDelta(t, 9e-8, *pro.OutputPrice, 1e-15)
 
@@ -54,4 +54,28 @@ func TestAggregatePublicModelPricing_PicksLowestAcrossActiveChannels(t *testing.
 
 	_, hasWildcard := got["gpt-*"]
 	require.False(t, hasWildcard, "wildcard patterns must not become standalone cards")
+}
+
+// 只有一个禁用渠道时（B站现状），展示价也必须能出来，否则广场整片空白。
+func TestAggregatePublicModelPricing_DisabledOnlyChannelStillPriced(t *testing.T) {
+	ptr := func(v float64) *float64 { return &v }
+	cache := &channelCache{
+		byID: map[int64]*Channel{
+			2: {
+				ID: 2, Status: StatusDisabled,
+				ModelPricing: []ChannelModelPricing{
+					{Platform: PlatformOpenAI, Models: []string{"gpt-5.6-luna"}, BillingMode: BillingModeToken,
+						InputPrice: ptr(2e-7), OutputPrice: ptr(1.2e-6)},
+				},
+			},
+		},
+	}
+	svc := &ChannelService{}
+	svc.cache.Store(cache)
+
+	got := svc.AggregatePublicModelPricing()
+	luna, ok := got["gpt-5.6-luna"]
+	require.True(t, ok, "disabled-only channel must still expose its configured price")
+	require.InDelta(t, 2e-7, *luna.InputPrice, 1e-15)
+	require.InDelta(t, 1.2e-6, *luna.OutputPrice, 1e-15)
 }

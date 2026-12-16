@@ -635,8 +635,11 @@ func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPri
 		return lower(a)
 	}
 
+	// 展示价聚合只看渠道上配置的报价，不看渠道当前是否承接流量：
+	// 禁用（disabled）的渠道照样贡献价格，页面不会因此整片空白。
+	// 这只影响对外报价展示，不参与路由/计费。
 	for _, ch := range cached.byID {
-		if ch == nil || !ch.IsActive() {
+		if ch == nil {
 			continue
 		}
 		for i := range ch.ModelPricing {

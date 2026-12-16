@@ -76,4 +76,16 @@ describe('admin model square is driven by real channel configuration', () => {
     expect(source).toContain('model.display.discountPct')
     expect(source).toContain("t('admin.models.pricing.discount', { percent: model.display.discountPct })")
   })
+
+  it('formats every price with the site currency symbol, never a hardcoded dollar', () => {
+    // B站 balance_currency=CNY，中文界面应显示 ¥；A站仍为 $。
+    expect(source).toContain("import { useMoney } from '@/composables/useMoney'")
+    expect(source).toContain('const { symbol: moneySymbol } = useMoney()')
+    expect(source).toContain('${moneySymbol.value}${price.toFixed(2)}/MTokens')
+    // 模板里不再有裸的 $ 金额前缀
+    expect(source).not.toContain('1$≈')
+    expect(source).not.toContain("}$ {{ unitLabel")
+    expect(source).not.toContain('0.3$ {{')
+    expect(source).not.toContain('0.9$ {{')
+  })
 })

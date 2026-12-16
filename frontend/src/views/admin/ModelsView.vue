@@ -99,22 +99,22 @@
                     </div>
                     <div class="flex items-center gap-1">
                       <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                      <span class="font-medium text-gray-700">1$≈{{ model.approx || '-' }}Tokens</span>
+                      <span class="font-medium text-gray-700">1{{ moneySymbol }}≈{{ model.approx || '-' }}Tokens</span>
                     </div>
                   </template>
                   <!-- Unit pricing (image / video / per request) -->
                   <template v-else-if="model.price && model.price.kind !== 'token'">
                     <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                    <span class="font-medium text-gray-700">{{ formatUnitPrice(model.price.price) }}$ {{ unitLabel(model.price.kind) }}</span>
+                    <span class="font-medium text-gray-700">{{ formatUnitPrice(model.price.price) }}{{ moneySymbol }} {{ unitLabel(model.price.kind) }}</span>
                   </template>
                   <!-- Fallback: reference pricing for models without configured price -->
                   <template v-else-if="model.category === 'image'">
                     <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                    <span class="font-medium text-gray-700">0.3$ {{ t('admin.models.pricing.perImage') }}</span>
+                    <span class="font-medium text-gray-700">0.3{{ moneySymbol }} {{ t('admin.models.pricing.perImage') }}</span>
                   </template>
                   <template v-else-if="model.category === 'multimodal'">
                     <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
-                    <span class="font-medium text-gray-700">0.9$ {{ t('admin.models.pricing.perSecond') }}</span>
+                    <span class="font-medium text-gray-700">0.9{{ moneySymbol }} {{ t('admin.models.pricing.perSecond') }}</span>
                   </template>
                 </div>
               </template>
@@ -136,6 +136,7 @@ import { perTokenToMTok } from '@/components/admin/channel/types'
 import { approximateTokensPerDollar, resolveDisplayPrice, type ResolvedDisplayPrice } from '@/utils/modelPricing'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import { useMoney } from '@/composables/useMoney'
 import { apiClient } from '@/api/client'
 import { buildGatewayUrl } from '@/api/url'
 import channelsAPI from '@/api/admin/channels'
@@ -144,6 +145,8 @@ import type { BillingMode, ChannelModelPricing } from '@/api/admin/channels'
 const { t, locale } = useI18n()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+// 展示符号跟随站点币种（B站 CNY → ¥，中文界面），只换符号不换算数值。
+const { symbol: moneySymbol } = useMoney()
 
 const copiedModel = ref<string | null>(null)
 
@@ -426,7 +429,7 @@ onMounted(async () => {
 
 const formatPrice = (price: number | null | undefined): string => {
   if (price === null || price === undefined) return '-'
-  return `$${price.toFixed(2)}/MTokens`
+  return `${moneySymbol.value}${price.toFixed(2)}/MTokens`
 }
 
 const formatUnitPrice = (price: number | null | undefined): string => {
