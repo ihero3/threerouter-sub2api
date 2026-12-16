@@ -45,10 +45,22 @@ describe('admin model square is driven by real channel configuration', () => {
   })
 
   it('reads display prices from the channel-config aggregation for every visitor', () => {
-    expect(source).toContain("apiClient.get<{ data?: Record<string, PublicChannelPricing> }>('/models/channel-pricing')")
+    expect(source).toContain("apiClient.get<Record<string, PublicChannelPricing>>('/models/channel-pricing')")
     expect(source).toContain('await fetchPublicChannelPricing()')
     // Admin channel prices still win when available; public data is the fallback.
     expect(source).toContain('channelExactPrices.value[key] || publicChannelPrices.value[key]')
+  })
+
+  it('consumes /models/channel-pricing without double-unwrapping the API envelope', () => {
+    // apiClient 的响应拦截器已把 { code, message, data } 解包成 response.data 本身。
+    // 此处若再取 data?.data 会恒为 undefined，渠道聚合价恒为空，
+    // 展示价就回退成计费目录价（deepseek-v4-pro output 1.98 / qwen3.8-max 无价）。
+    const block = source.slice(
+      source.indexOf('const fetchPublicChannelPricing'),
+      source.indexOf('const getChannelAgg'),
+    )
+    expect(block).toContain('const raw = data || {}')
+    expect(block).not.toContain('data?.data')
   })
 
   it('does not hardcode model prices or fake discount tiers', () => {

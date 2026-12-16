@@ -135,6 +135,7 @@ import PromoBanner from '@/components/common/PromoBanner.vue'
 import { perTokenToMTok } from '@/components/admin/channel/types'
 import { approximateTokensPerDollar, resolveDisplayPrice, type ResolvedDisplayPrice } from '@/utils/modelPricing'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import { apiClient } from '@/api/client'
 import { buildGatewayUrl } from '@/api/url'
 import channelsAPI from '@/api/admin/channels'
@@ -142,6 +143,7 @@ import type { BillingMode, ChannelModelPricing } from '@/api/admin/channels'
 
 const { t, locale } = useI18n()
 const authStore = useAuthStore()
+const appStore = useAppStore()
 
 const copiedModel = ref<string | null>(null)
 
@@ -348,8 +350,10 @@ const publicChannelPrices = ref<Record<string, ChannelAgg>>({})
 
 const fetchPublicChannelPricing = async () => {
   try {
-    const { data } = await apiClient.get<{ data?: Record<string, PublicChannelPricing> }>('/models/channel-pricing')
-    const raw = data?.data || {}
+    // apiClient 的响应拦截器已把 { code, message, data } 解包成 data 本身，
+    // 这里不能再多取一层（会恒为 undefined，渠道聚合价恒空）。
+    const { data } = await apiClient.get<Record<string, PublicChannelPricing>>('/models/channel-pricing')
+    const raw = data || {}
     const agg: Record<string, ChannelAgg> = {}
     for (const [name, p] of Object.entries(raw)) {
       const input = p.input_price != null ? perTokenToMTok(p.input_price) : null
@@ -642,6 +646,8 @@ const models = computed<Model[]>(() => {
       model.approx = approximateTokensPerDollar(
         entry.name,
         { input: currentInput, output: currentOutput, cacheRead: tokenPrice.cacheRead, cacheWrite: tokenPrice.cacheWrite },
+        // 只有 A站 的 DeepSeek 才按 29.53M 保底；B站直接用真实算出来的值。
+        { deepseekFloor: appStore.activeSite === 'site_a' },
       )
     }
     return model

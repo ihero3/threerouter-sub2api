@@ -22,19 +22,25 @@ describe('model plaza display pricing', () => {
     expect(resolved.discountPct).toBeGreaterThan(0)
   })
 
-  it('keeps DeepSeek approx at the 29.53M floor when the computed value is smaller', () => {
-    expect(approximateTokensPerDollar('deepseek-v4-pro', input)).toBe('29.53M')
+  it('keeps DeepSeek approx at the 29.53M floor on A站 when the computed value is smaller', () => {
+    expect(approximateTokensPerDollar('deepseek-v4-pro', input, { deepseekFloor: true })).toBe('29.53M')
+  })
+
+  it('uses the computed approx for DeepSeek on B站 (no floor)', () => {
+    const result = approximateTokensPerDollar('deepseek-v4-pro', input, { deepseekFloor: false })
+    expect(result).not.toBe('29.53M')
+    expect(parseFloat(result)).toBeLessThan(30)
   })
 
   it('uses the computed approx for DeepSeek when it exceeds 30M', () => {
     const cheap: DisplayPriceInput = { input: 0.005, output: 0.01 }
-    const result = approximateTokensPerDollar('deepseek-v4-pro', cheap)
+    const result = approximateTokensPerDollar('deepseek-v4-pro', cheap, { deepseekFloor: true })
     expect(result).not.toBe('29.53M')
     expect(parseFloat(result)).toBeGreaterThan(30)
   })
 
   it('always computes approx automatically for non-DeepSeek models', () => {
-    const result = approximateTokensPerDollar('claude-opus-5', { input: 0.60, output: 2.00 })
+    const result = approximateTokensPerDollar('claude-opus-5', { input: 0.60, output: 2.00 }, { deepseekFloor: true })
     expect(parseFloat(result)).toBeGreaterThan(0)
   })
 

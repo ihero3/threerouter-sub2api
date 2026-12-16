@@ -4,7 +4,8 @@
  * - current price 取渠道配置价；original price 取计费目录里的官方参考价，用于算真实折扣。
  * - Approx「1$≈X Tokens」把 input / output / cache 按典型占比折算成一个综合单价，
  *   再取倒数换算成每美元可买的百万 token 数。
- * - DeepSeek 因为缓存计价占比高、波动大，自动算出的值小于 30M 时按 29.53M 保底展示。
+ * - A站（site_a）的 DeepSeek 因为缓存计价占比高、波动大，自动算出的值小于 30M 时
+ *   按 29.53M 保底展示；B站等其它站点直接用算出来的真实值。
  */
 
 export interface DisplayPriceInput {
@@ -64,13 +65,22 @@ export function blendedPricePerMTok(price: DisplayPriceInput): number | null {
   return blended > 0 ? blended : null
 }
 
-/** 1 美元约可买多少百万 token，形如 "29.53M"。 */
-export function approximateTokensPerDollar(model: string, price: DisplayPriceInput): string {
+/**
+ * 1 美元约可买多少百万 token，形如 "29.53M"。
+ *
+ * `options.deepseekFloor` 为 true 时（仅 A站），DeepSeek 自动算出的值小于 30M
+ * 时按 29.53M 保底展示；B站及其它站点直接用算出来的真实值（等同渠道价格）。
+ */
+export function approximateTokensPerDollar(
+  model: string,
+  price: DisplayPriceInput,
+  options?: { deepseekFloor?: boolean },
+): string {
   const blended = blendedPricePerMTok(price)
   if (blended === null) return '-'
 
   const tokensM = 1 / blended
-  if (isDeepSeek(model) && tokensM < DEEPSEEK_APPROX_CEILING_TRIGGER_M) {
+  if (options?.deepseekFloor && isDeepSeek(model) && tokensM < DEEPSEEK_APPROX_CEILING_TRIGGER_M) {
     return `${DEEPSEEK_APPROX_FLOOR_M.toFixed(2)}M`
   }
   return `${tokensM.toFixed(2)}M`
