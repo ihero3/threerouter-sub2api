@@ -2128,3 +2128,46 @@ describe("admin SettingsView platform quota matrix", () => {
     expect(quotas["anthropic"]?.["daily"]).toBe(null);
   });
 });
+
+describe("admin SettingsView folded tab menu", () => {
+  it("keeps only the primary tabs in the visible row and folds payment/email/backup into More", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const visibleRowButtons = wrapper
+      .findAll(".settings-tabs > button")
+      .map((b) => b.attributes("id"));
+
+    // 直接平铺的主 tab 只有 8 个；三个次要 tab 不在这一层
+    expect(visibleRowButtons).toContain("settings-tab-general");
+    expect(visibleRowButtons).toHaveLength(8);
+    expect(visibleRowButtons).not.toContain("settings-tab-payment");
+    expect(visibleRowButtons).not.toContain("settings-tab-email");
+    expect(visibleRowButtons).not.toContain("settings-tab-backup");
+
+    // 「更多」触发按钮独占一层包装，仍在主 tab 行内
+    expect(wrapper.find("#settings-tab-more").exists()).toBe(true);
+
+    // 三个次要 tab 收进下拉菜单
+    const menuItems = wrapper
+      .findAll(".settings-more-menu button")
+      .map((b) => b.attributes("id"));
+    expect(menuItems).toEqual([
+      "settings-tab-payment",
+      "settings-tab-email",
+      "settings-tab-backup",
+    ]);
+
+    // 默认收起
+    expect(wrapper.find(".settings-more-trigger").attributes("aria-expanded")).toBe("false");
+
+    // 点击展开，再点菜单项切换 tab 后自动收起并高亮更多按钮
+    await wrapper.find(".settings-more-trigger").trigger("click");
+    expect(wrapper.find(".settings-more-trigger").attributes("aria-expanded")).toBe("true");
+
+    await wrapper.find("#settings-tab-backup").trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".settings-more-trigger").attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find(".settings-more-trigger").classes()).toContain("settings-tab-active");
+  });
+});

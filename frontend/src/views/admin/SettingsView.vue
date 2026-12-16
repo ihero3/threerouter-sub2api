@@ -14,12 +14,13 @@
         <div class="settings-tabs-shell">
           <nav
             class="settings-tabs-scroll"
+            :class="{ 'settings-tabs-scroll-open': moreOpen }"
             role="tablist"
             :aria-label="t('admin.settings.title')"
           >
             <div class="settings-tabs">
               <button
-                v-for="tab in settingsTabs"
+                v-for="tab in primaryTabs"
                 :key="tab.key"
                 :id="`settings-tab-${tab.key}`"
                 type="button"
@@ -40,6 +41,59 @@
                   t(`admin.settings.tabs.${tab.key}`)
                 }}</span>
               </button>
+
+              <!-- 次要 tab（支付 / 邮件 / 数据）收进「更多」下拉，避免一排挤到标题显示不全 -->
+              <div ref="moreMenuRef" class="settings-more-wrap">
+                <button
+                  id="settings-tab-more"
+                  type="button"
+                  role="tab"
+                  :aria-selected="isMoreTabActive"
+                  :aria-expanded="moreOpen"
+                  aria-haspopup="menu"
+                  :tabindex="isMoreTabActive || moreOpen ? 0 : -1"
+                  :class="[
+                    'settings-tab',
+                    'settings-more-trigger',
+                    isMoreTabActive && 'settings-tab-active',
+                  ]"
+                  @click="toggleMoreMenu"
+                  @keydown="handleMoreTriggerKeydown"
+                >
+                  <span class="settings-tab-icon">
+                    <Icon :name="isMoreTabActive ? activeMoreIcon : 'more'" size="sm" />
+                  </span>
+                  <span class="settings-tab-label">{{
+                    isMoreTabActive
+                      ? t(`admin.settings.tabs.${activeTab}`)
+                      : t('admin.settings.tabs.more')
+                  }}</span>
+                  <Icon name="chevronDown" size="sm" class="settings-more-caret" />
+                </button>
+
+                <div v-show="moreOpen" class="settings-more-menu" role="menu">
+                  <button
+                    v-for="tab in secondaryTabs"
+                    :key="tab.key"
+                    :id="`settings-tab-${tab.key}`"
+                    type="button"
+                    role="menuitem"
+                    :aria-selected="activeTab === tab.key"
+                    :tabindex="activeTab === tab.key ? 0 : -1"
+                    :class="[
+                      'settings-more-item',
+                      activeTab === tab.key && 'settings-more-item-active',
+                    ]"
+                    @click="selectMoreTab(tab.key)"
+                    @keydown="handleSettingsTabKeydown($event, tab.key)"
+                  >
+                    <span class="settings-more-item-icon">
+                      <Icon :name="tab.icon" size="sm" />
+                    </span>
+                    <span>{{ t(`admin.settings.tabs.${tab.key}`) }}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </nav>
         </div>
@@ -10744,7 +10798,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from "vue";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import { useI18n } from "vue-i18n";
 import { adminAPI } from "@/api";
@@ -10894,6 +10948,54 @@ const settingsTabs = [
   { key: "backup" as SettingsTab, icon: "database" as const },
 ];
 
+// 次要 tab 收进「更多」下拉，避免一排 11 个把标题挤到显示不全。
+// 键盘方向键仍按 settingsTabs 的完整顺序贯穿全部 tab。
+const foldedTabKeys: SettingsTab[] = ["payment", "email", "backup"];
+const primaryTabs = settingsTabs.filter((t) => !foldedTabKeys.includes(t.key));
+const secondaryTabs = settingsTabs.filter((t) => foldedTabKeys.includes(t.key));
+const isFoldedTab = (tab: SettingsTab) => foldedTabKeys.includes(tab);
+
+const moreMenuRef = ref<HTMLElement | null>(null);
+const moreOpen = ref(false);
+const isMoreTabActive = computed(() => isFoldedTab(activeTab.value));
+const activeMoreIcon = computed(
+  () => settingsTabs.find((t) => t.key === activeTab.value)?.icon ?? "more",
+);
+
+function toggleMoreMenu(): void {
+  moreOpen.value = !moreOpen.value;
+}
+
+function selectMoreTab(tab: SettingsTab): void {
+  activeTab.value = tab;
+  moreOpen.value = false;
+}
+
+function handleMoreTriggerKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    if (moreOpen.value) event.stopPropagation();
+    moreOpen.value = false;
+    return;
+  }
+  if (["ArrowDown", "Enter", " "].includes(event.key)) {
+    event.preventDefault();
+    moreOpen.value = true;
+    nextTick(() => {
+      window.requestAnimationFrame(() => {
+        document.getElementById(`settings-tab-${secondaryTabs[0]?.key}`)?.focus();
+      });
+    });
+  }
+}
+
+function handleMoreMenuClickOutside(event: MouseEvent): void {
+  if (!moreOpen.value) return;
+  const el = moreMenuRef.value;
+  if (el && !el.contains(event.target as Node)) {
+    moreOpen.value = false;
+  }
+}
+
 const settingsTabKeyboardActions = {
   ArrowLeft: -1,
   ArrowUp: -1,
@@ -10905,15 +11007,25 @@ const settingsTabKeyboardActions = {
 
 function selectSettingsTab(tab: SettingsTab): void {
   activeTab.value = tab;
+  // 键盘切到次要 tab 时自动展开下拉，让用户看到当前选中项。
+  moreOpen.value = isFoldedTab(tab);
 }
 
 function focusSettingsTab(tab: SettingsTab): void {
-  window.requestAnimationFrame(() => {
-    document.getElementById(`settings-tab-${tab}`)?.focus();
+  nextTick(() => {
+    window.requestAnimationFrame(() => {
+      document.getElementById(`settings-tab-${tab}`)?.focus();
+    });
   });
 }
 
 function handleSettingsTabKeydown(event: KeyboardEvent, tab: SettingsTab): void {
+  if (event.key === "Escape" && moreOpen.value) {
+    event.preventDefault();
+    moreOpen.value = false;
+    document.getElementById("settings-tab-more")?.focus();
+    return;
+  }
   const action =
     settingsTabKeyboardActions[
       event.key as keyof typeof settingsTabKeyboardActions
@@ -15406,6 +15518,11 @@ onMounted(() => {
   loadRectifierSettings();
   loadBetaPolicySettings();
   loadProviders();
+  document.addEventListener("click", handleMoreMenuClickOutside);
+});
+
+onUnmounted(() => {
+  document.removeEventListener("click", handleMoreMenuClickOutside);
 });
 
 // =========================
@@ -15805,6 +15922,11 @@ watch(
   display: none;
 }
 
+/* 下拉展开时允许菜单溢出，避免被 overflow-x-auto 裁切（absolute 不占布局空间） */
+.settings-tabs-scroll-open {
+  @apply overflow-visible;
+}
+
 .settings-tabs {
   @apply flex min-w-max items-center gap-1;
 }
@@ -15879,6 +16001,47 @@ watch(
 
 .settings-tab-label {
   @apply min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-none;
+}
+
+/* 折叠 tab 的「更多」下拉 */
+.settings-more-wrap {
+  @apply relative isolate shrink-0;
+}
+
+.settings-more-trigger {
+  gap: 0.375rem;
+}
+
+.settings-more-caret {
+  @apply -mr-0.5 shrink-0 opacity-60 transition-transform duration-200;
+}
+
+.settings-more-trigger[aria-expanded="true"] .settings-more-caret {
+  @apply rotate-180 opacity-100;
+}
+
+.settings-more-menu {
+  @apply absolute right-0 top-full z-30 mt-1.5 min-w-[10rem] rounded-xl border border-gray-200/90 bg-white p-1.5 shadow-lg outline-none dark:border-dark-600 dark:bg-dark-800;
+  box-shadow:
+    0 12px 28px rgb(15 23 42 / 0.12),
+    0 1px 0 rgb(255 255 255 / 0.9) inset;
+}
+
+.settings-more-item {
+  @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-gray-600 outline-none transition-colors duration-150 dark:text-gray-300;
+}
+
+.settings-more-item:hover,
+.settings-more-item:focus-visible {
+  @apply bg-gray-100 text-gray-900 dark:bg-dark-700 dark:text-white;
+}
+
+.settings-more-item-active {
+  @apply bg-primary-50 text-primary-700 dark:bg-primary-400/10 dark:text-primary-200;
+}
+
+.settings-more-item-icon {
+  @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-500 dark:text-gray-400;
 }
 </style>
 

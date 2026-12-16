@@ -14,6 +14,7 @@ export default {
         email: 'Email',
         backup: 'Backup',
         payment: 'Payment',
+        more: 'More',
       },
       sites: {
         title: 'Dual Frontend Site Switch',

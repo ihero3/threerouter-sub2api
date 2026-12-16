@@ -14,6 +14,7 @@ export default {
         email: '邮件设置',
         backup: '数据备份',
         payment: '支付设置',
+        more: '更多',
       },
       sites: {
         title: '双前台站点切换',
