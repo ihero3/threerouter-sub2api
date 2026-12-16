@@ -34,10 +34,11 @@ const (
 	SkillOriginLiblibTV = "liblib.tv"
 )
 
-// 技能 kind，与本地 SKILL_KINDS 一致。顺序即包的排序依据。
+// 技能 kind，与本地云端 SKILL_KINDS 一致。顺序即包的排序依据。
 const (
-	SkillKindDirector = "director"
-	SkillKindReverse  = "reverse"
+	SkillKindDirector   = "director"
+	SkillKindReverse    = "reverse"
+	SkillKindProduction = "production"
 )
 
 // 长度上限，与 skill-pack.ts / skills.ts 同源。超了插件会拒收，因此在这里拦。
@@ -152,9 +153,9 @@ var skillVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$`
 // skillSlugPattern 与本地 PACK_ID_PATTERN 一致：字母数字开头，只含字母数字下划线连字符。
 var skillSlugPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-// IsSkillKind 判断 kind 是否属于两种已知类型。
+// IsSkillKind 判断 kind 是否属于三种已知类型。
 func IsSkillKind(kind string) bool {
-	return kind == SkillKindDirector || kind == SkillKindReverse
+	return kind == SkillKindDirector || kind == SkillKindReverse || kind == SkillKindProduction
 }
 
 // IsSkillVisibility 判断可见性取值是否合法。

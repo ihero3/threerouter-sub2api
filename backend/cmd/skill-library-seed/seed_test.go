@@ -296,13 +296,13 @@ func TestLoadSeedGeneratedFixture(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, seed.SchemaVersion)
 	require.Equal(t, "dsh-image-video", seed.Source)
-	require.Len(t, seed.Definitions, 4)
+	require.Len(t, seed.Definitions, 8)
 	require.Len(t, seed.Presets, 2)
 	require.Len(t, seed.Workflows, 8)
 	require.Len(t, seed.Packs, 1)
 
-	// 内置技能逐字要求：正文非空、两条导演两条逆向、全为 official/builtin。
-	directors, reverses := 0, 0
+	// 内置技能逐字要求：正文非空、两条导演五条逆向一条制作、全为 official/builtin。
+	directors, reverses, productions := 0, 0, 0
 	for _, entry := range seed.Definitions {
 		require.NotEmpty(t, entry.Prompt)
 		require.Equal(t, domain.SkillVisibilityOfficial, entry.Visibility)
@@ -312,12 +312,15 @@ func TestLoadSeedGeneratedFixture(t *testing.T) {
 			directors++
 		case domain.SkillKindReverse:
 			reverses++
+		case domain.SkillKindProduction:
+			productions++
 		default:
 			t.Fatalf("未知 kind: %s", entry.Kind)
 		}
 	}
 	require.Equal(t, 2, directors)
-	require.Equal(t, 2, reverses)
+	require.Equal(t, 5, reverses)
+	require.Equal(t, 1, productions)
 
 	// liblib.tv 尚未入库，本文件不应夹带非 builtin 来源。
 	for _, group := range [][]string{seedPresetOrigins(seed), seedWorkflowOrigins(seed)} {
@@ -353,8 +356,8 @@ func TestApplySeedWritesEverythingAndIsIdempotent(t *testing.T) {
 
 	stats, err := applySeed(context.Background(), svc, viewer, seed)
 	require.NoError(t, err)
-	require.Equal(t, &seedStats{Definitions: 4, Presets: 2, Workflows: 8, Packs: 1}, stats)
-	require.Len(t, repo.definitions, 4)
+	require.Equal(t, &seedStats{Definitions: 8, Presets: 2, Workflows: 8, Packs: 1}, stats)
+	require.Len(t, repo.definitions, 8)
 	require.Len(t, repo.presets, 2)
 	require.Len(t, repo.workflows, 8)
 	require.Len(t, repo.packs, 1)
@@ -369,13 +372,14 @@ func TestApplySeedWritesEverythingAndIsIdempotent(t *testing.T) {
 	}
 	require.NotNil(t, pack)
 	items := repo.items[pack.ID]
-	require.Len(t, items, 14)
+	require.Len(t, items, 18)
 	types := make([]string, 0, len(items))
 	for index, item := range items {
 		require.Equal(t, index, item.SortOrder)
 		types = append(types, item.ItemType)
 	}
 	require.Equal(t, []string{
+		domain.SkillPackItemSkill, domain.SkillPackItemSkill, domain.SkillPackItemSkill, domain.SkillPackItemSkill,
 		domain.SkillPackItemSkill, domain.SkillPackItemSkill, domain.SkillPackItemSkill, domain.SkillPackItemSkill,
 		domain.SkillPackItemPreset, domain.SkillPackItemPreset,
 		domain.SkillPackItemWorkflow, domain.SkillPackItemWorkflow, domain.SkillPackItemWorkflow, domain.SkillPackItemWorkflow,
@@ -423,14 +427,14 @@ func TestLiblibSeedAppliesAlongsideBuiltin(t *testing.T) {
 	svc := service.NewSkillLibraryService(repo, nil)
 	stats, err := applySeed(context.Background(), svc, adminViewer(), builtin)
 	require.NoError(t, err)
-	require.Equal(t, 907, stats.Definitions)
-	require.Len(t, repo.definitions, 907)
+	require.Equal(t, 911, stats.Definitions)
+	require.Len(t, repo.definitions, 911)
 
 	origins := map[string]int{}
 	for _, entry := range repo.definitions {
 		origins[entry.Origin]++
 	}
-	require.Equal(t, 4, origins[domain.SkillOriginBuiltin])
+	require.Equal(t, 8, origins[domain.SkillOriginBuiltin])
 	require.Equal(t, 903, origins[domain.SkillOriginLiblibTV])
 }
 
