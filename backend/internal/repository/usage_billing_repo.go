@@ -256,18 +256,27 @@ func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscrip
 
 // deductDailyCreditGrantSQL 在计费事务内原子抵扣当日赠送金额。
 // CTE 的 FOR UPDATE 串行化同一用户同一天的并发请求，LEAST 保证不会扣成负数。
+//
+// 旧写法在 RETURNING 里用子查询回读 CTE 的旧值再减去更新后的 remaining_usd；
+// PostgreSQL 在本语句更新同一行后，RETURNING 阶段回读 CTE 得到的 locked 行数为 0，
+// 表达式结果为 NULL，Scan(&float64) 报 "converting NULL to float64 is unsupported"，
+// 最终整笔计费事务回滚、usage_logs.actual_cost 被写成 0。
+// 现在把锁定行通过 FROM locked 带出，SET 与 RETURNING 都直接读旧值，避免回读。
 const deductDailyCreditGrantSQL = `
-	WITH locked AS (
-		SELECT remaining_usd
+	WITH locked AS MATERIALIZED (
+		SELECT user_id, grant_date, remaining_usd
 		FROM user_daily_credit_grants
 		WHERE user_id = $1 AND grant_date = $2
 		FOR UPDATE
 	)
-	UPDATE user_daily_credit_grants
-	SET remaining_usd = remaining_usd - LEAST(remaining_usd, $3),
+	UPDATE user_daily_credit_grants AS g
+	SET remaining_usd = locked.remaining_usd - LEAST(locked.remaining_usd, $3),
 		updated_at = NOW()
-	WHERE user_id = $1 AND grant_date = $2 AND remaining_usd > 0
-	RETURNING (SELECT remaining_usd FROM locked) - remaining_usd
+	FROM locked
+	WHERE g.user_id = locked.user_id
+		AND g.grant_date = locked.grant_date
+		AND locked.remaining_usd > 0
+	RETURNING LEAST(locked.remaining_usd, $3) AS covered
 `
 
 func deductDailyCreditGrant(ctx context.Context, tx *sql.Tx, userID int64, grantDate string, amount float64) (float64, error) {
