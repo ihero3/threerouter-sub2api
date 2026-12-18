@@ -62,10 +62,18 @@ vi.mock('vue-i18n', () => ({
     }
   }),
   useI18n: () => ({
-    t: (key: string) =>
-      key === 'auth.emailDomainRegistrationLimit'
-        ? '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
-        : key,
+    t: (key: string, params?: Record<string, unknown>) => {
+      if (key === 'auth.emailDomainRegistrationLimit') {
+        return '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
+      }
+      if (
+        key === 'auth.registrationEmailDomainNotice' ||
+        key === 'auth.registrationEmailDomainNotAllowed'
+      ) {
+        return `Only ${String(params?.domains ?? '')} email addresses are supported. Submit a ticket for other domains.`
+      }
+      return key
+    },
     locale: { value: 'en' }
   })
 }))
@@ -253,59 +261,49 @@ describe('RegisterView', () => {
     expect(wrapper.get('#invitation_code').exists()).toBe(true)
   })
 
-  it('submits a non-whitelist email domain so the backend can enforce its registration quota', async () => {
+  it('shows the ticket hint next to the email field from the backend whitelist', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
-      turnstile_enabled: false,
-      registration_email_suffix_whitelist: ['allowed.com'],
-      registration_email_domain_quota_enabled: true
+      registration_email_suffix_whitelist: ['@gmail.com']
     })
 
     const wrapper = mountRegister()
     await flushPromises()
-    await wrapper.get('#email').setValue('first@custom.example')
+
+    const notice = wrapper.get('[data-testid="registration-email-domain-notice"]')
+    expect(notice.text()).toContain('gmail.com')
+    expect(notice.text().toLowerCase()).toContain('submit a ticket')
+  })
+
+  it('does not show the domain hint or block email checks when the whitelist is empty', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false,
+      registration_email_suffix_whitelist: []
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="registration-email-domain-notice"]').exists()).toBe(false)
+
+    await wrapper.get('#email').setValue('user@example.com')
     await wrapper.get('#password').setValue('secret-123')
     await wrapper.get('#confirmPassword').setValue('secret-123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
     expect(registerMock).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'first@custom.example' })
+      expect.objectContaining({ email: 'user@example.com' })
     )
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 
-  it('shows the localized registration domain quota message returned by the backend', async () => {
+  it('rejects a non-whitelist email domain before submission and points to a ticket', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
       turnstile_enabled: false,
-      registration_email_suffix_whitelist: ['allowed.com'],
+      registration_email_suffix_whitelist: ['@gmail.com'],
       registration_email_domain_quota_enabled: true
-    })
-    registerMock.mockRejectedValueOnce({
-      reason: 'EMAIL_DOMAIN_REGISTRATION_LIMIT',
-      message: 'raw backend message'
-    })
-
-    const wrapper = mountRegister()
-    await flushPromises()
-    await wrapper.get('#email').setValue('second@custom.example')
-    await wrapper.get('#password').setValue('secret-123')
-    await wrapper.get('#confirmPassword').setValue('secret-123')
-    await wrapper.get('form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(showErrorMock).toHaveBeenCalledWith(
-      '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
-    )
-  })
-
-  // 域名限量注册开关默认关闭：恢复 PR5423 之前的客户端白名单预检，非白名单域名不发起注册请求。
-  it('rejects a non-whitelist email domain locally when the domain quota switch is disabled', async () => {
-    getPublicSettingsMock.mockResolvedValueOnce({
-      ...publicSettings,
-      turnstile_enabled: false,
-      registration_email_suffix_whitelist: ['allowed.com']
     })
 
     const wrapper = mountRegister()
@@ -318,27 +316,75 @@ describe('RegisterView', () => {
 
     expect(registerMock).not.toHaveBeenCalled()
     // 校验失败通过 validationToastMessage watcher 弹 toast
-    expect(showErrorMock).toHaveBeenCalledWith('auth.emailSuffixNotAllowedWithAllowed')
+    expect(showErrorMock).toHaveBeenCalledWith(expect.stringContaining('gmail.com'))
+    expect(showErrorMock).toHaveBeenCalledWith(expect.stringContaining('Submit a ticket'))
     expect(wrapper.get('#email').classes()).toContain('input-error')
+  })
+
+  it('keeps the local whitelist gate even when the domain quota switch is disabled', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false,
+      registration_email_suffix_whitelist: ['@gmail.com'],
+      registration_email_domain_quota_enabled: false
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('first@outlook.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(showErrorMock).toHaveBeenCalledWith(expect.stringContaining('Submit a ticket'))
+    expect(wrapper.get('#email').classes()).toContain('input-error')
+  })
+
+  it('shows the localized registration domain quota message returned by the backend', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false,
+      registration_email_suffix_whitelist: ['@gmail.com'],
+      registration_email_domain_quota_enabled: true
+    })
+    registerMock.mockRejectedValueOnce({
+      reason: 'EMAIL_DOMAIN_REGISTRATION_LIMIT',
+      message: 'raw backend message'
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('second@gmail.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(showErrorMock).toHaveBeenCalledWith(
+      '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
+    )
   })
 
   it('still submits whitelisted email domains when the domain quota switch is disabled', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
       turnstile_enabled: false,
-      registration_email_suffix_whitelist: ['allowed.com']
+      registration_email_suffix_whitelist: ['@gmail.com'],
+      registration_email_domain_quota_enabled: false
     })
 
     const wrapper = mountRegister()
     await flushPromises()
-    await wrapper.get('#email').setValue('user@allowed.com')
+    await wrapper.get('#email').setValue('user@gmail.com')
     await wrapper.get('#password').setValue('secret-123')
     await wrapper.get('#confirmPassword').setValue('secret-123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
     expect(registerMock).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'user@allowed.com' })
+      expect.objectContaining({ email: 'user@gmail.com' })
     )
     expect(showErrorMock).not.toHaveBeenCalled()
   })

@@ -314,6 +314,10 @@ export default {
     emailSuffixNotAllowedWithAllowed:
       'This email domain is not allowed. Allowed domains: {suffixes}',
     emailSuffixAllowedMore: 'and {count} more',
+    registrationEmailDomainNotice:
+      'Only {domains} email addresses can be registered here. Need another email domain? Submit a ticket and an administrator can register it for you.',
+    registrationEmailDomainNotAllowed:
+      'Only {domains} email addresses are supported. Please submit a ticket if you need another email domain; an administrator can register it for you.',
     loginSuccess: 'Login successful! Welcome back.',
     accountCreatedSuccess: 'Account created successfully! Welcome to {siteName}.',
     reloginRequired: 'Session expired. Please log in again.',

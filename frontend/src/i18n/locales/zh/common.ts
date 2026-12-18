@@ -311,6 +311,10 @@ export default {
     emailSuffixNotAllowed: '该邮箱域名不在允许注册范围内。',
     emailSuffixNotAllowedWithAllowed: '该邮箱域名不被允许。可用域名：{suffixes}',
     emailSuffixAllowedMore: '等 {count} 项',
+    registrationEmailDomainNotice:
+      '当前仅支持 {domains} 邮箱注册。如需其他邮箱，请提交工单，管理员会协助你注册。',
+    registrationEmailDomainNotAllowed:
+      '仅支持 {domains} 邮箱注册。如需其他邮箱，请提交工单，管理员会协助你注册。',
     loginSuccess: '登录成功！欢迎回来。',
     accountCreatedSuccess: '账户创建成功！欢迎使用 {siteName}。',
     reloginRequired: '会话已过期，请重新登录。',

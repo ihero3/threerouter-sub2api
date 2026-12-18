@@ -83,6 +83,13 @@
               :placeholder="t('auth.emailPlaceholder')"
             />
           </div>
+          <p
+            v-if="registrationEmailDomainNotice"
+            data-testid="registration-email-domain-notice"
+            class="input-hint"
+          >
+            {{ registrationEmailDomainNotice }}
+          </p>
         </div>
 
         <!-- Password Input -->
@@ -433,7 +440,6 @@ import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
 import { getHoneypotValue } from '@/utils/honeypot'
 import {
-  formatRegistrationEmailSuffixWhitelistForMessage,
   isRegistrationEmailSuffixAllowed,
   normalizeRegistrationEmailSuffixWhitelist
 } from '@/utils/registrationEmailPolicy'
@@ -496,8 +502,7 @@ const oidcOAuthProviderName = ref<string>('OIDC')
 const githubOAuthEnabled = ref<boolean>(false)
 const googleOAuthEnabled = ref<boolean>(false)
 const registrationEmailSuffixWhitelist = ref<string[]>([])
-// 域名限量注册开关：开启时非白名单域名可注册 1 个账户（由后端判定），前端不做白名单预检。
-const emailDomainQuotaEnabled = ref<boolean>(false)
+// 白名单非空时，前端按白名单提示并预检；后端仍会对白名单域名执行配额与封禁规则。
 // 配额统计窗口：daily 时提示用户"明天可再试"，total 时提示"已达上限"。
 const emailDomainQuotaWindow = ref<string>('total')
 const loginAgreementEnabled = ref<boolean>(false)
@@ -598,6 +603,22 @@ const registrationActionDisabled = computed(
   () => isLoading.value || !settingsLoaded.value || agreementGateActive.value
 )
 
+// 后台白名单是唯一来源：只展示后台配置的允许域名，便于以后从 Gmail 切换到企业邮箱。
+const allowedRegistrationDomains = computed(() =>
+  normalizeRegistrationEmailSuffixWhitelist(registrationEmailSuffixWhitelist.value).map((suffix) =>
+    suffix.startsWith('@') ? suffix.slice(1) : suffix
+  )
+)
+
+const registrationEmailDomainNotice = computed(() => {
+  if (allowedRegistrationDomains.value.length === 0) {
+    return ''
+  }
+  return t('auth.registrationEmailDomainNotice', {
+    domains: formatAllowedRegistrationDomainsForMessage(allowedRegistrationDomains.value)
+  })
+})
+
 watch(validationToastMessage, (value, previousValue) => {
   if (value && value !== previousValue) {
     appStore.showError(value)
@@ -648,7 +669,6 @@ onMounted(async () => {
     registrationEmailSuffixWhitelist.value = normalizeRegistrationEmailSuffixWhitelist(
       settings.registration_email_suffix_whitelist || []
     )
-    emailDomainQuotaEnabled.value = settings.registration_email_domain_quota_enabled === true
     emailDomainQuotaWindow.value =
       settings.registration_email_domain_quota_window === 'daily' ? 'daily' : 'total'
     applyLoginAgreementSettings(settings)
@@ -969,19 +989,19 @@ function validateEmail(email: string): boolean {
   return emailRegex.test(email)
 }
 
-function buildEmailSuffixNotAllowedMessage(): string {
-  const normalizedWhitelist = normalizeRegistrationEmailSuffixWhitelist(
-    registrationEmailSuffixWhitelist.value
-  )
-  if (normalizedWhitelist.length === 0) {
-    return t('auth.emailSuffixNotAllowed')
-  }
+function formatAllowedRegistrationDomainsForMessage(domains: string[]): string {
   const separator = String(locale.value || '').toLowerCase().startsWith('zh') ? '、' : ', '
-  return t('auth.emailSuffixNotAllowedWithAllowed', {
-    suffixes: formatRegistrationEmailSuffixWhitelistForMessage(normalizedWhitelist, {
-      separator,
-      more: (count) => t('auth.emailSuffixAllowedMore', { count })
-    })
+  const visible = domains.slice(0, 5)
+  const hiddenCount = domains.length - visible.length
+  if (hiddenCount > 0) {
+    visible.push(t('auth.emailSuffixAllowedMore', { count: hiddenCount }))
+  }
+  return visible.join(separator)
+}
+
+function buildRegistrationEmailDomainNotAllowedMessage(): string {
+  return t('auth.registrationEmailDomainNotAllowed', {
+    domains: formatAllowedRegistrationDomainsForMessage(allowedRegistrationDomains.value)
   })
 }
 
@@ -1011,11 +1031,11 @@ function validateForm(): boolean {
     errors.email = t('auth.invalidEmail')
     isValid = false
   } else if (
-    !emailDomainQuotaEnabled.value &&
+    allowedRegistrationDomains.value.length > 0 &&
     !isRegistrationEmailSuffixAllowed(formData.email, registrationEmailSuffixWhitelist.value)
   ) {
-    // 域名限量注册关闭时保持严格白名单预检；开启时交给后端按域名额度判定
-    errors.email = buildEmailSuffixNotAllowedMessage()
+    // 后台白名单非空时始终先拦截，并引导用户走工单；不再因域名配额开关放行到后端。
+    errors.email = buildRegistrationEmailDomainNotAllowedMessage()
     isValid = false
   }
 
