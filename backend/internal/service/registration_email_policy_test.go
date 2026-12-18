@@ -98,9 +98,12 @@ func TestRegistrationEmailQuotaRejectsMalformedDomainWhenWhitelistConfigured(t *
 }
 
 func TestIsRegistrationEmailSuffixLimited(t *testing.T) {
-	require.False(t, IsRegistrationEmailSuffixLimited("user@custom.example", nil))
-	require.False(t, IsRegistrationEmailSuffixLimited("user@example.com", []string{"@example.com"}))
+	// 2026-12-18：白名单只控制是否允许注册，不再豁免域名配额。
+	require.True(t, IsRegistrationEmailSuffixLimited("user@custom.example", nil))
+	require.True(t, IsRegistrationEmailSuffixLimited("user@example.com", []string{"@example.com"}))
 	require.True(t, IsRegistrationEmailSuffixLimited("user@custom.example", []string{"@example.com"}))
+	// OAuth / Connect 合成邮箱不参与域名配额。
+	require.False(t, IsRegistrationEmailSuffixLimited("user@oidc-connect.invalid", []string{"@example.com"}))
 }
 
 func TestRegistrationEmailDomainUsesRegistrableDomain(t *testing.T) {

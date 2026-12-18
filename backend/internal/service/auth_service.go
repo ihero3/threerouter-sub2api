@@ -65,6 +65,11 @@ var (
 		"REGISTRATION_IP_HOURLY_LIMIT",
 		"同一 IP 注册过于频繁，请稍后再试",
 	)
+	// ErrRegistrationIPPrefixLimit 同一 /24 网段 24 小时注册账号数超过上限。
+	ErrRegistrationIPPrefixLimit = infraerrors.BadRequest(
+		"REGISTRATION_IP_PREFIX_LIMIT",
+		"too many accounts have been registered from this network; contact support if this is a shared office IP",
+	)
 	ErrRegDisabled             = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
 	ErrServiceUnavailable      = infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "service temporarily unavailable")
 	ErrInvitationCodeRequired  = infraerrors.BadRequest("INVITATION_CODE_REQUIRED", "invitation code is required")
@@ -201,6 +206,7 @@ type AuthService struct {
 	deviceSignalEntropyOnce   sync.Once
 	deviceFingerprintFallback *locallimit.Limiter
 	deviceFingerprintOnce     sync.Once
+	asnRisk                   *ASNRiskService // 可选：注册风险快照 ASN 维度，缺失时 fail-open 留空
 }
 
 type CaptchaProof struct {
@@ -323,6 +329,13 @@ func (s *AuthService) SetRegistrationCaptchaProofService(proof *RegistrationCapt
 	s.registrationCaptchaProof = proof
 }
 
+// SetASNRiskService 注入注册风险快照的 ASN 查询能力（可选，fail-open）。
+func (s *AuthService) SetASNRiskService(asnRisk *ASNRiskService) {
+	if s != nil {
+		s.asnRisk = asnRisk
+	}
+}
+
 // Register 用户注册，返回token和用户
 func (s *AuthService) Register(ctx context.Context, email, password, registerIP string) (string, *User, error) {
 	return s.RegisterWithVerification(ctx, email, password, "", "", "", "", registerIP)
@@ -428,6 +441,9 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	if err := s.validateRegistrationIPQuota(ctx, registerIP); err != nil {
 		return "", nil, s.noteRegistrationReject(ctx, registerIP, "ip_quota", err)
 	}
+	if err := s.enforceRegistrationIPPrefix24(ctx, registerIP); err != nil {
+		return "", nil, s.noteRegistrationReject(ctx, registerIP, "ip_prefix24_quota", err)
+	}
 	// 垃圾 IP 库：禁用/判风险账号用过的 IP 直接拒绝注册。
 	// 放在配额校验之后：配额是「这个网络注册太多」的限流，黑名单是「这个网络属于垃圾用户」
 	// 的定性判定，两者都拒绝但语义不同；先做便宜的计数，再做一次主键精确查。
@@ -483,6 +499,10 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// 记录设备指纹流水：只在建号成功后写入，供后续注册按同设备 24 小时窗口计数。
 	// 指纹由 handler 注入 ctx，不改变本函数签名及其调用点。
 	s.RecordRegistrationDeviceFingerprint(ctx, user.ID, registerIP)
+	// 注册风险快照：固化 IP 段 / ASN / 设备摘要 / 验证码引用，供首用强校验与团伙扫描复用。
+	s.recordRegistrationRiskSnapshot(ctx, user.ID, email, registerIP)
+	// /24 命中上限时把窗口内账号一并处置，避免代理池换 IP 后逃过单 IP 回溯。
+	s.markRegistrationPrefix24Cluster(ctx, user.ID, registerIP)
 	// 同注册 IP 24h 关联账号数超阈值 → 统一内核处置（suspect + 扣费 + 邮件）。
 	// 回溯补打标（用户拍板 2026-11-21）：阈值命中时把窗口内同注册 IP 的全部账号一并处理。
 	// 2026-12-04 起处置收敛到 IPConsistencyService.MarkIPClusterAbuse（B4/B5 统一内核），
@@ -1521,11 +1541,17 @@ func (s *AuthService) validateRegistrationEmailQuota(ctx context.Context, email 
 		return ErrEmailBlocked
 	}
 	whitelist := s.settingService.GetRegistrationEmailSuffixWhitelist(ctx)
-	if !IsRegistrationEmailSuffixLimited(email, whitelist) {
+	allowed := IsRegistrationEmailSuffixAllowed(email, whitelist)
+	quotaEnabled := s.settingService.IsRegistrationEmailDomainQuotaEnabled(ctx)
+	if !quotaEnabled {
+		// 白名单外域名只有在限量注册开关打开时才放行；白名单内域名保持旧行为直接通过。
+		if !allowed {
+			return buildEmailSuffixNotAllowedError(whitelist)
+		}
 		return nil
 	}
-	if !s.settingService.IsRegistrationEmailDomainQuotaEnabled(ctx) {
-		return buildEmailSuffixNotAllowedError(whitelist)
+	if !IsRegistrationEmailSuffixLimited(email, whitelist) {
+		return nil
 	}
 
 	domain := RegistrationEmailDomain(email)
@@ -1592,13 +1618,150 @@ func (s *AuthService) registrationIPQuota(ctx context.Context, registerIP string
 	return s.settingService.GetRegistrationIPQuotaLimit(ctx), time.Now().Add(-RegistrationIPQuotaWindow)
 }
 
+// enforceRegistrationIPPrefix24 限制同一 /24 网段 24 小时内的注册账号数。
+// 单 IP 配额防不住住宅代理池轮换出口；/24 是第一个不会因为换 IP 而清零的硬边界。
+// IPv6 与非公网地址跳过，避免把公司内网 NAT 或回环误判成攻击段。
+func (s *AuthService) enforceRegistrationIPPrefix24(ctx context.Context, registerIP string) error {
+	if s == nil || s.userRepo == nil {
+		return nil
+	}
+	prefix := RegistrationIPPrefix(registerIP, 24)
+	if prefix == "" {
+		return nil
+	}
+	repo, ok := s.userRepo.(RegistrationIPPrefixRepository)
+	if !ok {
+		return nil
+	}
+	count, err := repo.CountUsersByRegisterIPPrefix(ctx, prefix, time.Now().Add(-RegistrationIPPrefix24Window))
+	if err != nil {
+		slog.Warn("registration.prefix24_count_failed", "prefix", prefix, "error", err)
+		return ErrServiceUnavailable
+	}
+	if count >= RegistrationIPPrefix24LimitDefault {
+		return ErrRegistrationIPPrefixLimit
+	}
+	return nil
+}
+
+// recordRegistrationRiskSnapshot 建号成功后固化注册风险证据。
+// 只记日志不回滚注册：快照写失败只让本次首用强校验缺失，不影响正常建号。
+func (s *AuthService) recordRegistrationRiskSnapshot(ctx context.Context, userID int64, email, registerIP string) {
+	if s == nil || s.userRepo == nil {
+		return
+	}
+	repo, ok := s.userRepo.(RegistrationRiskSnapshotRepository)
+	if !ok {
+		return
+	}
+	values := RegistrationRiskRequestValuesFromContext(ctx)
+	prefix24 := RegistrationIPPrefix(registerIP, 24)
+	prefix16 := RegistrationIPPrefix(registerIP, 16)
+	asn := ""
+	if s.asnRisk != nil {
+		if record, found := s.asnRisk.Lookup(registerIP); found {
+			if record.AutonomousSystemNumber > 0 {
+				asn = strconv.FormatUint(uint64(record.AutonomousSystemNumber), 10)
+			} else {
+				asn = strings.TrimSpace(record.AutonomousSystemOrganization)
+			}
+		}
+	}
+	riskScore := 0
+	if prefix16 != "" {
+		if prefixRepo, ok := s.userRepo.(RegistrationIPPrefixRepository); ok {
+			if count, err := prefixRepo.CountUsersByRegisterIPPrefix(ctx, prefix16, time.Now().Add(-RegistrationIPPrefix16Window)); err == nil &&
+				count >= RegistrationIPPrefix16RiskThreshold {
+				riskScore = 1
+			}
+		}
+	}
+	snapshot := &RegistrationRiskSnapshot{
+		UserID:           userID,
+		EmailDomain:      RegistrationEmailDomain(email),
+		RegisterIP:       strings.TrimSpace(registerIP),
+		Prefix24:         prefix24,
+		Prefix16:         prefix16,
+		ASN:              asn,
+		UserAgentHash:    values.UserAgentHash,
+		DeviceSignalHash: values.DeviceSignalHash,
+		CaptchaRef:       values.CaptchaRef,
+		RiskScore:        riskScore,
+	}
+	if err := repo.CreateRegistrationRiskSnapshot(ctx, snapshot); err != nil {
+		slog.Warn("registration.risk_snapshot_record_failed", "user_id", userID, "error", err)
+	}
+}
+
+// markRegistrationPrefix24Cluster 在 /24 命中上限时回溯补打标，统一走 IP 团伙处置内核。
+func (s *AuthService) markRegistrationPrefix24Cluster(ctx context.Context, userID int64, registerIP string) {
+	if s == nil || s.ipConsistency == nil || s.userRepo == nil {
+		return
+	}
+	prefix := RegistrationIPPrefix(registerIP, 24)
+	if prefix == "" {
+		return
+	}
+	repo, ok := s.userRepo.(RegistrationIPPrefixRepository)
+	if !ok {
+		return
+	}
+	since := time.Now().Add(-RegistrationIPPrefix24Window)
+	count, err := repo.CountUsersByRegisterIPPrefix(ctx, prefix, since)
+	if err != nil || count < RegistrationIPPrefix24LimitDefault {
+		return
+	}
+	s.ipConsistency.MarkIPClusterAbuse(ctx, []int64{userID}, AffiliateRiskReasonRegistrationPrefix24Correlation)
+	ids, listErr := repo.ListUserIDsByRegisterIPPrefix(ctx, prefix, since)
+	if listErr != nil {
+		slog.Warn("registration.prefix24_list_failed", "prefix", prefix, "error", listErr)
+		return
+	}
+	others := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id != userID {
+			others = append(others, id)
+		}
+	}
+	if len(others) > 0 {
+		s.ipConsistency.MarkIPClusterAbuseAsync(ctx, others, AffiliateRiskReasonRegistrationPrefix24Correlation)
+	}
+}
+
+// CheckRegistrationRiskFirstUse 供首用强校验调用：只有高风险快照才比对 IP 段与 UA。
+func (s *AuthService) CheckRegistrationRiskFirstUse(ctx context.Context, userID int64, clientIP, userAgent string) bool {
+	if s == nil || s.userRepo == nil || userID <= 0 {
+		return false
+	}
+	repo, ok := s.userRepo.(RegistrationRiskSnapshotRepository)
+	if !ok {
+		return false
+	}
+	snapshot, err := repo.GetRegistrationRiskSnapshot(ctx, userID)
+	if err != nil || snapshot == nil {
+		return false
+	}
+	return ShouldBlockRegistrationRiskFirstUse(
+		snapshot,
+		RegistrationIPPrefix(clientIP, 24),
+		RegistrationIPPrefix(clientIP, 16),
+		HashDeviceFingerprintSignal(userAgent),
+	)
+}
+
 // registrationIPMonthlyQuota 返回当前生效的「同一 IP 3 天滚动窗口注册数」配额。
 // 与 6 小时档共用同一开关；limit <= 0 表示未启用。
 //
-// 2026-12-04 起 3 天档暂时关闭：窗口过长且收益有限，改为固定返回 0（未启用）。
-// 同时因 limit 恒为 0，建号事务内的月度配额复查也会被跳过。恢复时删除下面这行即可。
+// 2026-12-18 恢复：公司出口 IP 多员工的边界由后台 IP 白名单 / 人工复核处理，
+// 默认 3 天最多 2 个账号，第 3 个起提示提工单，堵住长期轮换注册绕过短窗口。
 func (s *AuthService) registrationIPMonthlyQuota(ctx context.Context, registerIP string) (int, time.Time) {
-	return 0, time.Time{}
+	if s == nil || s.settingService == nil || strings.TrimSpace(registerIP) == "" {
+		return 0, time.Time{}
+	}
+	if !s.settingService.IsRegistrationIPQuotaEnabled(ctx) {
+		return 0, time.Time{}
+	}
+	return s.settingService.GetRegistrationIPQuotaMonthlyLimit(ctx), time.Now().Add(-RegistrationIPQuotaMonthlyWindow)
 }
 
 // GetRegistrationIPHourlyLimit 返回同一 IP 每小时允许注册的账号数上限。
@@ -1762,18 +1925,22 @@ func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, 
 	domain := RegistrationEmailDomain(user.Email)
 	domainWindow := RegistrationEmailDomainQuotaWindowDefault
 	if IsRegistrationEmailSuffixLimited(user.Email, whitelist) {
-		// 开关关闭时非白名单域名在校验阶段已被拒绝；此处兜底防御设置竞态变更。
+		// 2026-12-18：白名单域名不再免配额，只要域名配额开关打开就进入同一事务复查。
 		if s.settingService == nil || !s.settingService.IsRegistrationEmailDomainQuotaEnabled(ctx) {
-			return buildEmailSuffixNotAllowedError(whitelist)
+			// 开关关闭时非白名单域名在校验阶段已被拒绝；此处兜底防御设置竞态变更。
+			if !IsRegistrationEmailSuffixAllowed(user.Email, whitelist) {
+				return buildEmailSuffixNotAllowedError(whitelist)
+			}
+		} else {
+			if domain == "" {
+				return buildEmailSuffixNotAllowedError(whitelist)
+			}
+			guard.EmailDomain = domain
+			guard.EmailDomainLimit = s.settingService.GetRegistrationEmailDomainQuotaLimit(ctx)
+			var since *time.Time
+			domainWindow, since = s.registrationEmailDomainQuotaWindowAndSince(ctx)
+			guard.EmailDomainSince = since
 		}
-		if domain == "" {
-			return buildEmailSuffixNotAllowedError(whitelist)
-		}
-		guard.EmailDomain = domain
-		guard.EmailDomainLimit = s.settingService.GetRegistrationEmailDomainQuotaLimit(ctx)
-		var since *time.Time
-		domainWindow, since = s.registrationEmailDomainQuotaWindowAndSince(ctx)
-		guard.EmailDomainSince = since
 	}
 
 	if guard.RegisterIPLimit > 0 || guard.RegisterIPMonthlyLimit > 0 {

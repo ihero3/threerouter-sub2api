@@ -131,9 +131,14 @@ func ParseRegistrationEmailSuffixBlacklist(raw string) []string {
 	return normalized
 }
 
-// IsRegistrationEmailSuffixLimited 判断非空白名单是否对该邮箱域名启用单账户额度。
+// IsRegistrationEmailSuffixLimited 判断该邮箱域名是否进入域名注册配额。
+//
+// 2026-12-18 起白名单只表示「允许注册」，不再豁免配额：
+// 免费邮箱域名（outlook.com / gmail.com 等）同样进入域名额度，否则住宅代理池
+// 只要使用白名单域名就能绕过唯一一个跨 IP 的全局限流维度。
+// OAuth / Connect 合成邮箱（*.invalid）不参与域名配额。
 func IsRegistrationEmailSuffixLimited(email string, whitelist []string) bool {
-	return len(whitelist) > 0 && !IsRegistrationEmailSuffixAllowed(email, whitelist)
+	return !isReservedEmail(email)
 }
 
 // NormalizeRegistrationEmailSuffixWhitelist normalizes and validates suffix whitelist items.

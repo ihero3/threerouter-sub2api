@@ -343,22 +343,36 @@ type IPConsistencyPenalty interface {
 // ipInconsistencyReason 可疑标记写入 risk_reasons 的原因码（逗号追加、幂等）。
 const ipInconsistencyReason = "ip_inconsistent"
 
-// IPConsistencyViolation 一次 IP 不一致命中的结果。
+// IPConsistencyViolationReason 区分网关拒绝原因，保证客户端文案与命中事实一致。
+const (
+	IPConsistencyViolationReasonIPMismatch       = "ip_mismatch"
+	IPConsistencyViolationReasonRegistrationRisk = "registration_risk_first_use"
+)
+
+// IPConsistencyViolation 一次风控命中的结果。
 type IPConsistencyViolation struct {
 	UserID    int64
 	CurrentIP string
 	KnownIPs  []string
+	Reason    string
+}
+
+// RegistrationRiskFirstUseGuard 在已认证用户首调时校验注册风险快照。
+// 由 *AuthService 实现；未注入时首用强校验静默跳过。
+type RegistrationRiskFirstUseGuard interface {
+	CheckRegistrationRiskFirstUse(ctx context.Context, userID int64, clientIP, userAgent string) bool
 }
 
 // IPConsistencyService IP 一致性风控服务。
 type IPConsistencyService struct {
-	cache                IPConsistencyCache
-	settingsProvider     IPConsistencySettingsProvider
-	penalty              IPConsistencyPenalty
-	penaltyLocker        IPConsistencyPenaltyLocker
-	exemptionChecker     RiskExemptionCheck
-	newUserRiskMarker    NewUserRiskMarker
-	inviterRiskEvaluator InviterFirstUseEvaluator
+	cache                 IPConsistencyCache
+	settingsProvider      IPConsistencySettingsProvider
+	penalty               IPConsistencyPenalty
+	penaltyLocker         IPConsistencyPenaltyLocker
+	exemptionChecker      RiskExemptionCheck
+	newUserRiskMarker     NewUserRiskMarker
+	inviterRiskEvaluator  InviterFirstUseEvaluator
+	registrationRiskGuard RegistrationRiskFirstUseGuard
 }
 
 // NewIPConsistencyService 创建 IP 一致性风控服务。
@@ -409,6 +423,14 @@ func (s *IPConsistencyService) SetInviterRiskEvaluator(evaluator InviterFirstUse
 	s.inviterRiskEvaluator = evaluator
 }
 
+// SetRegistrationRiskGuard 注入注册风险快照首用校验（可选依赖）。
+func (s *IPConsistencyService) SetRegistrationRiskGuard(guard RegistrationRiskFirstUseGuard) {
+	if s == nil {
+		return
+	}
+	s.registrationRiskGuard = guard
+}
+
 // CheckUser 记录并校验已认证用户的客户端 IP 一致性（单窗口，默认 1 小时）。
 // 返回 nil 表示放行；返回非 nil 表示窗口内命中 ≥ipMarkThreshold 个不同 IP，
 // 已写真实 suspect 标记、触发扣减并中断本次请求。
@@ -437,6 +459,23 @@ func (s *IPConsistencyService) CheckUser(ctx context.Context, userID int64, role
 	// （suspect 标记 + 扣减）。白名单已在上面判断；这里查付费与复核豁免，工单不再豁免。
 	if s.exemptionChecker != nil && s.exemptionChecker.IsExempt(ctx, userID) {
 		return nil
+	}
+
+	// 注册风险快照首用强校验：只有注册时命中高风险集群的账号才比对 IP 段 / UA。
+	// 普通用户与 VPN 注册后换网络使用不因 IP 不一致被单独阻断，避免误伤。
+	if s.registrationRiskGuard != nil {
+		userAgent := ""
+		if binding := SessionBindingFromContext(ctx); binding != nil {
+			userAgent = binding.UserAgent
+		}
+		if s.registrationRiskGuard.CheckRegistrationRiskFirstUse(ctx, userID, clientIP, userAgent) {
+			s.markClusterSuspects(ctx, []int64{userID}, RegistrationRiskFirstUseReason)
+			return &IPConsistencyViolation{
+				UserID:    userID,
+				CurrentIP: clientIP,
+				Reason:    IPConsistencyViolationReasonRegistrationRisk,
+			}
+		}
 	}
 
 	// 单窗口（默认 1 小时）计数：2026-12-11 起合并旧的 10min + 1h 双窗口。
@@ -479,6 +518,7 @@ func (s *IPConsistencyService) CheckUser(ctx context.Context, userID int64, role
 			UserID:    userID,
 			CurrentIP: clientIP,
 			KnownIPs:  hitIPs,
+			Reason:    IPConsistencyViolationReasonIPMismatch,
 		}
 	}
 	return nil

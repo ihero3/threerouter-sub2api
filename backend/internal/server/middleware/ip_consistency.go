@@ -25,7 +25,11 @@ func enforceUserIPConsistency(
 	if violation == nil {
 		return true
 	}
-	MarkIngressRejected(c, IngressRejectUserInactive)
+	MarkIngressRejected(c, IngressRejectUserRiskReview)
+	if violation.Reason == service.IPConsistencyViolationReasonRegistrationRisk {
+		AbortWithError(c, http.StatusForbidden, service.UserRiskAccessBlockedCode, service.UserRiskAccessBlockedMessage)
+		return false
+	}
 	AbortWithError(c, http.StatusForbidden, "USER_IP_MISMATCH",
 		"Account restricted: multiple client IPs detected within the monitoring window")
 	return false

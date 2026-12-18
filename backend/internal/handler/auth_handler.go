@@ -400,6 +400,14 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		consumedCaptcha = payload
 	}
 
+	// 注册风险快照的请求侧信号：UA / 设备分字段摘要 / 验证码引用。
+	// 通过 context 传递，避免改动 RegisterWithVerification 的签名及大量调用点。
+	registrationCtx = service.WithRegistrationRiskRequestValues(registrationCtx, service.RegistrationRiskRequestValues{
+		UserAgentHash:    service.HashDeviceFingerprintSignal(c.Request.UserAgent()),
+		DeviceSignalHash: service.DeviceFingerprintSignalKey(req.DeviceSignals),
+		CaptchaRef:       service.HashRegistrationCaptchaRef(req.CaptchaProofToken, req.ClickCaptchaToken),
+	})
+
 	_, user, err := h.authService.RegisterWithVerification(
 		registrationCtx,
 		req.Email,

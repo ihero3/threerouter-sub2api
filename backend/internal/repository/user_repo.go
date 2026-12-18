@@ -46,6 +46,8 @@ type userRepository struct {
 var _ service.RedeemUserAdjustmentRepository = (*userRepository)(nil)
 var _ service.RegistrationIPQuotaRepository = (*userRepository)(nil)
 var _ service.RegistrationIPWindowCounter = (*userRepository)(nil)
+var _ service.RegistrationIPPrefixRepository = (*userRepository)(nil)
+var _ service.RegistrationRiskSnapshotRepository = (*userRepository)(nil)
 var _ service.RiskExemptionBatchRepository = (*userRepository)(nil)
 var _ service.UserRiskReviewRepository = (*userRepository)(nil)
 var _ service.UserReviewMarkRepository = (*userRepository)(nil)
@@ -140,6 +142,137 @@ func (r *userRepository) ListUserIDsByRegisterIP(ctx context.Context, ip string,
 		query = query.Where(dbuser.CreatedAtGTE(since))
 	}
 	return query.IDs(ctx)
+}
+
+const countUsersByRegisterIPPrefixSQL = `
+SELECT COUNT(*) FROM users
+WHERE register_ip <> ''
+  AND register_ip NOT LIKE '%:%'
+  AND register_ip LIKE $1
+  AND deleted_at IS NULL
+  AND created_at >= $2
+`
+
+// CountUsersByRegisterIPPrefix 统计同一 IPv4 网段在 since 之后创建的未删除用户。
+// prefix 由 service.RegistrationIPPrefix 生成 CIDR；SQL 侧只接受 IPv4 LIKE 前缀。
+func (r *userRepository) CountUsersByRegisterIPPrefix(ctx context.Context, prefix string, since time.Time) (int, error) {
+	like := service.RegistrationIPPrefixLike(prefix)
+	if r.sql == nil || like == "" {
+		return 0, nil
+	}
+	rows, err := r.sql.QueryContext(ctx, countUsersByRegisterIPPrefixSQL, like, since)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		return 0, nil
+	}
+	var count int
+	if err := rows.Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, rows.Err()
+}
+
+const listUserIDsByRegisterIPPrefixSQL = `
+SELECT id FROM users
+WHERE register_ip <> ''
+  AND register_ip NOT LIKE '%:%'
+  AND register_ip LIKE $1
+  AND deleted_at IS NULL
+  AND created_at >= $2
+ORDER BY id
+`
+
+// ListUserIDsByRegisterIPPrefix 返回同一 IPv4 网段在 since 之后关联的用户 ID。
+func (r *userRepository) ListUserIDsByRegisterIPPrefix(ctx context.Context, prefix string, since time.Time) ([]int64, error) {
+	like := service.RegistrationIPPrefixLike(prefix)
+	if r.sql == nil || like == "" {
+		return nil, nil
+	}
+	rows, err := r.sql.QueryContext(ctx, listUserIDsByRegisterIPPrefixSQL, like, since)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+const createRegistrationRiskSnapshotSQL = `
+INSERT INTO registration_risk_snapshots (
+    user_id, email_domain, register_ip, prefix24, prefix16, asn,
+    ua_hash, device_signal_hash, captcha_ref, risk_score
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+ON CONFLICT (user_id) DO UPDATE SET
+    email_domain = EXCLUDED.email_domain,
+    register_ip = EXCLUDED.register_ip,
+    prefix24 = EXCLUDED.prefix24,
+    prefix16 = EXCLUDED.prefix16,
+    asn = EXCLUDED.asn,
+    ua_hash = EXCLUDED.ua_hash,
+    device_signal_hash = EXCLUDED.device_signal_hash,
+    captcha_ref = EXCLUDED.captcha_ref,
+    risk_score = EXCLUDED.risk_score
+`
+
+// CreateRegistrationRiskSnapshot 写入或刷新注册风险快照。
+func (r *userRepository) CreateRegistrationRiskSnapshot(ctx context.Context, snapshot *service.RegistrationRiskSnapshot) error {
+	if r.sql == nil || snapshot == nil || snapshot.UserID <= 0 {
+		return nil
+	}
+	_, err := r.sql.ExecContext(ctx, createRegistrationRiskSnapshotSQL,
+		snapshot.UserID, snapshot.EmailDomain, snapshot.RegisterIP, snapshot.Prefix24,
+		snapshot.Prefix16, snapshot.ASN, snapshot.UserAgentHash, snapshot.DeviceSignalHash,
+		snapshot.CaptchaRef, snapshot.RiskScore)
+	return err
+}
+
+const getRegistrationRiskSnapshotSQL = `
+SELECT user_id, email_domain, register_ip, prefix24, prefix16, asn,
+       ua_hash, device_signal_hash, captcha_ref, risk_score, created_at
+FROM registration_risk_snapshots
+WHERE user_id = $1
+`
+
+// GetRegistrationRiskSnapshot 读取注册风险快照；未找到时返回 (nil, nil)。
+func (r *userRepository) GetRegistrationRiskSnapshot(ctx context.Context, userID int64) (*service.RegistrationRiskSnapshot, error) {
+	if r.sql == nil || userID <= 0 {
+		return nil, nil
+	}
+	rows, err := r.sql.QueryContext(ctx, getRegistrationRiskSnapshotSQL, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if errors.Is(rows.Err(), sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	var snapshot service.RegistrationRiskSnapshot
+	if err := rows.Scan(
+		&snapshot.UserID, &snapshot.EmailDomain, &snapshot.RegisterIP, &snapshot.Prefix24,
+		&snapshot.Prefix16, &snapshot.ASN, &snapshot.UserAgentHash, &snapshot.DeviceSignalHash,
+		&snapshot.CaptchaRef, &snapshot.RiskScore, &snapshot.CreatedAt); err != nil {
+		return nil, err
+	}
+	return &snapshot, rows.Err()
 }
 
 // CreateWithEmailAliasGuardAndDomainLimit 串行化非白名单域名的注册请求，

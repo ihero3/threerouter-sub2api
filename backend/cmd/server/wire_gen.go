@@ -127,6 +127,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	userService.SetIPReputationService(ipReputationService)
 	authService := service.ProvideAuthService(client, userRepository, redeemCodeRepository, refreshTokenCache, configConfig, settingService, emailService, turnstileService, tencentCaptchaService, aliyunCaptchaService, emailQueueService, promoService, subscriptionService, affiliateService, serviceUserPlatformQuotaRepository, geoIPService, mcpoAuthService, ipConsistencyService)
 	authService.SetIPReputationService(ipReputationService)
+	// 注册风险快照首用强校验：命中高风险注册集群的账号在第一个 API 调用即阻断。
+	ipConsistencyService.SetRegistrationRiskGuard(authService)
 	registrationCaptchaProofCache := repository.NewRegistrationCaptchaProofCache(redisClient)
 	registrationCaptchaProofService := service.NewRegistrationCaptchaProofService(registrationCaptchaProofCache)
 	authService.SetRegistrationCaptchaProofService(registrationCaptchaProofService)
@@ -146,6 +148,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	authHandler := handler.NewAuthHandler(configConfig, authService, userService, settingService, promoService, redeemService, totpService, userAttributeService)
 	clickCaptchaCache := repository.NewClickCaptchaCache(redisClient)
 	asnRiskService := service.NewASNRiskService(configConfig)
+	authService.SetASNRiskService(asnRiskService)
 	clickCaptchaService := service.ProvideRegistrationClickCaptchaService(clickCaptchaCache, settingService, asnRiskService)
 	authHandler.SetRegistrationClickCaptchaService(clickCaptchaService)
 	registrationClickCaptchaHandler := handler.NewRegistrationClickCaptchaHandler(clickCaptchaService)

@@ -80,14 +80,14 @@ const (
 // 设置项 key 沿用历史命名（quota / monthly），仅语义与默认值调整，避免 DB 迁移。
 const (
 	// RegistrationIPQuotaLimitDefault 是同一 IP 在 RegistrationIPQuotaWindow 内可注册账户数的默认值。
-	RegistrationIPQuotaLimitDefault = 3
+	RegistrationIPQuotaLimitDefault = 2
 	RegistrationIPQuotaLimitMin     = 1
 	RegistrationIPQuotaLimitMax     = 1000
 	// RegistrationIPQuotaWindow 是中档（quota）的滚动统计窗口：6 小时。
 	RegistrationIPQuotaWindow = 6 * time.Hour
 	// RegistrationIPQuotaMonthlyLimitDefault 是同一 IP 在 RegistrationIPQuotaMonthlyWindow 内可注册账户数的默认值。
 	// 抓「短期不超中档配额、但长期缓慢批量建号」的慢速团伙。
-	RegistrationIPQuotaMonthlyLimitDefault = 6
+	RegistrationIPQuotaMonthlyLimitDefault = 2
 	RegistrationIPQuotaMonthlyLimitMin     = 1
 	RegistrationIPQuotaMonthlyLimitMax     = 1000
 	// RegistrationIPQuotaMonthlyWindow 是长档（monthly）的滚动统计窗口：3 天。
@@ -98,8 +98,8 @@ const (
 // 与中档配额互补：中档防批量养号，小时限流防短时间内集中注册。
 const (
 	// RegistrationIPHourlyLimitDefault 是同一 IP 每小时可注册账户数的默认值。
-	// 2026-12-04 由 2 调整为 3，放宽共用公网出口（公司/网吧）场景。
-	RegistrationIPHourlyLimitDefault = 3
+	// 2026-12-18 回退为 2：共用公网出口走后台 IP 白名单 / 人工复核，不靠放高注册上限。
+	RegistrationIPHourlyLimitDefault = 2
 	RegistrationIPHourlyLimitMin     = 1
 	RegistrationIPHourlyLimitMax     = 100
 )
@@ -974,7 +974,9 @@ const (
 	// 注册网关闭：邮箱域 MX 指向已知一次性邮箱服务集群（守株待兔，针对 temp-mail 类服务商）。
 	AffiliateRiskReasonTempMailMXCluster = "temp_mail_mx_cluster"
 	// 注册关联：同一注册 IP 在 24 小时内关联账号数超阈值（软性存疑，冻结建 Key/网关）。
-	AffiliateRiskReasonRegistrationIPCorrelation = "registration_ip_correlation"
+	AffiliateRiskReasonRegistrationIPCorrelation       = "registration_ip_correlation"
+	AffiliateRiskReasonRegistrationPrefix24Correlation = "registration_prefix24_correlation"
+	RegistrationRiskFirstUseReason                     = "registration_risk_first_use"
 
 	// AffiliateRiskReasonFirstUsePrefix 首用时邀请人风险原因前缀。
 	//
