@@ -3,264 +3,481 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Deepseek Harness for Threerouter · dsh-image-video — 在对话中生成图片与视频</title>
-<meta name="description" content="Deepseek Harness for Threerouter 桌面客户端，内置 dsh-image-video 插件，为模型注册 generate_image / generate_video 工具，在对话中直接生成 AI 图片与短视频，无需离开终端。">
+<title>下载三视创作 · AI 原生影视创作工作台（开源 · 免费）</title>
+<meta name="description" content="三视创作是运行在 DeepSeek Harness 之上的 AI 原生影视创作工作台：剧本、分镜、生成、配音、剪辑、成片，一个工作台完成。开源 MIT，免费下载，支持 Windows、macOS、Linux。">
+<meta name="keywords" content="三视创作,ThreeVideo,DeepSeek Harness,AI 制片厂,AI 短剧,剧本生成,分镜生成,AI 生图,AI 生视频,时间轴剪辑">
+<meta property="og:title" content="下载三视创作 · AI 原生影视创作工作台">
+<meta property="og:description" content="从一句剧本，到一部可交付的成片。开源 MIT，免费下载，登录即用。">
+<meta property="og:type" content="website">
+<link rel="icon" href="/media/site-b/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* ===== 主题与调色板 ===== */
 :root {
-  --bg-0: #f6f9fd;
-  --bg-1: #eef3fb;
-  --bg-2: #e5ecf7;
-  --panel: rgba(255, 255, 255, .78);
-  --panel-solid: #ffffff;
-  --line: rgba(20, 80, 160, .12);
-  --line-strong: rgba(20, 80, 160, .22);
-  --blue: #2e5bd8;
-  --blue-hi: #3b6bfd;
-  --blue-soft: #4a7dff;
-  --cyan: #0aa8e0;
-  --green: #0fa97a;
-  --amber: #e8910f;
-  --text-0: #0f172a;
-  --text-1: #475569;
-  --text-2: #75839d;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-  --radius-1: 14px;
-  --radius-2: 20px;
-  --radius-3: 30px;
-  --max: 1180px;
+  --bg: #05070c;
+  --bg2: #090d15;
+  --ink: #f3f6fb;
+  --muted: #a3b0c4;
+  --dim: #74839a;
+  --rule: rgba(160, 180, 210, 0.14);
+  --rule-strong: rgba(160, 180, 210, 0.28);
+  --accent: #7aa8ff;
+  --accent-rgb: 122, 168, 255;
+  --accent2: #4be3c8;
+  --accent2-rgb: 75, 227, 200;
+  --warm: #f0b56a;
+  --surface: #0d131d;
+  --surface-1: rgba(255, 255, 255, 0.04);
+  --on-accent: #04121a;
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', Georgia, serif;
+  --font-sans: 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', Consolas, monospace;
+  --max: 1200px;
+  --nav-h: 72px;
+  --ease: cubic-bezier(0.22, 0.75, 0.2, 1);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 body {
-  font-family: "Noto Sans SC", "Sora", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  color: var(--text-0);
-  background: var(--bg-0);
-  line-height: 1.6;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.8;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
-/* 氛围背景层：渐变网格 + 噪点 */
-.atmosphere {
+/* 氛围：径向光 + 细网格 + 噪点 */
+body::before {
+  content: "";
   position: fixed; inset: 0; z-index: -2; pointer-events: none;
   background:
-    radial-gradient(900px 600px at 82% -8%, rgba(59,107,253,.20), transparent 60%),
-    radial-gradient(720px 540px at 6% 8%, rgba(10,168,224,.13), transparent 55%),
-    radial-gradient(1000px 800px at 50% 118%, rgba(59,107,253,.12), transparent 62%),
-    var(--bg-0);
+    radial-gradient(900px 620px at 84% -6%, rgba(var(--accent-rgb), 0.20), transparent 62%),
+    radial-gradient(760px 560px at 4% 12%, rgba(var(--accent2-rgb), 0.10), transparent 58%),
+    radial-gradient(1100px 800px at 50% 112%, rgba(var(--accent-rgb), 0.10), transparent 64%),
+    var(--bg);
 }
-.grid-lines {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
+body::after {
+  content: "";
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.5;
   background-image:
-    linear-gradient(rgba(30,90,180,.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(30,90,180,.06) 1px, transparent 1px);
-  background-size: 58px 58px;
-  mask-image: radial-gradient(1100px 800px at 50% 12%, #000 22%, transparent 78%);
-}
-.noise {
-  position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: .05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    linear-gradient(rgba(160, 180, 210, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160, 180, 210, 0.055) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(1100px 820px at 50% 8%, #000 18%, transparent 78%);
+  mask-image: radial-gradient(1100px 820px at 50% 8%, #000 18%, transparent 78%);
 }
 
-.wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+a { color: inherit; }
+img, video { max-width: 100%; display: block; }
+::selection { background: rgba(var(--accent-rgb), 0.35); color: #fff; }
 
-/* ===== 顶栏 ===== */
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 28px; }
+
+/* ===== 导航 ===== */
 .nav {
   position: sticky; top: 0; z-index: 50;
-  backdrop-filter: blur(16px) saturate(1.2);
-  background: rgba(255,255,255,.82);
-  border-bottom: 1px solid var(--line);
+  height: var(--nav-h);
+  background: rgba(5, 7, 12, 0.72);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  border-bottom: 1px solid var(--rule);
 }
-.nav-inner { display: flex; align-items: center; gap: 18px; height: 66px; }
-.brand { display: flex; align-items: center; gap: 12px; font-family: "Sora", sans-serif; font-weight: 800; letter-spacing: .4px; text-decoration: none; color: var(--text-0); }
-.brand-mark { width: 34px; height: 34px; border-radius: 10px; overflow: hidden; background: transparent; box-shadow: 0 0 24px rgba(77,107,254,.6); display: block; }
-.brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.brand small { display: block; font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--blue-soft); letter-spacing: 1.4px; }
-.nav-links { display: flex; gap: 4px; margin-left: 26px; }
-.nav-links a { color: var(--text-1); text-decoration: none; font-size: 14px; padding: 8px 12px; border-radius: 10px; transition: .2s; }
-.nav-links a:hover { color: var(--text-0); background: rgba(30,90,180,.08); }
-.nav-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.nav-link-btn { color: var(--text-1); text-decoration: none; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(30,90,180,.04); transition: .2s; }
-.nav-link-btn:hover { color: var(--text-0); background: rgba(30,90,180,.12); border-color: var(--line-strong); }
-.lang-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: rgba(30,90,180,.06); }
-.lang-switch button { border: 0; background: transparent; color: var(--text-1); font-family: inherit; font-weight: 600; font-size: 13px; padding: 5px 11px; border-radius: 7px; cursor: pointer; transition: .2s; }
-.lang-switch button.active { background: var(--blue); color: #fff; box-shadow: 0 0 16px rgba(77,107,254,.5); }
-.btn { font-family: inherit; font-weight: 700; font-size: 15px; color: #fff; background: linear-gradient(135deg, var(--blue), #3d54e0); border: 0; border-radius: 12px; padding: 11px 20px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; transition: .22s; box-shadow: 0 8px 28px rgba(77,107,254,.3); }
-.btn:hover { transform: translateY(-2px); box-shadow: 0 14px 38px rgba(77,107,254,.45); }
-.btn.ghost { background: rgba(30,90,180,.06); color: var(--text-0); border: 1px solid var(--line-strong); box-shadow: none; }
-.btn.ghost:hover { background: rgba(30,90,180,.12); }
-.btn svg { width: 17px; height: 17px; }
+.nav-inner { display: flex; align-items: center; gap: 28px; height: 100%; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; flex: none; }
+.brand-logo { width: 32px; height: 32px; border-radius: 24%; object-fit: contain; box-shadow: 0 0 0 1px var(--rule-strong); }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-text b { font-family: var(--font-serif); font-size: 17px; letter-spacing: 0.06em; }
+.brand-text small { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.24em; color: var(--dim); margin-top: 3px; }
+.nav-links { display: flex; gap: 6px; margin-left: 12px; }
+.nav-links a {
+  text-decoration: none; color: var(--muted); font-size: 15px;
+  padding: 8px 13px; border-radius: 999px; transition: color 0.2s, background 0.2s;
+}
+.nav-links a:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.nav-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.nav-link {
+  text-decoration: none; color: var(--muted); font-size: 14.5px;
+  padding: 8px 12px; border-radius: 999px; transition: color 0.2s, background 0.2s;
+}
+.nav-link:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.lang-switch {
+  display: inline-flex; padding: 3px; gap: 2px;
+  border: 1px solid var(--rule); border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.lang-switch button {
+  border: 0; background: transparent; color: var(--dim); cursor: pointer;
+  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.06em;
+  padding: 5px 10px; border-radius: 999px; transition: 0.2s;
+}
+.lang-switch button.active { background: var(--ink); color: var(--bg); font-weight: 600; }
+
+/* ===== 按钮 ===== */
+.btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 15px 28px; border-radius: 999px;
+  font-size: 16px; font-weight: 600; text-decoration: none;
+  border: 1px solid transparent; cursor: pointer;
+  transition: transform 0.22s var(--ease), box-shadow 0.22s, background 0.22s, border-color 0.22s;
+}
+.btn svg { width: 17px; height: 17px; flex: none; }
+.btn-solid {
+  color: var(--on-accent);
+  background: linear-gradient(100deg, var(--accent), var(--accent2));
+  box-shadow: 0 14px 38px rgba(var(--accent-rgb), 0.34);
+}
+.btn-solid:hover { transform: translateY(-2px); box-shadow: 0 20px 48px rgba(var(--accent-rgb), 0.44); }
+.btn-line { color: var(--ink); border-color: var(--rule-strong); background: rgba(255, 255, 255, 0.02); }
+.btn-line:hover { transform: translateY(-2px); border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.08); }
+.btn-sm { padding: 10px 18px; font-size: 14.5px; }
+
+/* ===== 通用排版 ===== */
+.kicker {
+  display: flex; align-items: center; gap: 12px;
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--dim);
+}
+.kicker::before { content: ""; width: 26px; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); flex: none; }
+h1, h2, h3 { font-family: var(--font-serif); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; }
+h1 { font-size: clamp(42px, 5.6vw, 78px); line-height: 1.05; letter-spacing: -0.035em; }
+h2 { font-size: clamp(32px, 4vw, 54px); letter-spacing: -0.03em; }
+h3 { font-size: 21px; line-height: 1.3; }
+.grad {
+  background: linear-gradient(100deg, var(--accent) 4%, var(--accent2) 82%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: var(--accent);
+}
+em.hl { font-style: normal; color: var(--accent); }
+em.hl-teal { font-style: normal; color: var(--accent2); }
+.lead { color: var(--muted); font-size: 18px; line-height: 1.9; max-width: 720px; }
 
 /* ===== Hero ===== */
-.hero { position: relative; padding: 48px 0 40px; }
-.hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: 56px; align-items: center; }
-.eyebrow { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; letter-spacing: .3px; color: var(--cyan); background: rgba(10,168,224,.08); border: 1px solid rgba(10,168,224,.25); padding: 6px 12px; border-radius: 999px; margin-bottom: 26px; }
-.eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); animation: pulse 2s infinite; }
-@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
-.hero h1 { font-family: "Sora", sans-serif; font-size: clamp(34px, 4.2vw, 48px); line-height: 1.12; font-weight: 800; letter-spacing: -1px; }
-html[lang="en"] .hero h1 { font-size: clamp(30px, 3vw, 38px); }
-.hero h1 .grad { background: linear-gradient(110deg, #1d4ed8 5%, #3b6bfd 40%, #0aa8e0 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.hero-sub { margin-top: 22px; font-size: 17px; color: var(--text-1); max-width: 560px; }
-.hero-sub b { color: var(--text-0); font-weight: 600; }
-.hero-ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
-.hero-stats { display: flex; gap: 40px; margin-top: 44px; }
-.stat { display: flex; flex-direction: column; gap: 2px; }
-.stat b { font-family: "Sora", sans-serif; font-size: 30px; font-weight: 800; color: var(--text-0); }
-.stat b em { font-style: normal; color: var(--blue-hi); }
-.stat span { font-size: 13px; color: var(--text-2); }
-
-/* hero 应用窗口 */
-.app-shot { position: relative; }
-.app-glow { position: absolute; inset: -12%; z-index: -1; background: radial-gradient(60% 60% at 50% 40%, rgba(77,107,254,.35), transparent 70%); filter: blur(20px); }
-.app {
-  position: relative; border: 1px solid var(--line-strong); border-radius: var(--radius-3);
-  background: linear-gradient(180deg, rgba(20,29,52,.92), rgba(10,15,29,.92));
-  box-shadow: 0 40px 90px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
-  padding: 9px; overflow: hidden;
+.hero { padding: 84px 0 72px; position: relative; overflow: hidden; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr); gap: clamp(36px, 5vw, 76px); align-items: center; }
+.hero-copy .kicker { margin-bottom: 26px; }
+.hero-copy h1 { margin-bottom: 24px; }
+.hero-sub { color: var(--muted); font-size: 18.5px; line-height: 1.9; max-width: 560px; }
+.hero-sub b { color: var(--ink); font-weight: 600; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+.hero-flags { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin-top: 26px; }
+.hero-flags li { display: flex; }
+.flag {
+  display: inline-flex; align-items: center; gap: 8px;
+  text-decoration: none; color: var(--muted);
+  font-size: 13px; padding: 7px 13px; border-radius: 999px;
+  border: 1px solid var(--rule); background: rgba(255, 255, 255, 0.025);
+  transition: 0.2s;
 }
-.app-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 12px; }
-.app-bar i { width: 11px; height: 11px; border-radius: 50%; }
-.app-bar i:nth-child(1){background:#ff5f57}.app-bar i:nth-child(2){background:#febc2e}.app-bar i:nth-child(3){background:#28c840}
-.app-bar b { margin-left: 8px; font-family: var(--mono); font-size: 11.5px; color: #a9b4d6; letter-spacing: .5px; }
-.app-shot img { width: 100%; display: block; border-radius: var(--radius-2); border: 1px solid var(--line); }
-.app-cap { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+a.flag:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.08); }
+.flag b { color: var(--ink); font-weight: 600; }
+.flag i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 10px var(--accent2); flex: none; }
+.flag-link-hint { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--dim); }
+.hero-note { margin-top: 22px; font-family: var(--font-mono); font-size: 12px; line-height: 1.8; letter-spacing: 0.02em; color: var(--dim); }
 
-/* 滚动出现 */
-.reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
-.reveal.in { opacity: 1; transform: none; }
+/* Hero 工作台窗口 */
+.hero-visual { position: relative; min-width: 0; }
+.hero-glow {
+  position: absolute; inset: -16% -10%; z-index: -1;
+  background: radial-gradient(55% 55% at 60% 42%, rgba(var(--accent-rgb), 0.30), transparent 70%);
+  filter: blur(24px);
+}
+.shot-frame {
+  position: relative; border-radius: 20px; overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  background: #0a0f18;
+  box-shadow: 0 44px 110px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+}
+.shot-bar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-bottom: 1px solid var(--rule);
+  background: rgba(255, 255, 255, 0.03);
+}
+.dots { display: flex; gap: 6px; flex: none; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(160, 180, 210, 0.28); }
+.dots i:first-child { background: rgba(var(--accent-rgb), 0.85); }
+.shot-bar .path {
+  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.02em;
+  color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.shot-bar .rec {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none;
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.14em; color: var(--warm);
+}
+.shot-bar .rec i { width: 6px; height: 6px; border-radius: 50%; background: var(--warm); animation: pulse 2.2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+.shot-frame img { width: 100%; height: auto; }
+.shot-frame figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 13px 18px; border-top: 1px solid var(--rule);
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); letter-spacing: 0.04em;
+}
+.shot-frame figcaption b { color: var(--ink); font-weight: 500; }
+.hero-chip {
+  position: absolute; left: -18px; bottom: 78px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 16px; border-radius: 14px;
+  background: rgba(9, 13, 21, 0.92); border: 1px solid var(--rule-strong);
+  backdrop-filter: blur(12px); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+.hero-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 12px var(--accent2); flex: none; }
+.hero-chip div { display: flex; flex-direction: column; line-height: 1.35; }
+.hero-chip b { font-size: 13.5px; font-weight: 600; }
+.hero-chip small { font-family: var(--font-mono); font-size: 10.5px; color: var(--dim); letter-spacing: 0.04em; }
 
-/* ===== 区块通用 ===== */
-section { padding: 48px 0; position: relative; }
-.sec-head { text-align: center; max-width: 720px; margin: 0 auto 30px; }
-.sec-head .tag { font-family: var(--mono); font-size: 13px; letter-spacing: 2px; color: var(--cyan); text-transform: uppercase; }
-.sec-head h2 { font-family: "Sora", sans-serif; font-size: clamp(28px, 3.6vw, 42px); font-weight: 800; letter-spacing: -.6px; margin: 16px 0 14px; }
-.sec-head p { color: var(--text-1); font-size: 16px; }
+/* ===== 数字条 ===== */
+.stats { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: rgba(255, 255, 255, 0.015); }
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+.stat { padding: 30px 26px; border-left: 1px solid var(--rule); display: flex; align-items: baseline; gap: 10px; }
+.stat:first-child { border-left: 0; padding-left: 0; }
+.stat b { font-family: var(--font-serif); font-size: clamp(34px, 3.2vw, 46px); line-height: 1; letter-spacing: -0.03em; }
+.stat b em { font-style: normal; color: var(--accent); }
+.stat span { font-size: 13.5px; color: var(--muted); }
 
-/* 价值卡片 */
-.values { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-.values-3 { grid-template-columns: repeat(3, 1fr); }
-.vcard { padding: 28px 24px; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--panel); backdrop-filter: blur(10px); transition: .3s; position: relative; overflow: hidden; }
-.vcard::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, rgba(124,155,255,.5), transparent 40%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: .3s; }
-.vcard:hover { transform: translateY(-6px); border-color: var(--line-strong); }
-.vcard:hover::after { opacity: 1; }
-.vcard .ico { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 20px; background: rgba(77,107,254,.12); color: var(--blue-hi); }
-.vcard .ico svg { width: 26px; height: 26px; }
-.vcard h3 { font-family: "Sora", sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 10px; }
-.vcard p { font-size: 14px; color: var(--text-1); }
+/* ===== 区块 ===== */
+.sec { padding: 112px 0; position: relative; }
+.sec-head { max-width: 780px; margin-bottom: 54px; }
+.sec-head h2 { margin-top: 20px; }
+.sec-head p { margin-top: 20px; color: var(--muted); font-size: 17.5px; line-height: 1.9; }
 
-/* ===== 双工具对比 ===== */
-.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-.tool { border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--panel); overflow: hidden; }
-.tool-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 24px; border-bottom: 1px solid var(--line); }
-.tool-head .t-title { display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-weight: 600; font-size: 17px; color: var(--text-0); }
-.tool-head .t-title span { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; }
-.tool-head .t-title span.img { background: rgba(77,107,254,.15); color: var(--blue-hi); }
-.tool-head .t-title span.vid { background: rgba(57,208,255,.15); color: var(--cyan); }
-.badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
-.badge.sync { color: var(--green); background: rgba(61,220,151,.12); }
-.badge.async { color: var(--amber); background: rgba(255,180,84,.12); }
-.tool-body { padding: 24px; }
-.trow { display: grid; grid-template-columns: 92px 1fr; gap: 14px; padding: 13px 0; border-bottom: 1px dashed var(--line); }
-.trow:last-child { border-bottom: 0; }
-.trow dt { color: var(--text-2); font-size: 13px; }
-.trow dd { color: var(--text-1); font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-size: 12.5px; padding: 3px 9px; border-radius: 7px; background: rgba(30,90,180,.08); border: 1px solid var(--line); color: var(--blue-soft); }
+/* ===== 四个模式 ===== */
+.modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+.mode {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--rule); border-radius: 20px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
+  transition: transform 0.3s var(--ease), border-color 0.3s;
+}
+.mode:hover { transform: translateY(-4px); border-color: rgba(var(--accent-rgb), 0.42); }
+.mode-shot { position: relative; aspect-ratio: 16 / 8.6; overflow: hidden; border-bottom: 1px solid var(--rule); background: #0c111b; }
+.mode-shot img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; transition: transform 0.6s var(--ease); }
+.mode:hover .mode-shot img { transform: scale(1.035); }
+.mode-body { padding: 26px 26px 28px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.mode-kicker { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.18em; color: var(--accent); text-transform: uppercase; }
+.mode-body p { color: var(--muted); font-size: 15.5px; line-height: 1.8; }
 
-/* ===== 画廊 / 示例 ===== */
-.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.gitem { position: relative; border-radius: var(--radius-2); overflow: hidden; border: 1px solid var(--line); }
-.gitem img, .gitem video { width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease, filter .5s ease; display: block; }
-.gitem:hover img, .gitem:hover video { transform: scale(1.06); }
-.gitem .glabel { position: absolute; left: 14px; bottom: 14px; right: 14px; padding: 9px 12px; border-radius: 10px; background: rgba(6,9,16,.72); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.14); font-family: var(--mono); font-size: 12px; color: #dfe5ff; }
-.gitem .glabel b { color: #a6c1ff; }
-.gallery-wide { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* ===== 开源 · 免费 ===== */
+.open-board { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.open-panel {
+  position: relative; overflow: hidden; border-radius: 24px;
+  padding: 38px 34px 32px; display: flex; flex-direction: column;
+  border: 1px solid var(--rule); min-height: 440px;
+}
+.open-source {
+  background:
+    radial-gradient(90% 80% at 100% 0%, rgba(var(--accent-rgb), 0.16), transparent 60%),
+    linear-gradient(155deg, var(--surface), rgba(5, 7, 12, 0.4));
+}
+.open-free {
+  border-color: transparent;
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgba(255, 255, 255, 0.28), transparent 46%),
+    linear-gradient(140deg, #2f6bff 0%, #1e8ce0 46%, #12b9a5 100%);
+  color: #f2fbff;
+}
+.open-ghost {
+  position: absolute; right: 18px; bottom: -42px;
+  font-family: var(--font-serif); font-size: 240px; line-height: 1;
+  font-weight: 900; color: rgba(255, 255, 255, 0.045); pointer-events: none; user-select: none;
+}
+.open-free .open-ghost { color: rgba(255, 255, 255, 0.14); }
+.open-panel .kicker { color: var(--dim); }
+.open-free .kicker { color: rgba(255, 255, 255, 0.82); }
+.open-free .kicker::before { background: linear-gradient(90deg, #fff, transparent); }
+.open-panel h3 { margin-top: 18px; font-size: clamp(26px, 2.6vw, 36px); letter-spacing: -0.02em; }
+.open-panel > p:not(.kicker) { margin-top: 14px; color: var(--muted); font-size: 15.5px; line-height: 1.85; max-width: 480px; }
+.open-free > p:not(.kicker) { color: rgba(255, 255, 255, 0.9); }
+.repo-bar {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 22px; padding: 11px 14px; border-radius: 12px;
+  background: rgba(5, 7, 12, 0.55); border: 1px solid var(--rule);
+  font-family: var(--font-mono); font-size: 12.5px; color: #cfd8ea;
+  overflow: hidden; white-space: nowrap;
+}
+.repo-dots { display: flex; gap: 5px; flex: none; }
+.repo-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(160, 180, 210, 0.32); }
+.repo-bar code { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.repo-license {
+  flex: none; font-size: 10.5px; letter-spacing: 0.1em;
+  padding: 2px 8px; border-radius: 6px;
+  color: var(--accent2); border: 1px solid rgba(var(--accent2-rgb), 0.4); background: rgba(var(--accent2-rgb), 0.1);
+}
+.free-zero { display: flex; align-items: center; gap: 18px; margin-top: 22px; }
+.free-zero > b {
+  font-family: var(--font-serif); font-size: clamp(54px, 5vw, 76px); line-height: 1;
+  letter-spacing: -0.04em; color: #fff;
+}
+.free-zero div { display: flex; flex-direction: column; gap: 4px; }
+.free-zero strong { font-size: 15.5px; font-weight: 600; color: #fff; }
+.free-zero span { font-size: 13px; color: rgba(255, 255, 255, 0.82); }
+.open-points { list-style: none; margin-top: 24px; border-top: 1px solid var(--rule); }
+.open-free .open-points { border-top-color: rgba(255, 255, 255, 0.22); }
+.open-points li {
+  display: grid; grid-template-columns: 128px 1fr; gap: 14px;
+  padding: 12px 0; border-bottom: 1px solid var(--rule); align-items: baseline;
+}
+.open-free .open-points li { border-bottom-color: rgba(255, 255, 255, 0.16); }
+.open-points li:last-child { border-bottom: 0; }
+.open-points b { font-size: 14px; font-weight: 600; }
+.open-points span { font-size: 13.5px; color: var(--muted); }
+.open-free .open-points span { color: rgba(255, 255, 255, 0.86); }
+.open-foot { margin-top: auto; padding-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.open-link {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  font-size: 14.5px; font-weight: 600; padding: 10px 18px; border-radius: 999px;
+  border: 1px solid var(--rule-strong); color: var(--ink); transition: 0.2s;
+}
+.open-link:hover { border-color: rgba(var(--accent-rgb), 0.6); background: rgba(var(--accent-rgb), 0.1); transform: translateY(-1px); }
+.open-free .open-link { background: #fff; color: #0b2a52; border-color: transparent; box-shadow: 0 10px 26px rgba(4, 18, 40, 0.24); }
+.open-free .open-link:hover { transform: translateY(-2px); background: #f4fbff; }
+.open-fineprint {
+  margin-top: 22px; font-size: 12.5px; line-height: 1.9; color: var(--dim); max-width: 1000px;
+}
+.open-fineprint a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
-/* 示例卡片 */
-.showcase { display: grid; gap: 22px; }
-.shot-card { border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--panel); overflow: hidden; }
-.shot-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 13px; color: var(--text-1); }
-.shot-head .tagdot { width: 10px; height: 10px; border-radius: 50%; }
-.tagdot.img { background: var(--blue-hi); box-shadow: 0 0 10px rgba(124,155,255,.8); }
-.tagdot.vid { background: var(--cyan); box-shadow: 0 0 10px rgba(57,208,255,.8); }
-.shot-media { padding: 20px; display: flex; justify-content: center; align-items: center; }
-.shot-media img { width: 60%; margin: 0 auto; border-radius: var(--radius-2); border: 1px solid var(--line-strong); box-shadow: 0 16px 40px rgba(15,23,42,.16); }
-.shot-media video { width: 50%; margin: 0 auto; border-radius: var(--radius-2); border: 1px solid var(--line-strong); box-shadow: 0 16px 40px rgba(15,23,42,.16); display: block; }
-.shot-cap { padding: 0 20px 20px; color: var(--text-1); font-size: 14px; }
-.shot-cap code { font-family: var(--mono); font-size: 12px; color: var(--cyan); }
-
-/* ===== 快速开始 ===== */
-.code-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-.code { border: 1px solid var(--line); border-radius: var(--radius-2); background: #0a0f1d; overflow: hidden; }
-.code-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); background: rgba(59,107,253,.10); }
-.code-head span { font-family: var(--mono); font-size: 12.5px; color: #c6ccf0; }
-.code-head .copy { margin-left: auto; border: 1px solid var(--line); background: rgba(59,107,253,.14); color: #a6c1ff; font-size: 12px; font-family: inherit; padding: 5px 11px; border-radius: 7px; cursor: pointer; transition: .2s; }
-.code-head .copy:hover { background: rgba(59,107,253,.26); color: #fff; }
-.code pre { padding: 18px; font-family: var(--mono); font-size: 13px; line-height: 1.75; color: #d6dcff; overflow-x: auto; }
-.code .tok { color: var(--cyan); }
-.code .cm { color: #8b96c0; }
+/* ===== 下载 ===== */
+.download { padding: 112px 0; }
+.dl-board {
+  border: 1px solid var(--rule); border-radius: 26px; overflow: hidden;
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.012));
+}
+.dl-row {
+  display: grid; grid-template-columns: 56px 1.1fr 1fr auto; gap: 22px; align-items: center;
+  padding: 26px 30px; border-bottom: 1px solid var(--rule); text-decoration: none;
+  transition: background 0.22s;
+}
+.dl-row:last-child { border-bottom: 0; }
+.dl-row:hover { background: rgba(var(--accent-rgb), 0.07); }
+.dl-ico {
+  width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center;
+  background: rgba(var(--accent-rgb), 0.12); color: var(--accent);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
+}
+.dl-ico svg { width: 22px; height: 22px; }
+.dl-name b { display: block; font-size: 18px; font-family: var(--font-serif); letter-spacing: -0.01em; }
+.dl-name span { font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); letter-spacing: 0.06em; }
+.dl-desc { color: var(--muted); font-size: 14.5px; }
+.dl-go { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.dl-row:hover .dl-go { color: var(--ink); }
+.dl-cta {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 22px;
+  padding: 30px; border-top: 1px solid var(--rule);
+  background: linear-gradient(100deg, rgba(var(--accent-rgb), 0.12), rgba(var(--accent2-rgb), 0.08));
+}
+.dl-cta-copy b { display: block; font-family: var(--font-serif); font-size: 24px; letter-spacing: -0.01em; }
+.dl-cta-copy span { color: var(--muted); font-size: 14px; }
+.dl-hint { margin-top: 18px; font-family: var(--font-mono); font-size: 12px; color: var(--dim); line-height: 1.8; letter-spacing: 0.02em; }
 
 /* ===== FAQ ===== */
-.faq { max-width: 780px; margin: 0 auto; }
-.faq details { border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--panel); margin-bottom: 12px; overflow: hidden; }
-.faq summary { cursor: pointer; list-style: none; padding: 20px 24px; font-weight: 600; font-size: 15.5px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.faq { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.faq details {
+  border: 1px solid var(--rule); border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025); overflow: hidden;
+  transition: border-color 0.25s, background 0.25s;
+}
+.faq details[open] { border-color: rgba(var(--accent-rgb), 0.38); background: rgba(var(--accent-rgb), 0.05); }
+.faq summary {
+  list-style: none; cursor: pointer; padding: 20px 22px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  font-size: 15.5px; font-weight: 600;
+}
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; font-family: "Sora", sans-serif; font-size: 24px; color: var(--blue-hi); transition: .25s; }
+.faq summary::after {
+  content: "+"; font-family: var(--font-mono); font-weight: 400; font-size: 20px;
+  color: var(--accent); flex: none; transition: transform 0.25s;
+}
 .faq details[open] summary::after { transform: rotate(45deg); }
-.faq .faq-body { padding: 0 24px 22px; color: var(--text-1); font-size: 14.5px; }
+.faq-body { padding: 0 22px 22px; color: var(--muted); font-size: 14.5px; line-height: 1.9; }
+.faq-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ===== 页脚 ===== */
-.footer { border-top: 1px solid var(--line); padding: 30px 0 20px; }
-.footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 40px; }
-.footer h4 { font-size: 15px; font-weight: 700; margin-bottom: 16px; color: var(--text-0); }
-.footer p, .footer a { font-size: 13.5px; color: var(--text-1); }
-.footer a { text-decoration: none; display: block; margin-bottom: 9px; }
-.footer a:hover { color: var(--blue-soft); }
-.legal { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 12.5px; line-height: 1.9; }
-.footer-lang { margin-top: 26px; display: flex; justify-content: center; }
+.footer { border-top: 1px solid var(--rule); padding: 54px 0 34px; margin-top: 24px; }
+.footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 36px; }
+.footer-brand p { margin-top: 16px; color: var(--muted); font-size: 14px; line-height: 1.85; max-width: 340px; }
+.footer h4 { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); font-weight: 500; margin-bottom: 16px; }
+.footer ul { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+.footer ul a { text-decoration: none; color: var(--muted); font-size: 14px; transition: color 0.2s; }
+.footer ul a:hover { color: var(--ink); }
+.footer-legal {
+  margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--rule);
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+  font-size: 12.5px; color: var(--dim); line-height: 1.9;
+}
+.footer-legal a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ===== 进场动画 ===== */
+.anim .reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.7s ease, transform 0.7s var(--ease); }
+.anim .reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .anim .reveal { opacity: 1; transform: none; transition: none; }
+  .shot-bar .rec i { animation: none; }
+}
 
 /* ===== 响应式 ===== */
-@media (max-width: 980px) {
-  .hero-grid { grid-template-columns: 1fr; gap: 44px; }
-  .values, .values-3 { grid-template-columns: repeat(2, 1fr); }
-  .tools, .code-grid, .footer-grid, .gallery-wide { grid-template-columns: 1fr; }
-  .footer-grid { grid-template-columns: 1fr 1fr; }
-  .gallery { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 1080px) {
   .nav-links { display: none; }
+  .hero-grid { grid-template-columns: 1fr; gap: 44px; }
+  .hero-sub { max-width: 640px; }
+  .hero-visual { max-width: 720px; }
+  .hero-chip { left: 14px; }
+  .open-board { grid-template-columns: 1fr; }
+  .open-panel { min-height: 0; }
+  .footer-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  .modes { grid-template-columns: 1fr; }
+  .faq { grid-template-columns: 1fr; }
+  .dl-row { grid-template-columns: 46px 1fr auto; gap: 14px; padding: 22px 20px; }
+  .dl-desc { display: none; }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .stat { padding: 22px 18px; }
+  .stat:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .stat:nth-child(n + 3) { border-top: 1px solid var(--rule); }
 }
 @media (max-width: 560px) {
-  .values, .values-3, .gallery, .footer-grid { grid-template-columns: 1fr; }
-  .hero-stats { gap: 26px; flex-wrap: wrap; }
-  .hero-ctas { flex-direction: column; }
-  .btn { justify-content: center; }
+  .wrap { padding: 0 20px; }
+  .sec, .download { padding: 78px 0; }
+  .hero { padding: 56px 0 56px; }
+  .nav-link { display: none; }
+  .nav-actions .btn { padding: 9px 15px; font-size: 13.5px; }
+  .hero-actions .btn { width: 100%; justify-content: center; }
+  .hero-chip { display: none; }
+  .open-panel { padding: 28px 22px 26px; }
+  .open-points li { grid-template-columns: 1fr; gap: 2px; }
+  .dl-cta { padding: 24px 20px; }
+  .dl-cta .btn { width: 100%; justify-content: center; }
+  .footer-grid { grid-template-columns: 1fr; gap: 28px; }
+  .shot-frame figcaption { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
 </style>
-
 </head>
 <body>
-<div class="atmosphere"></div>
-<div class="grid-lines"></div>
-<div class="noise"></div>
 
+<!-- ===== 导航 ===== -->
 <nav class="nav">
   <div class="wrap nav-inner">
-    <a class="brand" href="/" title="返回 Threerouter 首页">
-      <span class="brand-mark"><img src="/logo.webp" alt="Threerouter Logo" /></span>
-      <span>Deepseek Harness<small>for Threerouter · dsh-image-video</small></span>
+    <a class="brand" href="/" aria-label="三视创作">
+      <img class="brand-logo" src="/media/site-b/logo.svg" alt="" aria-hidden="true">
+      <span class="brand-text"><b data-i18n="brand_name">三视创作</b><small>THREE VIDEO</small></span>
     </a>
     <div class="nav-links">
-      <a href="#features" data-i18n="nav_feat">功能</a>
-      <a href="#demo" data-i18n="nav_demo">演示</a>
-      <a href="#start" data-i18n="nav_start">快速开始</a>
+      <a href="#modes" data-i18n="nav_modes">四个模式</a>
+      <a href="#open" data-i18n="nav_open">开源免费</a>
+      <a href="#download" data-i18n="nav_download">下载</a>
+      <a href="#faq" data-i18n="nav_faq">常见问题</a>
     </div>
     <div class="nav-actions">
-      <a href="/home" class="nav-link-btn" data-i18n="nav_home">首页</a>
-      <a href="/admin/models" class="nav-link-btn" data-i18n="nav_models">模型</a>
-      <a class="btn" href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-win-x64.exe" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-i18n="nav_download">免费下载</span></a>
+      <a class="nav-link" href="/" data-i18n="nav_home">返回首页</a>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button id="lang-zh" type="button" class="active">中文</button>
+        <button id="lang-en" type="button">EN</button>
+      </div>
+      <a class="btn btn-solid btn-sm" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener">
+        <span data-i18n="nav_cta">免费下载</span>
+      </a>
     </div>
   </div>
 </nav>
@@ -268,210 +485,237 @@ section { padding: 48px 0; position: relative; }
 <!-- ===== HERO ===== -->
 <header class="hero" id="top">
   <div class="wrap hero-grid">
-    <div>
-      <span class="eyebrow" data-i18n="hero_tag">Deepseek Harness for Threerouter · AI 文生图 / 文生视频</span>
-      <h1><span data-i18n="hero_title1">对话即创作</span><br><span class="grad" data-i18n="hero_title2">在对话中生成图片与视频</span></h1>
-      <p class="hero-sub" data-i18n="hero_sub"><b>Deepseek Harness for Threerouter</b> 为对话模型注册 <b>文生图 / 文生视频</b> 两个工具。模型在对话中自主决策调用，生成结果自动落地本地 <b>outputs文件夹</b>，图片内嵌渲染——<b>无需离开终端，无需切换窗口</b>。</p>
-      <div class="hero-ctas">
-        <a class="btn" href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-win-x64.exe" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-i18n="hero_cta_win">下载 Windows 版</span></a>
-        <a class="btn" href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-mac-arm64.dmg" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-i18n="hero_cta_mac">下载 macOS 版</span></a>
-        <a class="btn" href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-linux-x64.AppImage" target="_blank" rel="noopener" title="Ubuntu / Debian / Mint / Deepin / UOS / Fedora"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-i18n="hero_cta_linux">下载 Linux 版</span></a>
-        <a class="btn ghost" href="#start"><span data-i18n="hero_cta2">快速开始</span></a>
+    <div class="hero-copy">
+      <p class="kicker" data-i18n="hero_kicker">DOWNLOAD · AI 制片厂桌面端</p>
+      <h1 data-i18n="hero_h">把 <span class="grad">AI 制片厂</span><br>装进你的桌面</h1>
+      <p class="hero-sub" data-i18n="hero_sub">三视创作是运行在 <b>DeepSeek Harness</b> 之上的 AI 原生影视创作工作台。从一句剧本，到一部可交付的成片——<b>剧本、分镜、生成、配音、剪辑</b>，一个工作台完成。</p>
+      <div class="hero-actions">
+        <a class="btn btn-solid" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          <span data-i18n="hero_cta1">前往下载页</span>
+        </a>
+        <a class="btn btn-line" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-1.9c-3.12.68-3.78-1.5-3.78-1.5-.51-1.3-1.25-1.64-1.25-1.64-1.02-.7.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 1.72 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.49-.28-5.11-1.24-5.11-5.54 0-1.22.44-2.22 1.15-3-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.08 1.15a10.7 10.7 0 0 1 5.6 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.54.23 2.68.11 2.96.72.78 1.15 1.78 1.15 3 0 4.31-2.63 5.26-5.13 5.53.4.35.76 1.03.76 2.08v3.08c0 .3.2.65.78.54A11.2 11.2 0 0 0 12 .8z"/></svg>
+          <span data-i18n="hero_cta2">查看开源仓库</span>
+        </a>
       </div>
-      <div class="hero-stats">
-        <div class="stat"><b>2<em>+</em></b><span data-i18n="stat1">个创作工具</span></div>
-        <div class="stat"><b>0</b><span data-i18n="stat2">项配置，登录即用</span></div>
-        <div class="stat"><b>0<em>+</em></b><span data-i18n="stat3">外部运行时依赖</span></div>
-      </div>
+      <ul class="hero-flags">
+        <li><a class="flag" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener"><i></i><b data-i18n="flag1_b">开源 MIT</b><span data-i18n="flag1_s">代码公开可审计</span></a></li>
+        <li><span class="flag"><i></i><b data-i18n="flag2_b">免费下载</b><span data-i18n="flag2_s">无订阅 · 按量计费</span></span></li>
+        <li><span class="flag"><b>Windows · macOS · Linux</b></span></li>
+      </ul>
+      <p class="hero-note" data-i18n="hero_note">下载入口固定指向 GitHub Releases 最新发布页，不写死版本号；安装包与版本以该页面为准。</p>
     </div>
 
-    <div class="app-shot">
-      <div class="app-glow"></div>
-      <div class="app" aria-label="Deepseek Harness for Threerouter 界面">
-        <div class="app-bar"><i></i><i></i><i></i><b>Deepseek Harness for Threerouter — deepseek-v4-pro</b></div>
-        <img src="media/DSH1.png" alt="Deepseek Harness for Threerouter 聊天界面截图" loading="lazy">
+    <div class="hero-visual">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <figure class="shot-frame">
+        <div class="shot-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="path">三视创作 / 霓虹雨夜 / 第 1 集 / 剧本工作台</span>
+          <span class="rec"><i></i>LIVE</span>
+        </div>
+        <img src="/media/site-b/shot-script1.jpg" alt="三视创作工作台实际界面：剧本、分镜、图片生成、视频生成与预览节点" width="2238" height="1257" fetchpriority="high">
+        <figcaption>
+          <b data-i18n="shot_cap1">真实工作台界面 · 剧本 → 分镜 → 生成 → 成片</b>
+          <span>2238 × 1257</span>
+        </figcaption>
+      </figure>
+      <div class="hero-chip">
+        <i></i>
+        <div>
+          <b data-i18n="chip_b">一套项目资源</b>
+          <small data-i18n="chip_s">角色 · 场景 · 道具跨集复用</small>
+        </div>
       </div>
-      <div class="app-cap" data-i18n="app_cap">在主界面中随时打字，模型自主调用 dsh-image-video</div>
     </div>
   </div>
 </header>
 
-<!-- ===== 价值 ===== -->
-<section id="features">
+<!-- ===== 数字条 ===== -->
+<section class="stats" aria-label="产品数据">
+  <div class="wrap stats-grid">
+    <div class="stat"><b>4</b><span data-i18n="stat1">家模型服务商</span></div>
+    <div class="stat"><b>6</b><span data-i18n="stat2">步到成片</span></div>
+    <div class="stat"><b>15</b><span data-i18n="stat3">类专业工作流节点</span></div>
+    <div class="stat"><b>0</b><span data-i18n="stat4">配置上手 · 登录即用</span></div>
+  </div>
+</section>
+
+<!-- ===== 四个模式 ===== -->
+<section class="sec" id="modes">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">Why</div>
-      <h2 data-i18n="feat_h">为什么是 dsh-image-video</h2>
-      <p data-i18n="feat_p">轻量、即装即用的文生图 / 文生视频入口。两个工具、登录即用、零外部依赖。</p>
-    </div>
-    <div class="values">
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
-        <h3 data-i18n="v1_h">自然语言触发</h3>
-        <p data-i18n="v1_p">模型在对话中自主决策何时调用工具，无需手动指令。一句「帮我画…」即可创作。</p>
-      </div>
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></div>
-        <h3 data-i18n="v2_h">登录 Threerouter 即用</h3>
-        <p data-i18n="v2_p">无需配置任何 Provider，登录 Threerouter 账号即可使用全部模型，渠道由平台统一调度。</p>
-      </div>
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
-        <h3 data-i18n="v3_h">异步不阻塞对话</h3>
-        <p data-i18n="v3_p">TaskManager 托管轮询生命周期，插件卸载自动取消排队任务、清理定时器，杜绝内存泄漏。</p>
-      </div>
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></div>
-        <h3 data-i18n="v4_h">本地落地 + 内嵌渲染</h3>
-        <p data-i18n="v4_p">图片字节持久化到 attachment，模型只见文本摘要，纯文本模型照常工作；UI 可内嵌渲染。</p>
-      </div>
+    <header class="sec-head reveal">
+      <p class="kicker" data-i18n="modes_kicker">FOUR MODES / 一套项目资源</p>
+      <h2 data-i18n="modes_h">四个模式，<em class="hl">一套项目资源</em></h2>
+      <p data-i18n="modes_p">从一句话出一镜，到一整部短剧的拆分、生成与成片。模式之间不换工具、不搬素材，角色与场景一次沉淀、反复复用。</p>
+    </header>
+    <div class="modes">
+      <article class="mode reveal">
+        <div class="mode-shot"><img src="/media/site-b/shot-quick.jpg" alt="快速创作页：提示词输入、生图与生视频切换、参考图区域" width="1700" height="802" loading="lazy"></div>
+        <div class="mode-body">
+          <span class="mode-kicker">01 / QUICK CREATE</span>
+          <h3 data-i18n="m1_h">快速创作</h3>
+          <p data-i18n="m1_p">一句话出一镜。对话即创作，结果自动登记进素材库；文生图 / 图生视频，最多 8 张参考图。</p>
+        </div>
+      </article>
+      <article class="mode reveal">
+        <div class="mode-shot"><img src="/media/site-b/shot-script-band.jpg" alt="剧本生成：分镜编辑区的图片提示词、引用资源与模型选择" width="1780" height="790" loading="lazy"></div>
+        <div class="mode-body">
+          <span class="mode-kicker">02 / SCRIPT TO SHOT</span>
+          <h3 data-i18n="m2_h">剧本生成</h3>
+          <p data-i18n="m2_p">剧集 → 集 → 分段 → 分镜。四步递进抽取角色、道具、场景；@n 引用绑定项目资源，断链可显示、可修复。</p>
+        </div>
+      </article>
+      <article class="mode reveal">
+        <div class="mode-shot"><img src="/media/site-b/shot-script1.jpg" alt="专业工作流画布：创作输入、剧本、分镜、图片生成、视频生成与预览节点" width="2238" height="1257" loading="lazy"></div>
+        <div class="mode-body">
+          <span class="mode-kicker">03 / NODE WORKFLOW</span>
+          <h3 data-i18n="m3_h">专业工作流</h3>
+          <p data-i18n="m3_p">15 类节点、5 套模板，可编排、可复用、可缓存；节点级缓存命中不重跑，失败只重跑该节点及其下游。</p>
+        </div>
+      </article>
+      <article class="mode reveal">
+        <div class="mode-shot"><img src="/media/site-b/shot-timeline.jpg" alt="时间轴页：视频轨、字幕轨、片段参数与导出设置" width="1680" height="888" loading="lazy"></div>
+        <div class="mode-body">
+          <span class="mode-kicker">04 / TIMELINE</span>
+          <h3 data-i18n="m4_h">时间轴 · 成片</h3>
+          <p data-i18n="m4_p">三轨剪辑、字幕与配音在同一张时间轴上；抖音竖版 / YouTube 1080p 预设，选好规格直接导出成片。</p>
+        </div>
+      </article>
     </div>
   </div>
 </section>
 
-<!-- ===== 双工具 ===== -->
-<section style="padding-top:0">
+<!-- ===== 开源 · 免费 ===== -->
+<section class="sec" id="open" style="padding-top:0">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">Tools</div>
-      <h2 data-i18n="tools_h">两个工具，覆盖图片与视频</h2>
+    <header class="sec-head reveal">
+      <p class="kicker" data-i18n="open_kicker">OPEN SOURCE &amp; FREE</p>
+      <h2 data-i18n="open_h">代码<em class="hl">开源</em>，上手<em class="hl-teal">免费</em></h2>
+      <p data-i18n="open_p">不是又一个闭源黑盒。三视创作基于 MIT 协议开源的 DeepSeek Harness 构建，核心插件同样开源；安装包免费下载，无订阅、无隐藏费用，按量计费。</p>
+    </header>
+    <div class="open-board">
+      <article class="open-panel open-source reveal">
+        <span class="open-ghost" aria-hidden="true">源</span>
+        <p class="kicker">OPEN SOURCE / MIT</p>
+        <h3 data-i18n="os_h">源码公开，可审计</h3>
+        <p data-i18n="os_p">基于 DeepSeek AI 开源的智能体框架 DeepSeek Harness（MIT）构建，图像 / 视频插件 dsh-image-video 同样以 MIT 开源。可查看、可审计、可本地运行、可二次开发。</p>
+        <div class="repo-bar">
+          <span class="repo-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <code>github.com/ihero3/deepseek-harness</code>
+          <span class="repo-license">MIT</span>
+        </div>
+        <ul class="open-points">
+          <li><b data-i18n="os_l1_b">MIT 协议</b><span data-i18n="os_l1_s">上游框架与核心插件均为 MIT 开源</span></li>
+          <li><b data-i18n="os_l2_b">本地优先</b><span data-i18n="os_l2_s">项目与素材默认保存在本机</span></li>
+          <li><b data-i18n="os_l3_b">可二次开发</b><span data-i18n="os_l3_s">代码公开，可审计、可扩展、可自行构建</span></li>
+        </ul>
+        <div class="open-foot">
+          <a class="open-link" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener"><span data-i18n="os_link">查看开源仓库</span> <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+
+      <article class="open-panel open-free reveal">
+        <span class="open-ghost" aria-hidden="true">免</span>
+        <p class="kicker">FREE TO START</p>
+        <h3 data-i18n="of_h">三视创作，免费下载即用</h3>
+        <p data-i18n="of_p">三视创作提供 Windows、macOS、Linux 安装包，全部免费下载。登录即完成模型与密钥配置，不用申请 Key、不用填端点。</p>
+        <div class="free-zero">
+          <b>¥0</b>
+          <div>
+            <strong data-i18n="of_zero_b">三视创作 · 免费下载</strong>
+            <span data-i18n="of_zero_s">无订阅 · 无隐藏费用 · 按量计费</span>
+          </div>
+        </div>
+        <ul class="open-points">
+          <li><b data-i18n="of_l1_b">免费下载</b><span data-i18n="of_l1_s">Windows · macOS · Linux，0 元获取</span></li>
+          <li><b data-i18n="of_l2_b">0 配置</b><span data-i18n="of_l2_s">登录即用，模型与密钥自动配置</span></li>
+          <li><b data-i18n="of_l3_b">按量计费</b><span data-i18n="of_l3_s">用多少付多少，无订阅、无隐藏费用</span></li>
+        </ul>
+        <div class="open-foot">
+          <a class="open-link" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener"><span data-i18n="of_link">前往下载页</span> <span aria-hidden="true">→</span></a>
+        </div>
+      </article>
     </div>
-    <div class="tools">
-      <div class="tool reveal">
-        <div class="tool-head">
-          <div class="t-title"><span class="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></span>generate_image</div>
-          <span class="badge sync" data-i18n="badge_img">同步 / 异步自适应</span>
-        </div>
-        <div class="tool-body">
-          <div class="trow"><dt data-i18n="row_cap">能力</dt><dd data-i18n="tool_img_cap">文本生成图片（文生图）</dd></div>
-          <div class="trow"><dt data-i18n="row_prov">模型来源</dt><dd data-i18n="prov_unified">Threerouter 平台统一提供，登录即用</dd></div>
-          <div class="trow"><dt data-i18n="row_exec">执行</dt><dd data-i18n="tool_img_ex">同步或异步（自动适配，纯文本模型照常工作）</dd></div>
-          <div class="trow"><dt data-i18n="row_render">渲染</dt><dd data-i18n="tool_img_render">图片经 presentationMeta 内嵌渲染；模型只见文本摘要</dd></div>
-        </div>
-      </div>
-      <div class="tool reveal">
-        <div class="tool-head">
-          <div class="t-title"><span class="vid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="14" rx="3"/><path d="M17 9l4-2v10l-4-2"/></svg></span>generate_video</div>
-          <span class="badge async" data-i18n="badge_vid">始终异步轮询</span>
-        </div>
-        <div class="tool-body">
-          <div class="trow"><dt data-i18n="row_cap">能力</dt><dd data-i18n="tool_vid_cap">文本生成短视频（上限 10s）</dd></div>
-          <div class="trow"><dt data-i18n="row_prov">模型来源</dt><dd data-i18n="prov_unified">Threerouter 平台统一提供，登录即用</dd></div>
-          <div class="trow"><dt data-i18n="row_exec">执行</dt><dd data-i18n="tool_vid_ex">始终异步轮询，不阻塞对话</dd></div>
-          <div class="trow"><dt data-i18n="row_render">渲染</dt><dd data-i18n="tool_vid_render">本地文件路径 + 源地址；后台轮询任务状态</dd></div>
-        </div>
-      </div>
-    </div>
+    <p class="open-fineprint" data-i18n="fineprint">DeepSeek Harness 由 DeepSeek AI 开源（<a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">上游项目</a>，MIT 协议）；三视创作为其独立的桌面集成版本，与 DeepSeek AI 无隶属、合作或背书关系。当前为开发者预览版，功能持续迭代；生成按所选模型用量计费，价格以实际账单为准。</p>
   </div>
 </section>
 
-<!-- ===== 示例展示 ===== -->
-<section style="padding-top:0">
+<!-- ===== 下载 ===== -->
+<section class="download" id="download" style="padding-top:0">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">Showcase</div>
-      <h2 data-i18n="show_h">在对话里长出来的作品</h2>
-      <p data-i18n="show_p">模型自主调用 dsh-image-video 生成的图像与视频示例，自动落地到本地 outputs文件夹，图片内嵌渲染。</p>
-    </div>
-    <div class="showcase">
-      <div class="shot-card reveal">
-        <div class="shot-head"><span class="tagdot img"></span><span data-i18n="show_img_h">文生图 · generate_image</span></div>
-        <div class="shot-media"><img src="media/DSH2.png" alt="dsh-image-video 文生图示例：白兔在花海" loading="lazy"></div>
-        <div class="shot-cap"><span data-i18n="show_img_cap">示例：</span> <code data-i18n="show_img_prompt">"一只白色兔子坐在阳光明媚的花海中"</code> · outputs/flower-rabbit-…​.png</div>
-      </div>
-      <div class="shot-card reveal">
-        <div class="shot-head"><span class="tagdot vid"></span><span data-i18n="show_vid_h">文生视频 · generate_video</span></div>
-        <div class="shot-media">
-          <video src="media/dsh.mp4" controls playsinline preload="metadata" loop poster="media/DSH3.png"></video>
+    <header class="sec-head reveal">
+      <p class="kicker" data-i18n="dl_kicker">DOWNLOAD / 三视创作桌面端</p>
+      <h2 data-i18n="dl_h">免费下载，<em class="hl-teal">登录即用</em></h2>
+      <p data-i18n="dl_p">选择你的系统前往 GitHub Releases 最新发布页。页面自动展示当前最新版本与全部安装包，这里不写死版本号。</p>
+    </header>
+
+    <div class="dl-board reveal">
+      <a class="dl-row" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener">
+        <span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.2 4.6v6.9H3V5.5Zm8.2-1.1L21 3v8.5h-9.8V4.4ZM3 12.5h7.2v6.9L3 18.5v-6Zm8.2 0H21V21l-9.8-1.4v-7.1Z"/></svg></span>
+        <span class="dl-name"><b>Windows</b><span>x64 · .exe</span></span>
+        <span class="dl-desc" data-i18n="dl_win_d">Windows 10 / 11 桌面安装包，下载后双击安装。</span>
+        <span class="dl-go"><span data-i18n="dl_go">前往下载页</span> <span aria-hidden="true">↗</span></span>
+      </a>
+      <a class="dl-row" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener">
+        <span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-2-.9-3.2-.9-1.7 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.6 3 2.5 1.2 0 1.7-.8 3.1-.8 1.4 0 1.8.8 3.1.8 1.3 0 2.1-1.2 2.9-2.4.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.3-1-2.3-4.1ZM14 5.6c.7-.8 1.1-1.9 1-3-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.9-1 2.9 1 .1 2.1-.5 2.7-1.3Z"/></svg></span>
+        <span class="dl-name"><b>macOS</b><span>.dmg</span></span>
+        <span class="dl-desc" data-i18n="dl_mac_d">macOS 桌面安装包，下载后打开磁盘映像拖入应用程序。</span>
+        <span class="dl-go"><span data-i18n="dl_go">前往下载页</span> <span aria-hidden="true">↗</span></span>
+      </a>
+      <a class="dl-row" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener">
+        <span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="m17 15 3 2-3 2"/></svg></span>
+        <span class="dl-name"><b>Linux</b><span>x64 · AppImage / .deb</span></span>
+        <span class="dl-desc" data-i18n="dl_linux_d">Ubuntu / Debian / Mint / Deepin / UOS / Fedora 等发行版可用。</span>
+        <span class="dl-go"><span data-i18n="dl_go">前往下载页</span> <span aria-hidden="true">↗</span></span>
+      </a>
+      <div class="dl-cta">
+        <div class="dl-cta-copy">
+          <b data-i18n="dl_cta_b">最新版本，都在发布页</b>
+          <span data-i18n="dl_cta_s">GitHub Releases 自动列出最新安装包与更新说明，本页不硬编码下载地址。</span>
         </div>
-        <div class="shot-cap"><span data-i18n="show_vid_cap">示例：</span> <code data-i18n="show_vid_prompt">"穿着裙子的美女，在冰上花样表演"</code> · outputs/…​.mp4</div>
+        <a class="btn btn-solid" href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener">
+          <span data-i18n="dl_cta_btn">打开 Releases 下载页</span>
+          <span aria-hidden="true">↗</span>
+        </a>
       </div>
     </div>
-  </div>
-</section>
-
-<!-- ===== 登录即用 ===== -->
-<section style="padding-top:0">
-  <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">Setup</div>
-      <h2 data-i18n="prov_h">登录即用，无需配置</h2>
-      <p data-i18n="prov_p">无需申请或配置任何 Provider，登录 Threerouter 后即可使用全部模型能力。</p>
-    </div>
-    <div class="values values-3">
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></div>
-        <h3 data-i18n="s1_h">1. 登录 Threerouter</h3>
-        <p data-i18n="s1_p">使用你的 Threerouter 账号登录客户端，一次认证即可。</p>
-      </div>
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></div>
-        <h3 data-i18n="s2_h">2. 选择模型</h3>
-        <p data-i18n="s2_p">图像与视频模型由平台统一提供，无需单独申请各服务商 Key。</p>
-      </div>
-      <div class="vcard reveal">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
-        <h3 data-i18n="s3_h">3. 开始创作</h3>
-        <p data-i18n="s3_p">在对话中让模型生图 / 生视频，结果自动保存到本地。</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ===== 交互演示 ===== -->
-<section id="demo" style="padding-top:0">
-  <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">Live Demo</div>
-      <h2 data-i18n="demo_h">点一下，看它如何创作</h2>
-      <p data-i18n="demo_p">选择一个示例提示词，观察模型自主调用工具并生成结果。</p>
-    </div>
-    <div class="code-grid" style="grid-template-columns: 1fr">
-      <div class="code reveal">
-        <div class="code-head"><span data-i18n="demo_cmd">dsh --profile headless "为你创作一张图…"</span></div>
-        <pre id="demo-out"><span data-i18n="demo_idle">// 等待你选择一个示例提示词…</span></pre>
-      </div>
-    </div>
-    <div class="demo-actions" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:24px">
-      <button class="btn ghost demo-trigger" data-sample="img" data-key="demo_p1">白兔在花海</button>
-      <button class="btn ghost demo-trigger" data-sample="vid" data-key="demo_p2">美女滑冰视频</button>
-      <button class="btn ghost demo-trigger" data-sample="img" data-key="demo_p3">星云中的宇航员</button>
-    </div>
-  </div>
-</section>
-
-<!-- ===== 快速开始 ===== -->
-<section id="start" style="padding-top:0">
-  <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">Get Started</div>
-      <h2 data-i18n="start_h">一步开始创作</h2>
-    </div>
-      <div class="code reveal">
-        <div class="code-head"><span>$ install</span><button class="copy" data-copy-target="code-install" data-i18n="copy">复制</button></div>
-        <pre id="code-install"><span data-i18n="gs_cm"><span class="cm"># 下载并安装 Deepseek Harness for Threerouter</span><br><span class="cm"># Windows: 运行 dsh-threerouter-0.1.6-alpha.2-win-x64.exe</span><br><span class="cm"># macOS:   运行 dsh-threerouter-0.1.6-alpha.2-universal.dmg</span><br><span class="cm"># Linux:   运行 dsh-threerouter-0.1.6-alpha.2-linux-x64.AppImage（Ubuntu / Debian / Mint / Deepin / UOS / Fedora）</span></span>
- 
-      </div>
-   
+    <p class="dl-hint" data-i18n="dl_hint">安装完成后打开三视创作，登录账号即可使用；首次启动会按提示完成模型服务配置。</p>
   </div>
 </section>
 
 <!-- ===== FAQ ===== -->
-<section style="padding-top:0">
+<section class="sec" id="faq" style="padding-top:0">
   <div class="wrap">
-    <div class="sec-head reveal">
-      <div class="tag">FAQ</div>
-      <h2 data-i18n="faq_h">常见问题</h2>
-    </div>
+    <header class="sec-head reveal">
+      <p class="kicker">FAQ</p>
+      <h2 data-i18n="faq_h">下载与使用，常见问题</h2>
+    </header>
     <div class="faq">
-      <details class="reveal" open><summary data-i18n="q1">API Key 安全吗？会上传我的数据吗</summary>
-        <div class="faq-body" data-i18n="a1">API Key 仅在本地使用，不上传任何远程服务。生成通过你的 Threerouter 账号由平台统一调度完成。</div>
+      <details class="reveal" open>
+        <summary data-i18n="q1">开源和免费具体指什么？</summary>
+        <div class="faq-body" data-i18n="a1">底层框架 DeepSeek Harness 由 DeepSeek AI 以 MIT 协议开源，三视创作的图像 / 视频插件 dsh-image-video 同样以 MIT 开源，代码托管在 GitHub，可审计、可本地运行、可二次开发。三视创作桌面端在 Windows / macOS / Linux 免费下载，登录即完成模型配置；无订阅、无隐藏费用，生成按所选模型的用量计费。</div>
       </details>
-      <details class="reveal"><summary data-i18n="q2">生成质量由谁决定？</summary>
-        <div class="faq-body" data-i18n="a2">模型输出质量由平台提供的模型决定。插件负责正确传参、可靠轮询和统一异常分类，不改变模型本身的能力。</div>
+      <details class="reveal">
+        <summary data-i18n="q2">支持哪些模型？可以自带密钥吗？</summary>
+        <div class="faq-body" data-i18n="a2">已接入四家服务商：Threevideo（聚合器 · 默认）、万象 wanx（阿里云百炼）、MiniMax（官方平台）、Seedance 2.5（火山引擎 Ark）。覆盖文生图 / 图生图（最多 8 张参考图）、文生视频 / 图生视频（首尾帧驱动）与视频编辑。按家族自动路由，聚合器兜底；支持登录免配置，换模型不需要重做角色与场景资源。</div>
       </details>
-      <details class="reveal"><summary data-i18n="q3">需要先安装 Deepseek Harness for Threerouter 吗？</summary>
-        <div class="faq-body" data-i18n="a3">dsh-image-video 是 Deepseek Harness for Threerouter 的插件，运行在 DSH 运行时中。使用桌面端可从 GUI 直接安装，也可通过 CLI 插件命令添加到任意 profile。</div>
+      <details class="reveal">
+        <summary data-i18n="q3">为什么这里没有写死版本号？</summary>
+        <div class="faq-body" data-i18n="a3">本页的下载按钮统一指向 GitHub Releases 的最新发布页，打开后自动展示当前最新版本与安装包。这样每次发版都不需要改页面，也不会出现按钮指向过期安装包的情况。</div>
+      </details>
+      <details class="reveal">
+        <summary data-i18n="q4">我的素材会被上传吗？</summary>
+        <div class="faq-body" data-i18n="a4">项目与素材默认保存在本机。只有在你发起生成时，才会把该次任务必要的输入（提示词、参考图等）发送给所选服务商。诊断日志不含提示词与绝对路径。</div>
+      </details>
+      <details class="reveal">
+        <summary data-i18n="q5">生成失败会重复扣费吗？</summary>
+        <div class="faq-body" data-i18n="a5">不会。提交超时只按 request_id 反查结果；一旦拿到任务 ID，不再重提同样的任务。可重试错误使用退避重试，鉴权、配额、网络等错误会直接报出，不伪装成一次成功。</div>
+      </details>
+      <details class="reveal">
+        <summary data-i18n="q6">三视创作和 DeepSeek 是什么关系？</summary>
+        <div class="faq-body" data-i18n="a6">DeepSeek Harness 由 DeepSeek AI 开源（MIT 协议）。三视创作是运行在其上的独立桌面集成版本，增加了三视账号登录、模型路由与影视创作工作台，与 DeepSeek AI 无隶属、合作或背书关系。</div>
       </details>
     </div>
   </div>
@@ -481,37 +725,46 @@ section { padding: 48px 0; position: relative; }
 <footer class="footer">
   <div class="wrap">
     <div class="footer-grid">
-      <div>
-        <a class="brand" href="/" title="返回 Threerouter 首页" style="margin-bottom:18px">
-          <span class="brand-mark"><img src="/logo.webp" alt="Threerouter Logo" /></span>
-          <span>Deepseek Harness<small>· for Threerouter</small></span>
+      <div class="footer-brand">
+        <a class="brand" href="/" aria-label="三视创作">
+          <img class="brand-logo" src="/media/site-b/logo.svg" alt="" aria-hidden="true">
+          <span class="brand-text"><b data-i18n="brand_name">三视创作</b><small>THREE VIDEO</small></span>
         </a>
-        <p data-i18n="footer_p">基于 Deepseek Harness 构建，面向 Threerouter 的桌面客户端。dsh-image-video 插件让模型在对话中自主生成图片与视频。</p>
+        <p data-i18n="footer_p">运行在 DeepSeek Harness 之上的 AI 原生影视创作工作台。开源 MIT，免费下载，从一句剧本到一部可交付的成片。</p>
+      </div>
+      <div>
+        <h4 data-i18n="f_product">产品</h4>
+        <ul>
+          <li><a href="#modes" data-i18n="nav_modes">四个模式</a></li>
+          <li><a href="#open" data-i18n="nav_open">开源免费</a></li>
+          <li><a href="#download" data-i18n="nav_download">下载</a></li>
+          <li><a href="/" data-i18n="f_home">返回首页</a></li>
+        </ul>
       </div>
       <div>
         <h4 data-i18n="f_docs">文档</h4>
-        <a href="readme-cn.html" data-i18n="f_guide">项目说明</a>
-        <a href="help-cn.html" data-i18n="f_faq">帮助文档</a>
-        <a href="help-cn.html#contact" data-i18n="f_contact">联系我们</a>
+        <ul>
+          <li><a href="/help-cn.html" data-i18n="f_help">帮助文档</a></li>
+          <li><a href="/readme-cn.html" data-i18n="f_readme">项目说明</a></li>
+          <li><a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener" data-i18n="f_upstream">上游 DeepSeek Harness</a></li>
+        </ul>
       </div>
       <div>
-        <h4 data-i18n="f_dl">下载</h4>
-        <a href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-win-x64.exe" target="_blank" rel="noopener" data-i18n="f_win">Windows x64</a>
-        <a href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-universal.dmg" target="_blank" rel="noopener" data-i18n="f_mac">macOS Universal</a>
-        <a href="https://github.com/ihero3/deepseek-harness/releases/download/v0.1.6-alpha.2/dsh-threerouter-0.1.6-alpha.2-linux-x64.AppImage" target="_blank" rel="noopener" data-i18n="f_linux">Linux x64 (AppImage)</a>
-        <a href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener" data-i18n="f_rel">GitHub Releases</a>
+        <h4 data-i18n="f_dl">下载与源码</h4>
+        <ul>
+          <li><a href="https://github.com/ihero3/deepseek-harness/releases/latest" target="_blank" rel="noopener" data-i18n="f_releases">GitHub Releases（最新版）</a></li>
+          <li><a href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener" data-i18n="f_repo">开源仓库</a></li>
+          <li><a href="mailto:contact@threevideo.com" data-i18n="f_contact">联系我们</a></li>
+        </ul>
       </div>
     </div>
-    <div class="legal" data-i18n="legal">Deepseek Harness for Threerouter 是独立的社区开源项目，与深度求索不存在隶属、合作、授权或背书关系。dsh-image-video 为 MIT 协议开源，生成能力由 Threerouter 平台统一提供。</div>
-    <div class="footer-lang">
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button id="lang-zh" class="active">中</button>
-        <button id="lang-en">EN</button>
-      </div>
+    <div class="footer-legal">
+      <span data-i18n="legal">DeepSeek Harness 由 DeepSeek AI 开源（MIT 协议）；三视创作为独立桌面集成版本，与 DeepSeek AI 无隶属、合作或背书关系。当前为开发者预览版；生成按所选模型用量计费。</span>
+      <span>© <span id="year">2026</span> 三视创作 · Three Video</span>
     </div>
   </div>
 </footer>
 
-<script src="dsh.js" defer></script>
+<script src="/dsh.js" defer></script>
 </body>
 </html>

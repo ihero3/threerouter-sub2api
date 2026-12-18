@@ -102,7 +102,12 @@ const { localeSwitcherVisible: showLanguageSwitcher } = useLocaleAccess()
 
 const currentYear = computed(() => new Date().getFullYear())
 const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
-const footerHtml = computed(() => appStore.activeSiteProfile?.footer_html?.trim() || '')
+// 后台配置的页脚 HTML 只有中文；英文界面下使用对应的英文文案，避免中英混排。
+const footerHtml = computed(() => {
+  const raw = appStore.activeSiteProfile?.footer_html?.trim() || ''
+  if (!raw) return ''
+  return locale.value === 'zh' ? raw : t('siteB.footer.copyright')
+})
 const displayFooterHtml = computed(() => footerHtml.value
   .replace(/三路由|Threerouter|ThreeRouter|Three Router/gi, siteName.value))
 const currentLang = computed<'zh' | 'en'>(() => (locale.value === 'zh' ? 'zh' : 'en'))

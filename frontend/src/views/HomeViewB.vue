@@ -4,31 +4,32 @@
 
     <nav class="nav" :class="{ solid: navScrolled }">
       <div class="wrap nav-inner">
-        <a class="brand" href="#top" :aria-label="siteName + ' Home'">
-          <img class="brand-logo" :src="siteLogo || '/logo.webp'" :alt="siteName + ' Logo'" />
-          <span class="brand-text"><b>{{ siteName }}</b><small>AI VIDEO PRODUCTION</small></span>
+        <a class="brand" href="#top" :aria-label="brandName">
+          <img class="brand-logo" :src="siteLogo || '/logo.webp'" :alt="brandName + ' Logo'" />
+          <span class="brand-text"><b>{{ brandName }}</b><small>{{ t('siteB.brand.sub') }}</small></span>
         </a>
         <div class="nav-links">
-          <a href="#why">为什么</a>
-          <a href="#pipeline">生产链路</a>
-          <a href="#modes">四个模式</a>
-          <a href="#caps">核心机制</a>
-          <a href="#faq">常见问题</a>
+          <a href="#why">{{ t('siteB.nav.why') }}</a>
+          <a href="#pipeline">{{ t('siteB.nav.pipeline') }}</a>
+          <a href="#modes">{{ t('siteB.nav.modes') }}</a>
+          <a href="#caps">{{ t('siteB.nav.caps') }}</a>
+          <a href="#open">{{ t('siteB.nav.open') }}</a>
+          <a href="#faq">{{ t('siteB.nav.faq') }}</a>
         </div>
         <div class="nav-actions">
           <LocaleSwitcher v-if="showLanguageSwitcher" class="nav-locale" />
-          <router-link :to="dashboardPath" class="nav-login">{{ isAuthenticated ? '控制台' : '登录' }}</router-link>
+          <router-link :to="dashboardPath" class="nav-login">{{ isAuthenticated ? t('siteB.nav.dashboard') : t('siteB.nav.login') }}</router-link>
           <button
             class="theme-toggle"
             type="button"
-            :aria-label="pageTheme === 'dark' ? '切换到浅色模式' : '切换到深色模式'"
-            :title="pageTheme === 'dark' ? '切换到浅色模式' : '切换到深色模式'"
+            :aria-label="pageTheme === 'dark' ? t('siteB.nav.toLight') : t('siteB.nav.toDark')"
+            :title="pageTheme === 'dark' ? t('siteB.nav.toLight') : t('siteB.nav.toDark')"
             @click="toggleTheme"
           >
             <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
             <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
           </button>
-          <router-link class="nav-cta" to="/login">开始测试 <span aria-hidden="true">→</span></router-link>
+          <router-link class="nav-cta" to="/login">{{ t('siteB.nav.cta') }} <span aria-hidden="true">→</span></router-link>
         </div>
       </div>
     </nav>
@@ -45,42 +46,56 @@
         <div class="wrap hero-inner">
           <div class="hero-copy">
             <p class="hero-eyebrow"><i class="live"></i>AI-NATIVE MEDIA PRODUCTION SYSTEM</p>
-            <h1 class="hero-title">让每个团队拥有自己的 <span class="grad">AI 制片厂</span></h1>
-            <p class="hero-sub">从一句剧本，到一部可交付的短剧。剧本 · 分镜 · 生成 · 配音 · 剪辑 · 成片，一个工作台完成。不是又一个生成器，是生成器之上的 AI 生产系统。</p>
+            <h1 class="hero-title">{{ t('siteB.hero.titleA') }}<span class="grad">{{ t('siteB.hero.titleGrad') }}</span></h1>
+            <p class="hero-sub">{{ t('siteB.hero.sub') }}</p>
             <div class="hero-actions">
-              <router-link class="btn btn-solid" to="/login">开始测试 <span aria-hidden="true">→</span></router-link>
-              <a class="btn btn-line" href="#pipeline">看一遍完整链路</a>
+              <router-link class="btn btn-solid" to="/login">{{ t('siteB.hero.cta') }} <span aria-hidden="true">→</span></router-link>
+              <a class="btn btn-line" href="#pipeline">{{ t('siteB.hero.pipeline') }}</a>
             </div>
+            <ul class="hero-flags">
+              <li>
+                <a class="hero-flag" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-1.9c-3.12.68-3.78-1.5-3.78-1.5-.51-1.3-1.25-1.64-1.25-1.64-1.02-.7.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 1.72 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.49-.28-5.11-1.24-5.11-5.54 0-1.22.44-2.22 1.15-3-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.08 1.15a10.7 10.7 0 0 1 5.6 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.54.23 2.68.11 2.96.72.78 1.15 1.78 1.15 3 0 4.31-2.63 5.26-5.13 5.53.4.35.76 1.03.76 2.08v3.08c0 .3.2.65.78.54A11.2 11.2 0 0 0 12 .8z" /></svg>
+                  <b>{{ t('siteB.hero.flagOpenB') }}</b><span>{{ t('siteB.hero.flagOpenS') }}</span>
+                </a>
+              </li>
+              <li>
+                <a class="hero-flag" href="/dsh.html">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M5 21h14" /></svg>
+                  <b>{{ t('siteB.hero.flagFreeB') }}</b><span>{{ t('siteB.hero.flagFreeS') }}</span>
+                </a>
+              </li>
+            </ul>
             <ul class="hero-facts">
-              <li><b>4</b><span>家模型服务商</span></li>
-              <li><b>6</b><span>步到成片</span></li>
-              <li><b>0</b><span>配置上手</span></li>
-              <li><b>本地</b><span>素材优先留存</span></li>
+              <li><b>4</b><span>{{ t('siteB.hero.factModels') }}</span></li>
+              <li><b>6</b><span>{{ t('siteB.hero.factSteps') }}</span></li>
+              <li><b>0</b><span>{{ t('siteB.hero.factConfig') }}</span></li>
+              <li><b>{{ t('siteB.hero.factLocalN') }}</b><span>{{ t('siteB.hero.factLocal') }}</span></li>
             </ul>
           </div>
 
           <div class="hero-reel">
             <div class="reel-card">
-              <img src="/media/site-b/still-01.jpg" alt="《霓虹雨夜》第 1 镜生成画面：雨夜霓虹街口，角色撑黑伞回头" width="1000" height="1333" fetchpriority="high" />
+              <img src="/media/site-b/still-01.jpg" :alt="t('siteB.reel.alt')" width="1000" height="1333" fetchpriority="high" />
               <span class="reel-scrim"></span>
               <div class="reel-top">
                 <span class="reel-badge"><i></i>SAMPLE OUTPUT</span>
-                <span class="reel-ep">EP.01 · 霓虹雨夜</span>
+                <span class="reel-ep">{{ t('siteB.reel.ep') }}</span>
               </div>
-              <a class="reel-play" href="#output" aria-label="观看同一条分镜生成的视频">
+              <a class="reel-play" href="#output" :aria-label="t('siteB.reel.playAria')">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
               </a>
               <div class="reel-caption">
-                <div><b>第 1 镜 · 定妆级画面</b><span>同一个角色，跨 10 集不穿帮</span></div>
+                <div><b>{{ t('siteB.reel.shotTitle') }}</b><span>{{ t('siteB.reel.shotSub') }}</span></div>
                 <span class="reel-spec">1152×1536</span>
               </div>
             </div>
             <div class="reel-chip reel-chip-a">
               <i></i>
-              <div><b>角色一致性</b><small>跨集复用 · 不重抽卡</small></div>
+              <div><b>{{ t('siteB.reel.chipTitle') }}</b><small>{{ t('siteB.reel.chipSub') }}</small></div>
             </div>
             <div class="reel-chip reel-chip-b">
-              <b>6 步</b><small>剧本 → 成片</small>
+              <b>{{ t('siteB.reel.chipStepsN') }}</b><small>{{ t('siteB.reel.chipStepsSub') }}</small>
             </div>
           </div>
         </div>
@@ -92,17 +107,17 @@
           <div class="showcase-frame">
             <div class="showcase-bar">
               <span class="dots"><i></i><i></i><i></i></span>
-              <span class="path">三视创作 / 霓虹雨夜 / 第 1 集 / 剧本工作台</span>
+              <span class="path">{{ t('siteB.showcase.path') }}</span>
               <span class="rec"><i></i>REC</span>
             </div>
             <img
               src="/media/site-b/shot-script1.jpg"
-              alt="三视创作工作台：剧本生成页，左侧为分段与分镜提示词、引用资源与模型选择，右侧为预览面板，显示第 1 镜的实际生成结果"
+              :alt="t('siteB.showcase.alt')"
               width="1760"
               height="1280"
               loading="eager"
             />
-            <div class="showcase-tag"><b>一屏完成</b><span>写剧本 · 拆分镜 · 出图出片 · 时间轴精剪</span></div>
+            <div class="showcase-tag"><b>{{ t('siteB.showcase.tagTitle') }}</b><span>{{ t('siteB.showcase.tagSub') }}</span></div>
           </div>
           <div class="promo-slot"><PromoBanner /></div>
         </div>
@@ -111,8 +126,9 @@
       <!-- 流动字幕 -->
       <div class="ticker" aria-hidden="true">
         <div class="ticker-track">
-          <span>剧本结构化</span><i>◆</i><span>分段 · 分镜</span><i>◆</i><span>角色一致性</span><i>◆</i><span>多模型路由</span><i>◆</i><span>逐镜生成</span><i>◆</i><span>三轨剪辑</span><i>◆</i><span>字幕与配音</span><i>◆</i><span>一键成片</span><i>◆</i>
-          <span>剧本结构化</span><i>◆</i><span>分段 · 分镜</span><i>◆</i><span>角色一致性</span><i>◆</i><span>多模型路由</span><i>◆</i><span>逐镜生成</span><i>◆</i><span>三轨剪辑</span><i>◆</i><span>字幕与配音</span><i>◆</i><span>一键成片</span><i>◆</i>
+          <template v-for="n in 2" :key="n">
+            <span>{{ t('siteB.ticker.a') }}</span><i>◆</i><span>{{ t('siteB.ticker.b') }}</span><i>◆</i><span>{{ t('siteB.ticker.c') }}</span><i>◆</i><span>{{ t('siteB.ticker.d') }}</span><i>◆</i><span>{{ t('siteB.ticker.e') }}</span><i>◆</i><span>{{ t('siteB.ticker.f') }}</span><i>◆</i><span>{{ t('siteB.ticker.g') }}</span><i>◆</i><span>{{ t('siteB.ticker.h') }}</span><i>◆</i>
+          </template>
         </div>
       </div>
 
@@ -120,9 +136,9 @@
       <section id="why" class="sec">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">THE BREAK / 01</p>
-            <h2>一条 3 分钟短剧，传统要跨 <em>7 个工具</em></h2>
-            <p>每一次跨工具，都是一次重新描述、重新抽卡、重新对账。</p>
+            <p class="kicker">{{ t('siteB.why.kicker') }}</p>
+            <h2>{{ t('siteB.why.titleA') }}<em>{{ t('siteB.why.titleEm') }}</em></h2>
+            <p>{{ t('siteB.why.sub') }}</p>
           </header>
           <div class="why-list">
             <div v-for="card in whyCards" :key="card.k" class="why-item">
@@ -135,8 +151,8 @@
             </div>
           </div>
           <blockquote class="why-quote">
-            工具越碎，返工越多。
-            <small>真正被浪费的不是生成次数，是「让同一个人、同一个场景、同一套风格保持一致」的协作成本。</small>
+            {{ t('siteB.why.quote') }}
+            <small>{{ t('siteB.why.quoteSub') }}</small>
           </blockquote>
         </div>
       </section>
@@ -145,9 +161,9 @@
       <section id="pipeline" class="sec pipeline">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">THE SOLUTION / 03</p>
-            <h2>AI 制片厂：一条从剧本到成片的产线</h2>
-            <p>不是把工具做得更多，而是把链路收得更短。一个事实源、实体隔离、模型可插拔——每一步都写回同一个项目。</p>
+            <p class="kicker">{{ t('siteB.pipeline.kicker') }}</p>
+            <h2>{{ t('siteB.pipeline.title') }}</h2>
+            <p>{{ t('siteB.pipeline.sub') }}</p>
           </header>
           <ol class="flow">
             <li v-for="step in pipeSteps" :key="step.n" class="flow-step">
@@ -170,22 +186,22 @@
       <section id="output" class="sec out">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">REAL OUTPUT / 02</p>
-            <h2>从「抽卡」，到「可复现的镜头生产」</h2>
-            <p>目标：同一个角色，跨 10 集不穿帮。下面两张图来自同一个项目：《霓虹雨夜》第 1 集。左图是第 1 镜生成的定妆级画面，右图是同一条分镜生成的 5 秒视频。定妆照、场景图、道具图一次沉淀，多集复用。</p>
+            <p class="kicker">{{ t('siteB.output.kicker') }}</p>
+            <h2>{{ t('siteB.output.title') }}</h2>
+            <p>{{ t('siteB.output.sub') }}</p>
           </header>
           <div class="out-grid">
             <figure class="out-still">
-              <img src="/media/site-b/still-01.jpg" alt="第 1 镜生成画面：雨夜霓虹街口，角色撑黑伞回头" width="1000" height="1333" loading="lazy" />
-              <figcaption><b>静帧</b><span>1152×1536 · 图生图</span></figcaption>
+              <img src="/media/site-b/still-01.jpg" :alt="t('siteB.output.stillAlt')" width="1000" height="1333" loading="lazy" />
+              <figcaption><b>{{ t('siteB.output.stillLabel') }}</b><span>{{ t('siteB.output.stillSpec') }}</span></figcaption>
             </figure>
             <figure class="out-clip">
               <video src="/media/site-b/clip-01.mp4" poster="/media/site-b/poster-01.jpg" controls playsinline preload="metadata"></video>
-              <figcaption><b>同一条分镜的视频</b><span>768×1024 · 5.2 秒 · 图生视频</span></figcaption>
+              <figcaption><b>{{ t('siteB.output.clipLabel') }}</b><span>{{ t('siteB.output.clipSpec') }}</span></figcaption>
             </figure>
             <div class="out-note">
-              <span class="kicker">PROJECT ASSETS</span>
-              <p>角色「小雨」+ 场景「雨夜霓虹街口」+ 道具「黑伞」——引用只存 ID，断链可显示、可修复。单镜可按镜头重生成，不影响其他镜头。</p>
+              <span class="kicker">{{ t('siteB.output.noteKicker') }}</span>
+              <p>{{ t('siteB.output.note') }}</p>
             </div>
           </div>
         </div>
@@ -196,9 +212,9 @@
       <section id="modes" class="sec modes">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">PRODUCT / 04</p>
-            <h2>四个模式，一套项目资源</h2>
-            <p>从一键出图到专业剪辑，共用同一套资源、任务与项目。一个项目，一份事实源；四个模式共用同一套资源与任务账本。</p>
+            <p class="kicker">{{ t('siteB.modes.kicker') }}</p>
+            <h2>{{ t('siteB.modes.title') }}</h2>
+            <p>{{ t('siteB.modes.sub') }}</p>
           </header>
         </div>
         <article v-for="(mode, mi) in modes" :key="mode.title" class="mode" :class="{ flip: mi % 2 === 1 }">
@@ -232,9 +248,9 @@
       <section id="caps" class="sec">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">GENERATION &amp; FINISH / 05</p>
-            <h2>模型可换，资源不换，镜头不穿帮</h2>
-            <p>不押注单一模型，也不让用户为换模型重做资源。只有「模型不被该服务商接受」才回退；鉴权、配额、网络错误响亮失败，绝不重复扣费。</p>
+            <p class="kicker">{{ t('siteB.caps.kicker') }}</p>
+            <h2>{{ t('siteB.caps.title') }}</h2>
+            <p>{{ t('siteB.caps.sub') }}</p>
           </header>
           <div class="bento">
             <article v-for="(cap, ci) in caps" :key="cap.n" class="bento-card" :class="{ wide: ci === 0 }">
@@ -249,12 +265,12 @@
               </dl>
               <div v-if="ci === 0" class="entity-map" aria-hidden="true">
                 <div class="entity-entities">
-                  <span class="entity-node">角色</span>
-                  <span class="entity-node">道具</span>
-                  <span class="entity-node">场景</span>
+                  <span class="entity-node">{{ t('siteB.caps.entityChar') }}</span>
+                  <span class="entity-node">{{ t('siteB.caps.entityProp') }}</span>
+                  <span class="entity-node">{{ t('siteB.caps.entityScene') }}</span>
                 </div>
-                <div class="entity-join"><span>独立提示词 · 拼接而非重写</span></div>
-                <div class="entity-shot">分镜 · 长相不漂移</div>
+                <div class="entity-join"><span>{{ t('siteB.caps.entityJoin') }}</span></div>
+                <div class="entity-shot">{{ t('siteB.caps.entityShot') }}</div>
               </div>
             </article>
           </div>
@@ -265,24 +281,81 @@
       <section id="compare" class="sec compare">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">POSITIONING / 06</p>
-            <h2>最完整的生产线</h2>
-            <p>单点能力容易被追平；跨工具闭环与资源沉淀不会。我们的身位：做「AI 制片厂」的操作系统，而不是再做一个模型。</p>
+            <p class="kicker">{{ t('siteB.compare.kicker') }}</p>
+            <h2>{{ t('siteB.compare.title') }}</h2>
+            <p>{{ t('siteB.compare.sub') }}</p>
           </header>
           <div class="table-wrap">
             <table class="matrix">
               <thead>
-                <tr><th scope="col">维度</th><th scope="col">单点工具常见做法</th><th scope="col">三视创作</th></tr>
+                <tr><th scope="col">{{ t('siteB.compare.th1') }}</th><th scope="col">{{ t('siteB.compare.th2') }}</th><th scope="col">{{ t('siteB.compare.th3') }}</th></tr>
               </thead>
               <tbody>
-                <tr><td>剧本 → 成片闭环</td><td>跨 7 个工具，重新描述、抽卡、对账</td><td><span class="mark">●</span> 一个工作台完成</td></tr>
-                <tr><td>角色 / 场景一致性</td><td>每个工具里重新描述，一致性靠抽卡</td><td><span class="mark">●</span> 资源 + 引用，跨集复用</td></tr>
-                <tr><td>多模型路由与兜底</td><td>押注单一模型，换模型重做资源</td><td><span class="mark">●</span> 4 家按家族自动路由，登录免配置</td></tr>
-                <tr><td>本地 / 隐私 / 登录免配置</td><td>素材上传第三方，密钥托管</td><td><span class="mark">●</span> 本地优先，密钥自带</td></tr>
-                <tr><td>成本可核算、可复用</td><td>分散计费，月底手工对账</td><td><span class="mark">●</span> 任务账本记录状态 / 耗时 / 成本 / 重跑</td></tr>
+                <tr><td>{{ t('siteB.compare.r1a') }}</td><td>{{ t('siteB.compare.r1b') }}</td><td><span class="mark">●</span> {{ t('siteB.compare.r1c') }}</td></tr>
+                <tr><td>{{ t('siteB.compare.r2a') }}</td><td>{{ t('siteB.compare.r2b') }}</td><td><span class="mark">●</span> {{ t('siteB.compare.r2c') }}</td></tr>
+                <tr><td>{{ t('siteB.compare.r3a') }}</td><td>{{ t('siteB.compare.r3b') }}</td><td><span class="mark">●</span> {{ t('siteB.compare.r3c') }}</td></tr>
+                <tr><td>{{ t('siteB.compare.r4a') }}</td><td>{{ t('siteB.compare.r4b') }}</td><td><span class="mark">●</span> {{ t('siteB.compare.r4c') }}</td></tr>
+                <tr><td>{{ t('siteB.compare.r5a') }}</td><td>{{ t('siteB.compare.r5b') }}</td><td><span class="mark">●</span> {{ t('siteB.compare.r5c') }}</td></tr>
+                <tr><td>{{ t('siteB.compare.r6a') }}</td><td>{{ t('siteB.compare.r6b') }}</td><td><span class="mark">●</span> {{ t('siteB.compare.r6c') }}</td></tr>
               </tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <!-- OPEN SOURCE & FREE -->
+      <section id="open" class="sec open">
+        <div class="wrap">
+          <header class="sec-head">
+            <p class="kicker">{{ t('siteB.open.kicker') }}</p>
+            <h2>{{ t('siteB.open.titleA') }}<em>{{ t('siteB.open.titleEm1') }}</em>{{ t('siteB.open.titleMid') }}<em class="em-teal">{{ t('siteB.open.titleEm2') }}</em>{{ t('siteB.open.titleTail') }}</h2>
+            <p>{{ t('siteB.open.sub') }}</p>
+          </header>
+          <div class="open-board">
+            <article class="open-panel open-source">
+              <span class="open-ghost" aria-hidden="true">{{ t('siteB.open.ghostSrc') }}</span>
+              <p class="kicker">{{ t('siteB.open.srcKicker') }}</p>
+              <h3>{{ t('siteB.open.srcTitle') }}</h3>
+              <p>{{ t('siteB.open.srcDesc') }}</p>
+              <div class="repo-bar">
+                <span class="repo-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <code>github.com/ihero3/deepseek-harness</code>
+                <span class="repo-license">MIT</span>
+              </div>
+              <ul class="open-points">
+                <li><b>{{ t('siteB.open.srcP1b') }}</b><span>{{ t('siteB.open.srcP1s') }}</span></li>
+                <li><b>{{ t('siteB.open.srcP2b') }}</b><span>{{ t('siteB.open.srcP2s') }}</span></li>
+                <li><b>{{ t('siteB.open.srcP3b') }}</b><span>{{ t('siteB.open.srcP3s') }}</span></li>
+              </ul>
+              <div class="open-foot">
+                <a class="open-link" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener">{{ t('siteB.open.srcLink') }} <span aria-hidden="true">↗</span></a>
+              </div>
+            </article>
+
+            <article class="open-panel open-free">
+              <span class="open-ghost" aria-hidden="true">{{ t('siteB.open.ghostFree') }}</span>
+              <p class="kicker">{{ t('siteB.open.freeKicker') }}</p>
+              <h3>{{ t('siteB.open.freeTitle') }}</h3>
+              <p>{{ t('siteB.open.freeDesc') }}</p>
+              <div class="free-zero">
+                <b>{{ t('siteB.open.freeZero') }}</b>
+                <div>
+                  <strong>{{ t('siteB.open.freeZeroB') }}</strong>
+                  <span v-if="newUserCredits > 0">{{ t('siteB.open.freePromo', { amount: newUserAmount }) }}</span>
+                  <span v-else>{{ t('siteB.open.freeZeroS') }}</span>
+                </div>
+              </div>
+              <ul class="open-points">
+                <li><b>{{ t('siteB.open.freeP1b') }}</b><span>{{ t('siteB.open.freeP1s') }}</span></li>
+                <li><b>{{ t('siteB.open.freeP2b') }}</b><span>{{ t('siteB.open.freeP2s') }}</span></li>
+                <li><b>{{ t('siteB.open.freeP3b') }}</b><span>{{ t('siteB.open.freeP3s') }}</span></li>
+              </ul>
+              <div class="open-foot">
+                <a class="open-link" href="/dsh.html">{{ t('siteB.open.freeLink') }} <span aria-hidden="true">→</span></a>
+              </div>
+            </article>
+          </div>
+          <p class="open-fineprint">{{ t('siteB.open.fine1') }}<a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">{{ t('siteB.open.fineAnchor') }}</a>{{ t('siteB.open.fine2') }}</p>
         </div>
       </section>
 
@@ -290,12 +363,12 @@
       <section class="sec cta-band">
         <div class="wrap">
           <div class="cta-band-inner">
-            <p class="kicker">TRY IT ON A REAL PROJECT</p>
-            <h2>先用一个真实项目跑通，再复制到下一部</h2>
-            <p>不需要重构现有流程：安装、登录、导入剧本，四步就能看到第一版成片。</p>
+            <p class="kicker">{{ t('siteB.cta.kicker') }}</p>
+            <h2>{{ t('siteB.cta.title') }}</h2>
+            <p>{{ t('siteB.cta.sub') }}</p>
             <div class="hero-actions">
-              <router-link class="btn btn-solid" to="/login">开始测试 <span aria-hidden="true">→</span></router-link>
-              <a class="btn btn-line" href="#start-steps">查看上手步骤</a>
+              <router-link class="btn btn-solid" to="/login">{{ t('siteB.cta.primary') }} <span aria-hidden="true">→</span></router-link>
+              <a class="btn btn-line" href="#start-steps">{{ t('siteB.cta.secondary') }}</a>
             </div>
           </div>
         </div>
@@ -305,9 +378,9 @@
       <section id="who" class="sec">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">WHO IT'S FOR / 07</p>
-            <h2>满足低成本专业成片需求</h2>
-            <p>不是给模型爱好者试参数的工具，是给需要按时交付、需要控制成本、需要复用资源的人用的工作台。</p>
+            <p class="kicker">{{ t('siteB.audience.kicker') }}</p>
+            <h2>{{ t('siteB.audience.title') }}</h2>
+            <p>{{ t('siteB.audience.sub') }}</p>
           </header>
           <div class="aud">
             <div v-for="(item, ai) in audiences" :key="item.title" class="aud-card">
@@ -324,9 +397,9 @@
       <section id="start-steps" class="sec steps-sec">
         <div class="wrap">
           <header class="sec-head">
-            <p class="kicker">GET STARTED / 08</p>
-            <h2>从安装到第一部成片，只需四步</h2>
-            <p>不需要重构现有流程。先用一个真实项目跑通，再把模板复制到下一部。</p>
+            <p class="kicker">{{ t('siteB.steps.kicker') }}</p>
+            <h2>{{ t('siteB.steps.title') }}</h2>
+            <p>{{ t('siteB.steps.sub') }}</p>
           </header>
           <div class="steps">
             <div v-for="step in startSteps" :key="step.n" class="step">
@@ -336,7 +409,7 @@
             </div>
           </div>
           <div class="hero-actions">
-            <router-link class="btn btn-solid" to="/login">开始测试 <span aria-hidden="true">→</span></router-link>
+            <router-link class="btn btn-solid" to="/login">{{ t('siteB.final.cta') }} <span aria-hidden="true">→</span></router-link>
           </div>
         </div>
       </section>
@@ -345,9 +418,9 @@
       <section id="faq" class="sec faq-sec">
         <div class="wrap faq-grid">
           <header class="sec-head">
-            <p class="kicker">FAQ / 09</p>
-            <h2>常见问题</h2>
-            <p>还有别的？直接写信给我们：contact@threevideo.com</p>
+            <p class="kicker">{{ t('siteB.faq.kicker') }}</p>
+            <h2>{{ t('siteB.faq.title') }}</h2>
+            <p>{{ t('siteB.faq.sub') }}</p>
           </header>
           <div class="faq">
             <details v-for="(item, index) in faqs" :key="item.q" :open="index === 0">
@@ -365,14 +438,14 @@
           <div class="final-fade"></div>
         </div>
         <div class="wrap final-inner">
-          <img class="final-logo" :src="siteLogo || '/logo.webp'" :alt="siteName + ' Logo'" loading="lazy" />
-          <p class="kicker">START HERE / 10</p>
-          <h2>让每个团队都拥有自己的 AI 制片厂</h2>
-          <p>从一句剧本，到一部可交付的短剧。{{ siteName }} 生态 · 桌面创作端。</p>
+          <img class="final-logo" :src="siteLogo || '/logo.webp'" :alt="brandName + ' Logo'" loading="lazy" />
+          <p class="kicker">{{ t('siteB.final.kicker') }}</p>
+          <h2>{{ t('siteB.final.title') }}</h2>
+          <p>{{ t('siteB.final.sub') }}</p>
           <div class="hero-actions center">
-            <router-link class="btn btn-solid" to="/login">开始测试 <span aria-hidden="true">→</span></router-link>
+            <router-link class="btn btn-solid" to="/login">{{ t('siteB.final.cta') }} <span aria-hidden="true">→</span></router-link>
           </div>
-          <p class="contact">contact@threevideo.com · 三视创作 Three Video</p>
+          <p class="contact">{{ t('siteB.final.contact') }}</p>
         </div>
       </section>
     </main>
@@ -383,10 +456,12 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useSEO } from '@/composables/useSEO'
 import { useLocaleAccess } from '@/composables/useLocaleAccess'
+import { usePromoAmounts } from '@/composables/usePromoAmounts'
 import { sanitizeUrl } from '@/utils/url'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import PromoBanner from '@/components/common/PromoBanner.vue'
@@ -394,8 +469,15 @@ import PublicSiteFooter from '@/components/layout/PublicSiteFooter.vue'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
-const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
+const { t, locale } = useI18n()
+// 后台配置了站点名称时优先使用（仅中文界面；英文界面沿用英文品牌名）。
+const configuredSiteName = computed(() => {
+  const name = appStore.cachedPublicSettings?.site_name || appStore.siteName || ''
+  return name && name !== 'Sub2API' ? name : ''
+})
+const brandName = computed(() => (locale.value === 'zh' && configuredSiteName.value) || t('siteB.brand.name'))
 const { localeSwitcherVisible: showLanguageSwitcher } = useLocaleAccess()
+const { newUserCredits, newUserAmount } = usePromoAmounts()
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const dashboardPath = computed(() => authStore.isAuthenticated ? (authStore.isAdmin ? '/admin' : '/dashboard') : '/login')
@@ -429,177 +511,142 @@ function handleScroll() {
   navScrolled.value = window.scrollY > 12
 }
 
-const whyCards = [
-  { k: '01 / 穿帮', title: '一致性靠抽卡', desc: '角色脸、服装、场景在每个工具里重新描述。' },
-  { k: '02 / 返工', title: '一镜不满意，整链重来', desc: '时间与调用成本不可见。' },
-  { k: '03 / 断链', title: '素材无法复用、无法交付', desc: '散落在文件夹、聊天记录、网盘。' },
-]
+const whyCards = computed(() => [
+  { k: `01 / ${t('siteB.why.c1Tag')}`, title: t('siteB.why.c1Title'), desc: t('siteB.why.c1Desc') },
+  { k: `02 / ${t('siteB.why.c2Tag')}`, title: t('siteB.why.c2Title'), desc: t('siteB.why.c2Desc') },
+  { k: `03 / ${t('siteB.why.c3Tag')}`, title: t('siteB.why.c3Title'), desc: t('siteB.why.c3Desc') },
+])
 
-const pipeSteps = [
-  { n: '01', title: '剧本', desc: '长文本理解，保留原文与引用。' },
-  { n: '02', title: '分段·分镜', desc: '30 / 60 / 180 秒，一键拆镜。' },
-  { n: '03', title: '资源库', desc: '角色 / 场景 / 道具，参考图与定妆照。' },
-  { n: '04', title: '逐镜生成', desc: '图 / 视频，多模型可换。' },
-  { n: '05', title: '时间轴', desc: '三轨剪辑，字幕与配音。' },
-  { n: '06', title: '成片', desc: '成品导出，竖屏预设。' },
-]
+const pipeSteps = computed(() => [
+  { n: '01', title: t('siteB.pipeline.s1t'), desc: t('siteB.pipeline.s1d') },
+  { n: '02', title: t('siteB.pipeline.s2t'), desc: t('siteB.pipeline.s2d') },
+  { n: '03', title: t('siteB.pipeline.s3t'), desc: t('siteB.pipeline.s3d') },
+  { n: '04', title: t('siteB.pipeline.s4t'), desc: t('siteB.pipeline.s4d') },
+  { n: '05', title: t('siteB.pipeline.s5t'), desc: t('siteB.pipeline.s5d') },
+  { n: '06', title: t('siteB.pipeline.s6t'), desc: t('siteB.pipeline.s6d') },
+])
 
-const pipeCaps = [
-  { n: '01 / 一个事实源', title: '全局引用资源', desc: '项目 → 集 → 分段 → 分镜，全局引用资源，断链可显示、可修复。' },
-  { n: '02 / 实体隔离', title: '分镜只做拼接', desc: '每个角色 / 道具 / 场景独立提示词，分镜只做拼接，从源头防穿帮。' },
-  { n: '03 / 模型可插拔', title: '不锁死单一模型', desc: '4 家服务商按家族自动路由，登录免配置，本地优先。' },
-]
+const pipeCaps = computed(() => [
+  { n: t('siteB.pipeline.c1n'), title: t('siteB.pipeline.c1t'), desc: t('siteB.pipeline.c1d') },
+  { n: t('siteB.pipeline.c2n'), title: t('siteB.pipeline.c2t'), desc: t('siteB.pipeline.c2d') },
+  { n: t('siteB.pipeline.c3n'), title: t('siteB.pipeline.c3t'), desc: t('siteB.pipeline.c3d') },
+])
 
-const modes = [
+const modes = computed(() => [
   {
-    kicker: '01 / 轻量 · QUICK CREATE',
-    title: '快速创作',
-    desc: '一句话出一镜。对话即创作，结果自动登记进素材库。',
-    items: [
-      '文生图 / 图生视频，最多 8 张参考图',
-      '产物自动入库，可继续看图生视频或加入时间轴',
-    ],
+    kicker: t('siteB.modes.m1k'),
+    title: t('siteB.modes.m1t'),
+    desc: t('siteB.modes.m1d'),
+    items: [t('siteB.modes.m1i1'), t('siteB.modes.m1i2')],
     image: '/media/site-b/shot-quick.jpg',
-    alt: '快速创作页：提示词输入、生图与生视频切换、参考图区域与高级参数',
+    alt: t('siteB.modes.m1alt'),
     width: 1700,
     height: 802,
-    caption: '实际界面：一次请求只表达一个画面；生成结果进入项目素材库，而不是散落在下载目录。',
+    caption: t('siteB.modes.m1cap'),
   },
   {
-    kicker: '02 / 核心 · SCRIPT TO SHOT',
-    title: '剧本生成',
-    desc: '剧集 → 集 → 分段 → 分镜。逐镜可改、可生成、可追溯；先结构化，再生成，先隔离实体，再拼接分镜。',
-    items: [
-      '四步递进抽取：角色 → 道具 → 场景 → 分镜',
-      '引用语法 @n 绑定项目资源，断链可显示、可修复',
-      '男频 / 女频风格路由：男频重爽点与权力关系，女频重情感与微表情',
-    ],
+    kicker: t('siteB.modes.m2k'),
+    title: t('siteB.modes.m2t'),
+    desc: t('siteB.modes.m2d'),
+    items: [t('siteB.modes.m2i1'), t('siteB.modes.m2i2'), t('siteB.modes.m2i3')],
     image: '/media/site-b/shot-script-band.jpg',
-    alt: '分镜编辑区：镜头 1 的图片提示词、引用的场景与风格、图像模型选择与生成按钮',
+    alt: t('siteB.modes.m2alt'),
     width: 1780,
     height: 790,
-    caption: '实际界面：一镜之内，图片提示词与视频提示词分开写；@1 场景、@2 风格以引用绑定，改风格只改一处。',
+    caption: t('siteB.modes.m2cap'),
   },
   {
-    kicker: '03 / 专业 · NODE WORKFLOW',
-    title: '专业工作流',
-    desc: '15 类节点、5 套模板。可编排、可复用、可缓存。',
-    items: [
-      '节点级缓存命中就不重跑，失败只重跑该节点及其下游',
-      '兼容 ComfyUI 的 UI 与 API 两种 JSON，以及本产品的项目包',
-      '映射不了的节点保留为外部节点：看得见、导得回，但不假装能运行',
-    ],
+    kicker: t('siteB.modes.m3k'),
+    title: t('siteB.modes.m3t'),
+    desc: t('siteB.modes.m3d'),
+    items: [t('siteB.modes.m3i1'), t('siteB.modes.m3i2'), t('siteB.modes.m3i3')],
     image: '/media/site-b/shot-script1.jpg',
-    alt: '专业工作流画布：创作输入、剧本、分镜、图片生成、视频生成与预览节点依次连接，右侧预览为真实生成结果',
+    alt: t('siteB.modes.m3alt'),
     width: 2238,
     height: 1257,
-    caption: '实际界面：节点图把产线固定下来，可保存、可套模板、可缓存；右侧预览是真实的生成结果。',
+    caption: t('siteB.modes.m3cap'),
   },
   {
-    kicker: '04 / 交付 · TIMELINE',
-    title: '时间轴 · 成片',
-    desc: '最后一公里：在同一个工作台里剪完、配完、导出。生成不是终点，可播放的成片才是。',
-    items: [
-      '三轨剪辑：视频 / 音频 / 字幕，分割、复制、裁剪、自动接续',
-      '字幕导入 / 导出 / 按字数断行；TTS 合成、音色克隆、配音计划与时长估算',
-      '抖音竖版 / YouTube 1080p 预设，2K / 60fps / 自定义码率',
-    ],
+    kicker: t('siteB.modes.m4k'),
+    title: t('siteB.modes.m4t'),
+    desc: t('siteB.modes.m4d'),
+    items: [t('siteB.modes.m4i1'), t('siteB.modes.m4i2'), t('siteB.modes.m4i3')],
     image: '/media/site-b/shot-timeline.jpg',
-    alt: '时间轴页：视频轨一条 30 秒片段，字幕轨三段字幕卡片，下方为片段参数与导出设置',
+    alt: t('siteB.modes.m4alt'),
     width: 1680,
     height: 888,
-    caption: '实际界面：V1 视频轨、A1 音频轨、S1 字幕轨；下方是片段起点 / 时长 / 变速 / 淡入淡出，以及导出规格与「导出成片」。',
+    caption: t('siteB.modes.m4cap'),
   },
-]
+])
 
-const baseItems = [
-  { n: '01', title: '剧集资源库', desc: '角色 / 场景 / 道具 / 音色' },
-  { n: '02', title: '全局素材库', desc: '图 / 视频 / 音频，跨集复用' },
-  { n: '03', title: '任务账本', desc: '状态 / 耗时 / 成本 / 重跑' },
-  { n: '04', title: '项目包', desc: '导出 / 导入 / 搬机器' },
-]
+const baseItems = computed(() => [
+  { n: '01', title: t('siteB.modes.b1t'), desc: t('siteB.modes.b1d') },
+  { n: '02', title: t('siteB.modes.b2t'), desc: t('siteB.modes.b2d') },
+  { n: '03', title: t('siteB.modes.b3t'), desc: t('siteB.modes.b3d') },
+  { n: '04', title: t('siteB.modes.b4t'), desc: t('siteB.modes.b4d') },
+])
 
-const caps = [
+const caps = computed(() => [
   {
-    n: '01 / ASSETS',
-    title: '实体隔离与防穿帮',
-    desc: '角色、场景、道具各自独立提示词，分镜只做拼接，不让模型重写长相。',
+    n: t('siteB.caps.c1n'),
+    title: t('siteB.caps.c1t'),
+    desc: t('siteB.caps.c1d'),
     rows: [
-      { dt: '四步递进抽取', dd: '角色 → 道具 → 场景 → 分镜，一次只解决一类实体。' },
-      { dt: '跨集复用', dd: '定妆照、场景图、道具图一次沉淀，多集复用；同一个角色，跨 10 集不穿帮。' },
+      { dt: t('siteB.caps.c1r1dt'), dd: t('siteB.caps.c1r1dd') },
+      { dt: t('siteB.caps.c1r2dt'), dd: t('siteB.caps.c1r2dd') },
     ],
   },
   {
-    n: '02 / ROUTING',
-    title: '四家服务商，按家族路由',
-    desc: 'Threevideo（聚合器 · 默认）· 万象 wanx（阿里云百炼）· MiniMax（官方平台）· Seedance 2.5（火山引擎 Ark）。',
+    n: t('siteB.caps.c2n'),
+    title: t('siteB.caps.c2t'),
+    desc: t('siteB.caps.c2d'),
     rows: [
-      { dt: '生成能力', dd: '文生图 / 图生图最多 8 张参考图；文生视频 / 图生视频首尾帧驱动；视频编辑与续写。' },
-      { dt: '可靠性', dd: '幂等键 · 不重复扣费 · 异步轮询 · 取消 · 登录免配置 / 本地优先。' },
+      { dt: t('siteB.caps.c2r1dt'), dd: t('siteB.caps.c2r1dd') },
+      { dt: t('siteB.caps.c2r2dt'), dd: t('siteB.caps.c2r2dd') },
     ],
   },
   {
-    n: '03 / DELIVERY',
-    title: '剪完、配完、导出',
-    desc: '生成 → 剪辑 → 成片，不再导出来回倒腾。三轨剪辑、字幕烧录可关、TTS 与音色克隆，导出预设就位。',
+    n: t('siteB.caps.c3n'),
+    title: t('siteB.caps.c3t'),
+    desc: t('siteB.caps.c3d'),
     rows: [
-      { dt: '进度可见', dd: '可取消、可重试；导出历史与失败原因，不抛栈。' },
-      { dt: '规格受控', dd: '抖音竖版 / YouTube 1080p 预设，2K / 60fps / 自定义码率。' },
+      { dt: t('siteB.caps.c3r1dt'), dd: t('siteB.caps.c3r1dd') },
+      { dt: t('siteB.caps.c3r2dt'), dd: t('siteB.caps.c3r2dd') },
     ],
   },
-]
+])
 
-const audiences = [
-  { title: '短剧团队', desc: '多集、多角色、强一致性。把跨集返工压到最低，让每一集都接得住上一集。', tag: '系列短剧 / 漫剧' },
-  { title: '品牌与广告', desc: '同一产品、同一人物快速出多版创意；改文案不用重拍，换尺寸不用重做。', tag: '多版本投放' },
-  { title: 'MCN 与工作室', desc: '模板化产线、批量任务、成本可核算。把成熟的一条产线复制给每个小组。', tag: '批量交付' },
-  { title: '独立创作者', desc: '一个人也能跑完剧本到成片。没有团队，也能有稳定的产出节奏。', tag: '个人 IP' },
-]
+const audiences = computed(() => [
+  { title: t('siteB.audience.a1t'), desc: t('siteB.audience.a1d'), tag: t('siteB.audience.a1tag') },
+  { title: t('siteB.audience.a2t'), desc: t('siteB.audience.a2d'), tag: t('siteB.audience.a2tag') },
+  { title: t('siteB.audience.a3t'), desc: t('siteB.audience.a3d'), tag: t('siteB.audience.a3tag') },
+  { title: t('siteB.audience.a4t'), desc: t('siteB.audience.a4d'), tag: t('siteB.audience.a4tag') },
+])
 
-const startSteps = [
-  { n: 'STEP 01', title: '安装并登录', desc: '在 DSH 桌面端安装三视创作插件，登录后按提示配置模型服务。' },
-  { n: 'STEP 02', title: '导入剧本', desc: '粘贴或导入剧本，设定集数、每集段数与目标时长。' },
-  { n: 'STEP 03', title: '拆分镜并生成', desc: '一键拆成集、分段、分镜；确认实体提示词后逐镜生成。' },
-  { n: 'STEP 04', title: '时间轴出片', desc: '剪辑、字幕、配音，选好规格直接导出成片。' },
-]
+const startSteps = computed(() => [
+  { n: 'STEP 01', title: t('siteB.steps.s1t'), desc: t('siteB.steps.s1d') },
+  { n: 'STEP 02', title: t('siteB.steps.s2t'), desc: t('siteB.steps.s2d') },
+  { n: 'STEP 03', title: t('siteB.steps.s3t'), desc: t('siteB.steps.s3d') },
+  { n: 'STEP 04', title: t('siteB.steps.s4t'), desc: t('siteB.steps.s4d') },
+])
 
-const faqs = [
-  {
-    q: '和直接用各家模型网页版有什么区别？',
-    a: '网页版解决“生成一次”，这里解决“生成一百次还能对齐”。区别在三处：角色与场景是项目资源而非每次重写的描述；每一镜的提示词、模型与产物都写回同一个项目；剪辑、字幕与导出在同一处完成，不需要跨软件搬运和二次对账。',
-  },
-  {
-    q: '支持哪些模型？可以自带密钥吗？',
-    a: '已接入四家服务商：Threevideo（聚合器 · 默认）、万象 wanx（阿里云百炼）、MiniMax（官方平台）、Seedance 2.5（火山引擎 Ark）。覆盖文生图 / 图生图（最多 8 张参考图）、文生视频 / 图生视频（首尾帧驱动）与视频编辑。按家族自动路由，聚合器兜底；支持登录免配置，换模型不需要重做角色与场景资源。',
-  },
-  {
-    q: '我的素材会被上传吗？',
-    a: '项目与素材默认保存在本机。只有在你发起生成时，才会把该次任务必要的输入（提示词、参考图等）发送给所选服务商。诊断日志不含提示词与绝对路径。',
-  },
-  {
-    q: '生成失败会重复扣费吗？',
-    a: '不会。提交超时只按 request_id 反查结果；一旦拿到任务 ID，不再重提同样的任务。可重试错误使用退避重试，鉴权、配额、网络等错误会直接报出，不伪装成一次成功。',
-  },
-  {
-    q: '需要会剪辑吗？',
-    a: '不需要。时间轴按镜头顺序排列，支持分割、复制、裁剪、自动接续与字幕断行；选好竖屏或横屏预设即可导出。会剪辑的人也可以用三轨时间轴做精修，并用预设固定导出规格。',
-  },
-  {
-    q: '能导出什么规格？',
-    a: 'MP4。分辨率、帧率（24 / 25 / 30 / 60）、画面比例与码率均可设定并保存为预设，字幕可选烧录或归一化音量。导出进度可见、可取消；失败保留原因并可重试。',
-  },
-  {
-    q: '能导入已有的工作流吗？',
-    a: '可以。兼容常见 UI 格式（nodes + links，LiblibAI 导出同构）与 API 格式（class_type + inputs），也支持本产品的项目包。无法映射的节点会保留为外部节点：看得见、导得回。',
-  },
-]
+const faqs = computed(() => [
+  { q: t('siteB.faq.q1'), a: t('siteB.faq.a1') },
+  { q: t('siteB.faq.q2'), a: t('siteB.faq.a2') },
+  { q: t('siteB.faq.q3'), a: t('siteB.faq.a3') },
+  { q: t('siteB.faq.q4'), a: t('siteB.faq.a4') },
+  { q: t('siteB.faq.q5'), a: t('siteB.faq.a5') },
+  { q: t('siteB.faq.q6'), a: t('siteB.faq.a6') },
+  { q: t('siteB.faq.q7'), a: t('siteB.faq.a7') },
+  { q: t('siteB.faq.q8'), a: t('siteB.faq.a8') },
+])
 
 useSEO({
-  title: computed(() => `${siteName.value} - AI 原生影视创作工作台`),
-  description: computed(() => `${siteName.value} 是 AI 原生影视创作工作台：让每个团队都拥有自己的 AI 制片厂。从一句剧本，到一部可交付的短剧；剧本、分镜、生成、配音、剪辑、成片，一个工作台完成。`),
-  keywords: 'AI 制片厂,AI 短剧,剧本生成,分镜生成,AI 生图,AI 生视频,时间轴剪辑,AI 影视创作',
+  title: computed(() => t('siteB.seo.title')),
+  description: computed(() => t('siteB.seo.description')),
+  keywords: computed(() => t('siteB.seo.keywords')),
   ogType: 'website',
-  ogSiteName: siteName,
+  ogSiteName: computed(() => t('siteB.seo.ogSiteName')),
 })
 
 onMounted(() => {
@@ -631,7 +678,7 @@ function initReveal() {
   if (typeof IntersectionObserver === 'undefined') return
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
   const targets = document.querySelectorAll<HTMLElement>(
-    '.tv .sec-head, .tv .why-list, .tv .why-quote, .tv .showcase-frame, .tv .out-grid, .tv .flow, .tv .flow-caps, .tv .mode, .tv .base-row, .tv .bento, .tv .table-wrap, .tv .cta-band-inner, .tv .aud, .tv .steps, .tv .faq-grid',
+    '.tv .sec-head, .tv .why-list, .tv .why-quote, .tv .showcase-frame, .tv .out-grid, .tv .flow, .tv .flow-caps, .tv .mode, .tv .base-row, .tv .bento, .tv .table-wrap, .tv .open-board, .tv .cta-band-inner, .tv .aud, .tv .steps, .tv .faq-grid',
   )
   revealObserver = new IntersectionObserver(
     (entries) => {
@@ -871,7 +918,7 @@ function initReveal() {
 
 .nav-links {
   display: flex;
-  gap: 30px;
+  gap: 24px;
   font-size: 15.5px;
   color: var(--muted);
 }
@@ -1380,6 +1427,48 @@ function initReveal() {
   justify-content: center;
 }
 
+/* 首屏信任徽标：开源 / 免费，紧贴主 CTA */
+.hero-copy .hero-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.hero-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: rgba(var(--bg-rgb), 0.42);
+  backdrop-filter: blur(10px);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
+  transition: transform 0.25s var(--ease), border-color 0.25s, background 0.25s, color 0.25s;
+}
+
+.hero-flag b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.hero-flag svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent2);
+}
+
+.hero-flag:hover {
+  transform: translateY(-2px);
+  color: var(--ink);
+  border-color: rgba(var(--accent2-rgb), 0.55);
+  background: rgba(var(--accent2-rgb), 0.1);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1437,11 +1526,11 @@ function initReveal() {
   box-shadow: 0 14px 34px rgba(var(--bg-rgb), 0.4);
 }
 
-.hero-facts {
+.hero-copy .hero-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 0;
-  margin-top: 56px;
+  margin-top: 40px;
   padding-top: 26px;
   border-top: 1px solid var(--rule);
   max-width: 780px;
@@ -2277,6 +2366,308 @@ function initReveal() {
   font-size: 12px;
 }
 
+/* ---------- open source & free ---------- */
+.open {
+  background:
+    radial-gradient(70% 55% at 8% 0%, rgba(var(--accent2-rgb), 0.07), transparent 60%),
+    var(--bg);
+}
+
+.open .sec-head h2 em.em-teal {
+  color: var(--accent2);
+}
+
+.open-board {
+  display: grid;
+  grid-template-columns: 1.04fr 0.96fr;
+  border: 1px solid var(--rule-strong);
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--bg2);
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.32);
+}
+
+.open-panel {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(34px, 4.2vw, 56px);
+}
+
+.open-panel > *:not(.open-ghost) {
+  position: relative;
+  z-index: 1;
+}
+
+.open-panel + .open-panel {
+  border-left: 1px solid var(--rule);
+}
+
+.open-panel > .kicker {
+  font-size: 13px;
+  letter-spacing: 0.2em;
+}
+
+.open-source {
+  background:
+    radial-gradient(85% 70% at 100% 0%, rgba(var(--accent2-rgb), 0.13), transparent 62%),
+    linear-gradient(160deg, rgba(var(--accent-rgb), 0.09), transparent 55%);
+}
+
+/* 免费面板：全页唯一的大面积高饱和色块，作为本段的视觉锚点 */
+.open-free {
+  --free-ink: var(--on-accent);
+  --free-muted: rgba(4, 18, 26, 0.74);
+  --free-line: rgba(4, 18, 26, 0.18);
+  color: var(--free-ink);
+  background:
+    radial-gradient(90% 80% at 100% 100%, rgba(255, 255, 255, 0.22), transparent 55%),
+    linear-gradient(135deg, var(--accent), var(--accent2));
+}
+
+.tv[data-theme='light'] .open-free {
+  --free-ink: #ffffff;
+  --free-muted: rgba(255, 255, 255, 0.86);
+  --free-line: rgba(255, 255, 255, 0.26);
+  background:
+    radial-gradient(90% 80% at 100% 100%, rgba(255, 255, 255, 0.2), transparent 55%),
+    linear-gradient(135deg, #2458e6, #0a8a7a);
+}
+
+.open-panel h3 {
+  margin-top: 20px;
+  font-size: clamp(25px, 2.4vw, 34px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.open-panel > p:not(.kicker) {
+  margin-top: 16px;
+  font-size: 17px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+.open-free > p:not(.kicker) {
+  color: var(--free-muted);
+}
+
+.open-free .kicker,
+.open-free h3 {
+  color: var(--free-ink);
+}
+
+.open-free .kicker::before {
+  background: var(--free-ink);
+  opacity: 0.65;
+}
+
+.open-ghost {
+  position: absolute;
+  right: -0.04em;
+  bottom: -0.24em;
+  z-index: 0;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: clamp(170px, 19vw, 250px);
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(var(--accent-rgb), 0.26);
+  pointer-events: none;
+  user-select: none;
+}
+
+.open-free .open-ghost {
+  -webkit-text-stroke-color: rgba(4, 18, 26, 0.16);
+}
+
+.tv[data-theme='light'] .open-free .open-ghost {
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.24);
+}
+
+.repo-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 26px;
+  padding: 13px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: rgba(var(--bg-rgb), 0.72);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.repo-dots {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+}
+
+.repo-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rule-strong);
+}
+
+.repo-bar code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.repo-license {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid rgba(var(--accent2-rgb), 0.45);
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--accent2);
+}
+
+.free-zero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 26px;
+  padding: 18px 22px;
+  border: 1px solid var(--free-line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.free-zero b {
+  flex: none;
+  font-family: var(--font-serif);
+  font-size: clamp(50px, 5.4vw, 74px);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: var(--free-ink);
+}
+
+.free-zero div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.free-zero strong {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--free-ink);
+}
+
+.free-zero span {
+  font-size: 14px;
+  color: var(--free-muted);
+}
+
+.open-panel .open-points {
+  margin-top: 26px;
+  border-top: 1px solid var(--rule);
+}
+
+.open-points li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 18px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.open-points b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.open-free .open-points {
+  border-top-color: var(--free-line);
+}
+
+.open-free .open-points li {
+  border-bottom-color: var(--free-line);
+  color: var(--free-muted);
+}
+
+.open-free .open-points b {
+  color: var(--free-ink);
+}
+
+.open-foot {
+  margin-top: auto;
+  padding-top: 30px;
+}
+
+.open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--surface-1);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  transition: transform 0.25s var(--ease), border-color 0.25s, background 0.25s;
+}
+
+.open-link:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--accent-rgb), 0.6);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.open-free .open-link {
+  border-color: rgba(4, 18, 26, 0.4);
+  background: rgba(4, 18, 26, 0.92);
+  color: #ffffff;
+}
+
+.open-free .open-link:hover {
+  border-color: rgba(4, 18, 26, 0.7);
+  background: rgba(4, 18, 26, 1);
+}
+
+.tv[data-theme='light'] .open-free .open-link {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: #ffffff;
+  color: #0b3a6b;
+}
+
+.tv[data-theme='light'] .open-free .open-link:hover {
+  background: #f1f6ff;
+}
+
+.open-fineprint {
+  margin-top: 22px;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--dim);
+}
+
+.open-fineprint a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.open-fineprint a:hover {
+  color: var(--ink);
+}
+
 /* ---------- cta band ---------- */
 .cta-band {
   padding: 110px 0;
@@ -2655,10 +3046,13 @@ function initReveal() {
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .nav-links {
     display: none;
   }
+}
+
+@media (max-width: 960px) {
   .hero {
     min-height: 86vh;
   }
@@ -2714,6 +3108,16 @@ function initReveal() {
   }
   .bento-card.wide {
     grid-row: auto;
+  }
+  .open-board {
+    grid-template-columns: 1fr;
+  }
+  .open-panel + .open-panel {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .open-ghost {
+    font-size: 190px;
   }
   .steps,
   .base-row {
@@ -2835,6 +3239,19 @@ function initReveal() {
   .bento-card,
   .aud-card {
     padding: 30px 24px;
+  }
+  .open-panel {
+    padding: 30px 22px;
+  }
+  .open-board {
+    border-radius: 20px;
+  }
+  .open-points li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .open-ghost {
+    font-size: 150px;
   }
   .cta-band-inner {
     border-radius: 20px;

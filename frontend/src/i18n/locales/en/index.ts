@@ -7,6 +7,7 @@ import channelMonitorV2 from './channelMonitorV2'
 import batchImage from './batchImage'
 import admin from './admin'
 import misc from './misc'
+import siteB from './siteB'
 
 export default {
   adminAccessKeys,
@@ -20,4 +21,5 @@ export default {
   // 不能直接用 `admin,` 覆盖，否则 common 里的 admin.* 键会丢失。
   admin: { ...common.admin, ...admin },
   ...misc,
+  siteB,
 }
