@@ -98,6 +98,32 @@ func RegistrationIPPrefixLike(prefix string) string {
 	}
 }
 
+// RegistrationIPPrefixExpression 把 CIDR 转成迁移 288 表达式索引使用的等值键与掩码位数。
+// /24 -> ("209.50.1", 24)，/16 -> ("209.50", 16)；非 IPv4 或非法掩码返回 ("", 0)。
+// 返回串必须与迁移 288 的两个表达式索引逐字对应：
+//
+//	/24: split_part(register_ip,'.',1)||'.'||split_part(register_ip,'.',2)||'.'||split_part(register_ip,'.',3)
+//	/16: split_part(register_ip,'.',1)||'.'||split_part(register_ip,'.',2)
+//
+// 为什么不用 LIKE：迁移 288 建的是表达式 B-tree 索引，只有查询里出现同样的表达式
+// 才会命中；register_ip LIKE '209.50.1.%' 用的是裸列，永远走不到该索引。等值匹配
+// 对参数化查询也稳定命中索引。
+func RegistrationIPPrefixExpression(prefix string) (string, int) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(prefix))
+	if err != nil || !p.Addr().Is4() {
+		return "", 0
+	}
+	parts := strings.Split(p.Addr().String(), ".")
+	switch p.Bits() {
+	case 24:
+		return parts[0] + "." + parts[1] + "." + parts[2], 24
+	case 16:
+		return parts[0] + "." + parts[1], 16
+	default:
+		return "", 0
+	}
+}
+
 // HashRegistrationCaptchaRef 把验证码引用压成不可逆摘要，快照不存明文 token。
 func HashRegistrationCaptchaRef(parts ...string) string {
 	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))

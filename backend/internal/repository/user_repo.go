@@ -144,23 +144,40 @@ func (r *userRepository) ListUserIDsByRegisterIP(ctx context.Context, ip string,
 	return query.IDs(ctx)
 }
 
-const countUsersByRegisterIPPrefixSQL = `
+// 谓词必须与迁移 288 的表达式索引逐字一致（split_part 等值），否则索引失效退化为全表扫描。
+// register_ip LIKE '209.50.1.%' 用裸列，命中不了 (split_part(...)||...) 表达式索引；
+// 参数化 LIKE 在 PostgreSQL generic plan 下还可能不走索引，故一律用等值表达式。
+// 部分索引条件 `register_ip <> ” AND register_ip NOT LIKE '%:%'` 已由 WHERE 覆盖。
+const countUsersByRegisterIPPrefix24SQL = `
 SELECT COUNT(*) FROM users
 WHERE register_ip <> ''
   AND register_ip NOT LIKE '%:%'
-  AND register_ip LIKE $1
+  AND (split_part(register_ip, '.', 1) || '.' || split_part(register_ip, '.', 2) || '.' || split_part(register_ip, '.', 3)) = $1
+  AND deleted_at IS NULL
+  AND created_at >= $2
+`
+
+const countUsersByRegisterIPPrefix16SQL = `
+SELECT COUNT(*) FROM users
+WHERE register_ip <> ''
+  AND register_ip NOT LIKE '%:%'
+  AND (split_part(register_ip, '.', 1) || '.' || split_part(register_ip, '.', 2)) = $1
   AND deleted_at IS NULL
   AND created_at >= $2
 `
 
 // CountUsersByRegisterIPPrefix 统计同一 IPv4 网段在 since 之后创建的未删除用户。
-// prefix 由 service.RegistrationIPPrefix 生成 CIDR；SQL 侧只接受 IPv4 LIKE 前缀。
+// prefix 由 service.RegistrationIPPrefix 生成 CIDR；按掩码位数选用对应的表达式索引。
 func (r *userRepository) CountUsersByRegisterIPPrefix(ctx context.Context, prefix string, since time.Time) (int, error) {
-	like := service.RegistrationIPPrefixLike(prefix)
-	if r.sql == nil || like == "" {
+	value, bits := service.RegistrationIPPrefixExpression(prefix)
+	query := countUsersByRegisterIPPrefix24SQL
+	if bits == 16 {
+		query = countUsersByRegisterIPPrefix16SQL
+	}
+	if r.sql == nil || value == "" {
 		return 0, nil
 	}
-	rows, err := r.sql.QueryContext(ctx, countUsersByRegisterIPPrefixSQL, like, since)
+	rows, err := r.sql.QueryContext(ctx, query, value, since)
 	if err != nil {
 		return 0, err
 	}
@@ -178,11 +195,22 @@ func (r *userRepository) CountUsersByRegisterIPPrefix(ctx context.Context, prefi
 	return count, rows.Err()
 }
 
-const listUserIDsByRegisterIPPrefixSQL = `
+// 与 count 侧同理：谓词必须与迁移 288 表达式索引一致，避免团伙回溯全表扫描。
+const listUserIDsByRegisterIPPrefix24SQL = `
 SELECT id FROM users
 WHERE register_ip <> ''
   AND register_ip NOT LIKE '%:%'
-  AND register_ip LIKE $1
+  AND (split_part(register_ip, '.', 1) || '.' || split_part(register_ip, '.', 2) || '.' || split_part(register_ip, '.', 3)) = $1
+  AND deleted_at IS NULL
+  AND created_at >= $2
+ORDER BY id
+`
+
+const listUserIDsByRegisterIPPrefix16SQL = `
+SELECT id FROM users
+WHERE register_ip <> ''
+  AND register_ip NOT LIKE '%:%'
+  AND (split_part(register_ip, '.', 1) || '.' || split_part(register_ip, '.', 2)) = $1
   AND deleted_at IS NULL
   AND created_at >= $2
 ORDER BY id
@@ -190,11 +218,15 @@ ORDER BY id
 
 // ListUserIDsByRegisterIPPrefix 返回同一 IPv4 网段在 since 之后关联的用户 ID。
 func (r *userRepository) ListUserIDsByRegisterIPPrefix(ctx context.Context, prefix string, since time.Time) ([]int64, error) {
-	like := service.RegistrationIPPrefixLike(prefix)
-	if r.sql == nil || like == "" {
+	value, bits := service.RegistrationIPPrefixExpression(prefix)
+	query := listUserIDsByRegisterIPPrefix24SQL
+	if bits == 16 {
+		query = listUserIDsByRegisterIPPrefix16SQL
+	}
+	if r.sql == nil || value == "" {
 		return nil, nil
 	}
-	rows, err := r.sql.QueryContext(ctx, listUserIDsByRegisterIPPrefixSQL, like, since)
+	rows, err := r.sql.QueryContext(ctx, query, value, since)
 	if err != nil {
 		return nil, err
 	}

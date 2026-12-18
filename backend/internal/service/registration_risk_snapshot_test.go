@@ -21,6 +21,29 @@ func TestRegistrationIPPrefixLike(t *testing.T) {
 	require.Empty(t, RegistrationIPPrefixLike("2001:db8::/48"))
 }
 
+func TestRegistrationIPPrefixExpression(t *testing.T) {
+	// 等值串必须与迁移 288 的 split_part 表达式索引口径逐字一致。
+	value, bits := RegistrationIPPrefixExpression("209.50.1.0/24")
+	require.Equal(t, "209.50.1", value)
+	require.Equal(t, 24, bits)
+
+	value, bits = RegistrationIPPrefixExpression("209.50.0.0/16")
+	require.Equal(t, "209.50", value)
+	require.Equal(t, 16, bits)
+
+	// IPv6 与非法输入不走网段聚合，返回空值让仓储侧跳过查询（fail-open）。
+	value, bits = RegistrationIPPrefixExpression("2001:db8::/48")
+	require.Empty(t, value)
+	require.Zero(t, bits)
+	value, bits = RegistrationIPPrefixExpression("not-a-cidr")
+	require.Empty(t, value)
+	require.Zero(t, bits)
+	// /8 等非目标掩码不生成表达式，避免与索引口径不符。
+	value, bits = RegistrationIPPrefixExpression("10.0.0.0/8")
+	require.Empty(t, value)
+	require.Zero(t, bits)
+}
+
 func TestShouldBlockRegistrationRiskFirstUse(t *testing.T) {
 	snapshot := &RegistrationRiskSnapshot{
 		Prefix24:      "209.50.1.0/24",
