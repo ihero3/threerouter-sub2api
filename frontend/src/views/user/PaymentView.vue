@@ -700,7 +700,8 @@ function formatSelectedPaymentAmount(value: number): string {
 }
 
 function formatSelectedSubscriptionPaymentAmount(value: number): string {
-  return formatSelectedPaymentAmount(usdToGatewayAmount(value, selectedCurrency.value))
+  // CNY 站点价格数字直接是人民币；USD 站点用 CNY 网关时才按汇率换算。
+  return formatSelectedPaymentAmount(billingIsCNY.value ? roundPaymentAmount(value, selectedCurrency.value) : usdToGatewayAmount(value, selectedCurrency.value))
 }
 
 // 支付方式在网关侧的结算币种（限额、换算均以此币种为准）。
@@ -742,9 +743,9 @@ const rechargePaymentAmount = computed(() =>
 const showExchangeRate = computed(() => !billingIsCNY.value && effectiveUsdToCnyRate.value > 0 && selectedCurrency.value === 'CNY')
 
 function formatBillingLimit(usd: number): string {
-  if (!billingIsCNY.value || effectiveUsdToCnyRate.value <= 0) {
-    return formatPaymentAmount(usd, 'USD', localeCode.value)
-  }
+  // CNY 站点额度数字本身就是人民币，不再乘汇率。
+  if (billingIsCNY.value) return formatPaymentAmount(usd, 'CNY', localeCode.value)
+  if (effectiveUsdToCnyRate.value <= 0) return formatPaymentAmount(usd, 'USD', localeCode.value)
   return formatPaymentAmount(usd * effectiveUsdToCnyRate.value, 'CNY', localeCode.value)
 }
 const feeAmount = computed(() =>
@@ -791,7 +792,7 @@ const canSubmit = computed(() =>
 
 const subPaymentAmount = computed(() => {
   const price = selectedPlan.value?.price ?? 0
-  return usdToGatewayAmount(price, selectedCurrency.value)
+  return billingIsCNY.value ? roundPaymentAmount(price, selectedCurrency.value) : usdToGatewayAmount(price, selectedCurrency.value)
 })
 
 const subFeeAmount = computed(() => {
@@ -805,7 +806,7 @@ const subTotalAmount = computed(() => {
 })
 
 function subscriptionTotalAmountForCurrency(value: number, currency: string): number {
-  const paymentAmount = usdToGatewayAmount(value, currency)
+  const paymentAmount = billingIsCNY.value ? roundPaymentAmount(value, currency) : usdToGatewayAmount(value, currency)
   if (feeRate.value <= 0 || paymentAmount <= 0) return paymentAmount
   const fee = ceilPaymentAmount((paymentAmount * feeRate.value) / 100, currency)
   return roundPaymentAmount(paymentAmount + fee, currency)

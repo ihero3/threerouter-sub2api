@@ -48,7 +48,7 @@ func (s *billingCurrencySettingRepoStub) Delete(_ context.Context, key string) e
 	return nil
 }
 
-func TestBillingCurrencyCNYSiteRejectsOneToOneRate(t *testing.T) {
+func TestBillingCurrencyCNYSiteUsesDirectCNYPrices(t *testing.T) {
 	svc := NewSettingService(&billingCurrencySettingRepoStub{values: map[string]string{
 		SettingKeyActiveSite:            "site_b",
 		SettingKeySiteProfiles:          `{"site_b":{"name":"ThreeVideo"}}`,
@@ -57,8 +57,8 @@ func TestBillingCurrencyCNYSiteRejectsOneToOneRate(t *testing.T) {
 
 	got := svc.BillingCurrency(context.Background())
 	require.Equal(t, BalanceCurrencyCNY, got.Code)
-	require.Equal(t, defaultUSDToCNYRate, got.Rate)
-	require.InDelta(t, 7.2, got.USDToUserCurrency(1), 1e-9)
+	require.Equal(t, float64(1), got.Rate)
+	require.InDelta(t, 0.2613, got.USDToUserCurrency(0.2613), 1e-9, "CNY 站点价格数字直接是人民币，不再乘汇率")
 }
 
 func TestBillingCurrencyUSDSiteKeepsHistory(t *testing.T) {
@@ -74,17 +74,34 @@ func TestBillingCurrencyUSDSiteKeepsHistory(t *testing.T) {
 	require.InDelta(t, 0.1, got.USDToUserCurrency(0.1), 1e-9)
 }
 
-func TestUsageBillingCommandConvertsBalanceCostOnly(t *testing.T) {
+func TestUsageBillingCommandUsesDirectSiteCurrencyForAllQuotas(t *testing.T) {
 	p := &postUsageBillingParams{
-		Cost:            &CostBreakdown{TotalCost: 0.1, ActualCost: 0.1},
-		User:            &User{ID: 1},
-		APIKey:          &APIKey{ID: 2},
-		Account:         &Account{ID: 3},
-		BillingCurrency: BillingCurrency{Code: BalanceCurrencyCNY, Rate: 7.2},
+		Cost:          &CostBreakdown{TotalCost: 1.005, ActualCost: 1.3065},
+		User:          &User{ID: 1},
+		APIKey:        &APIKey{ID: 2, Quota: 100},
+		Account:       &Account{ID: 3},
+		APIKeyService: &apiKeyQuotaUpdaterStub{},
 	}
 
 	cmd := buildUsageBillingCommand("req-billing-currency", nil, p)
 	require.NotNil(t, cmd)
-	require.InDelta(t, 0.72, cmd.BalanceCost, 1e-9, "CNY 站点余额按汇率扣款")
-	require.Zero(t, cmd.SubscriptionCost, "订阅额度保持 USD 计量")
+	require.InDelta(t, 1.3065, cmd.BalanceCost, 1e-9, "价格数字直接是站点币种，余额不二次换算")
+	require.InDelta(t, 1.3065, cmd.APIKeyQuotaCost, 1e-9, "API Key 额度与余额同口径")
+	require.Zero(t, cmd.SubscriptionCost, "余额请求不占订阅额度")
+}
+
+func TestUsageBillingCommandUsesDirectCostForSubscriptionQuota(t *testing.T) {
+	p := &postUsageBillingParams{
+		Cost:               &CostBreakdown{TotalCost: 1.005, ActualCost: 1.3065},
+		User:               &User{ID: 1},
+		APIKey:             &APIKey{ID: 2, Quota: 100},
+		Account:            &Account{ID: 3},
+		Subscription:       &UserSubscription{ID: 4},
+		IsSubscriptionBill: true,
+	}
+
+	cmd := buildUsageBillingCommand("req-billing-currency-sub", nil, p)
+	require.NotNil(t, cmd)
+	require.InDelta(t, 1.3065, cmd.SubscriptionCost, 1e-9, "订阅额度不再保留 USD 内部口径")
+	require.Zero(t, cmd.BalanceCost, "订阅请求不扣余额")
 }

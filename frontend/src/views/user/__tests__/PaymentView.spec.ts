@@ -511,6 +511,10 @@ describe('PaymentView recharge rate preview', () => {
 })
 
 describe('PaymentView subscription confirmation amounts', () => {
+  afterEach(() => {
+    appStoreState.setPublicSettings(undefined)
+  })
+
   it('shows converted CNY pay amount using the subscription rate, not the balance multiplier', async () => {
     const wrapper = await mountSubscriptionConfirm({
       checkout: {
@@ -554,6 +558,25 @@ describe('PaymentView subscription confirmation amounts', () => {
     const text = wrapper.text()
     expect(text).toContain(formatPaymentAmount(71.93, 'CNY'))
     expect(text).not.toContain(formatPaymentAmount(9.99, 'CNY'))
+  })
+
+  it('keeps CNY-billed subscription prices as CNY without any rate conversion', async () => {
+    appStoreState.setPublicSettings({ balance_currency: 'CNY' })
+    const wrapper = await mountSubscriptionConfirm({
+      checkout: {
+        subscription_usd_to_cny_rate: 1,
+      },
+      method: {
+        currency: 'CNY',
+      },
+      plan: {
+        price: 9.99,
+      },
+    })
+
+    const text = wrapper.text()
+    expect(text).toContain(formatPaymentAmount(9.99, 'CNY'))
+    expect(text).not.toContain(formatPaymentAmount(71.93, 'CNY'))
   })
 
   it('keeps plan price when the subscription rate is not configured or payment currency is not CNY', async () => {

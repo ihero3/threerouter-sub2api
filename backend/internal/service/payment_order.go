@@ -658,12 +658,11 @@ func calculateCreateOrderPayAmount(limitAmount, feeRate float64, currency string
 	return payAmountStr, payAmount, nil
 }
 
-// paymentUSDToCNYRateForOrder 决定订单的 USD→CNY 换算开关。
-// CNY 记账站点的余额充值金额本身就是人民币，不能再乘一次汇率；
-// 订阅套餐价格仍按 USD 计价，CNY 网关收款时照常换算。
-func (s *PaymentService) paymentUSDToCNYRateForOrder(ctx context.Context, orderType string, configuredRate float64) float64 {
-	if orderType == payment.OrderTypeBalance && s != nil && s.configService != nil &&
-		s.configService.BillingCurrency(ctx).Code == BalanceCurrencyCNY {
+// paymentUSDToCNYRateForOrder 决定订单是否走 USD→CNY 网关换算。
+// CNY 记账站点价格数字直接是人民币（余额充值和订阅套餐都一样），一律不换算；
+// USD 站点使用 CNY 网关时仍按后台配置汇率换算。
+func (s *PaymentService) paymentUSDToCNYRateForOrder(ctx context.Context, _ string, configuredRate float64) float64 {
+	if s != nil && s.configService != nil && s.configService.BillingCurrency(ctx).Code == BalanceCurrencyCNY {
 		return 0
 	}
 	return configuredRate
@@ -673,8 +672,8 @@ func calculateCreateOrderPayAmountForOrderType(limitAmount, feeRate float64, cur
 	paymentAmount := limitAmount
 	switch orderType {
 	case payment.OrderTypeSubscription, payment.OrderTypeBalance:
-		// 订阅价格按 USD；USD 记账站点的余额充值也按 USD。
-		// CNY 记账站点的余额充值由 paymentUSDToCNYRateForOrder 传 0，保持金额原值。
+		// USD 站点价格按 USD，CNY 网关按汇率换算；CNY 站点价格数字本身就是人民币，
+		// paymentUSDToCNYRateForOrder 传 0，保持金额原值。
 		paymentAmount = calculateGatewayBaseAmountFromUSD(limitAmount, usdToCnyRate, currency)
 	}
 	return calculateCreateOrderPayAmount(paymentAmount, feeRate, currency)

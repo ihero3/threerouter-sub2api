@@ -264,6 +264,23 @@ func TestCalculateCreateOrderPayAmountForSubscriptionKeepsDirectPriceWhenRateDis
 	}
 }
 
+// CNY 站点价格数字直接是人民币：订阅套餐也不再乘汇率。
+func TestPaymentUSDToCNYRateForOrderCNYSiteDisablesAllConversion(t *testing.T) {
+	t.Parallel()
+
+	svc := &PaymentService{configService: NewPaymentConfigService(nil, &billingCurrencySettingRepoStub{values: map[string]string{
+		SettingKeyActiveSite:   "site_b",
+		SettingKeySiteProfiles: `{"site_b":{"name":"ThreeVideo"}}`,
+	}}, nil)}
+
+	if got := svc.paymentUSDToCNYRateForOrder(context.Background(), payment.OrderTypeSubscription, 7.2); got != 0 {
+		t.Fatalf("CNY 站点订阅换算未关闭: %v", got)
+	}
+	if got := svc.paymentUSDToCNYRateForOrder(context.Background(), payment.OrderTypeBalance, 7.2); got != 0 {
+		t.Fatalf("CNY 站点余额换算未关闭: %v", got)
+	}
+}
+
 // 生产曾把 SUBSCRIPTION_USD_TO_CNY_RATE 配成 1，继续 1:1 收 CNY 会让平台亏掉汇率。
 // 与 BillingCurrency / 前端展示口径一致，改用安全默认汇率。
 func TestCalculateCreateOrderPayAmountForSubscriptionRejectsOneToOneRate(t *testing.T) {

@@ -218,14 +218,14 @@ func NewPaymentConfigService(entClient *dbent.Client, settingRepo SettingReposit
 	return &PaymentConfigService{entClient: entClient, settingRepo: settingRepo, encryptionKey: encryptionKey}
 }
 
-// BillingCurrency 返回当前站点的用户记账币种与换算汇率。
-// 用于区分「余额充值金额已是 CNY」与「订阅套餐价格仍是 USD」两种口径。
+// BillingCurrency 返回当前站点的用户记账币种。
+// CNY 站点价格数字直接是人民币，不读 SUBSCRIPTION_USD_TO_CNY_RATE，也不换算。
 func (s *PaymentConfigService) BillingCurrency(ctx context.Context) BillingCurrency {
 	if s == nil || s.settingRepo == nil {
 		return BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
 	}
 	vals, err := s.settingRepo.GetMultiple(ctx, []string{
-		SettingKeyActiveSite, SettingKeySiteProfiles, SettingSubscriptionUSDToCNYRate,
+		SettingKeyActiveSite, SettingKeySiteProfiles,
 	})
 	if err != nil {
 		return BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
@@ -236,11 +236,7 @@ func (s *PaymentConfigService) BillingCurrency(ctx context.Context) BillingCurre
 	if code != BalanceCurrencyCNY {
 		return BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
 	}
-	rate := normalizeSubscriptionUSDToCNYRate(pcParseFloat(vals[SettingSubscriptionUSDToCNYRate], defaultUSDToCNYRate))
-	if rate <= 1 {
-		rate = defaultUSDToCNYRate
-	}
-	return BillingCurrency{Code: BalanceCurrencyCNY, Rate: rate}
+	return BillingCurrency{Code: BalanceCurrencyCNY, Rate: 1}
 }
 
 // IsPaymentEnabled returns whether the payment system is enabled.

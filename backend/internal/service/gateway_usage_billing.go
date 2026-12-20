@@ -92,23 +92,6 @@ type postUsageBillingParams struct {
 	// path that records only API-key 5h/1d/7d window usage. It must not trigger
 	// balance, subscription, account, platform, or lifetime-key-quota effects.
 	SimpleModeKeyRateLimitOnly bool
-	// BillingCurrency 是当前站点面向用户的记账币种。零值保持历史 USD 口径，
-	// 由 applyUsageBilling 在真实扣费前填充；测试构造可省略。
-	BillingCurrency BillingCurrency
-}
-
-func (p *postUsageBillingParams) userCurrency() BillingCurrency {
-	if p == nil || p.BillingCurrency.Code == "" || p.BillingCurrency.Rate <= 0 {
-		return BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
-	}
-	return p.BillingCurrency
-}
-
-func billingCurrencyFromDeps(ctx context.Context, deps *billingDeps) BillingCurrency {
-	if deps == nil || deps.settingService == nil {
-		return BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
-	}
-	return deps.settingService.BillingCurrency(ctx)
 }
 
 var ErrSimpleModeKeyRateLimitBillingUnavailable = errors.New("simple mode api key rate-limit billing unavailable")
@@ -170,7 +153,6 @@ func postUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *bill
 	defer cancel()
 
 	cost := p.Cost
-	userCost := p.userCurrency().USDToUserCurrency(cost.ActualCost)
 
 	if p.IsSubscriptionBill {
 		// Subscription usage tracked by ActualCost so group rate multiplier
@@ -181,8 +163,8 @@ func postUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *bill
 			}
 		}
 	} else {
-		if userCost > 0 {
-			if err := deps.userRepo.DeductBalance(billingCtx, p.User.ID, userCost); err != nil {
+		if cost.ActualCost > 0 {
+			if err := deps.userRepo.DeductBalance(billingCtx, p.User.ID, cost.ActualCost); err != nil {
 				slog.Error("deduct balance failed", "user_id", p.User.ID, "error", err)
 			} else if deps.billingCacheService != nil {
 				if err := deps.billingCacheService.InvalidateUserBalance(billingCtx, p.User.ID); err != nil {
@@ -349,18 +331,13 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		return cmd
 	}
 
-	// Record subscription / balance cost using ActualCost so the group (and any
-	// user-specific) rate multiplier consumes subscription quota at the expected
-	// speed. TotalCost remains the raw (pre-multiplier) value; downstream guards
-	// on "> 0" still correctly skip free subscriptions (RateMultiplier == 0).
-	userCost := p.userCurrency().USDToUserCurrency(p.Cost.ActualCost)
+	// 价格数字已直接是站点币种（CNY 站点即人民币），订阅额度、API Key 配额、
+	// 账号配额、平台额度与余额扣费全部使用同一 ActualCost 口径，不再做汇率换算。
 	if p.IsSubscriptionBill && p.Subscription != nil && p.Cost.TotalCost > 0 {
 		cmd.SubscriptionID = &p.Subscription.ID
-		// 订阅额度是「USD 计量的 API 用量配额」，不是用户余额扣款；保持内部 USD
-		// 口径，避免把 group.DailyLimitUSD 等限额同时放大汇率后重复换算。
 		cmd.SubscriptionCost = p.Cost.ActualCost
-	} else if userCost > 0 {
-		cmd.BalanceCost = userCost
+	} else if p.Cost.ActualCost > 0 {
+		cmd.BalanceCost = p.Cost.ActualCost
 	}
 
 	if p.shouldDeductAPIKeyQuota() {
@@ -401,14 +378,10 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		return false, nil
 	}
 
-	if p.BillingCurrency.Code == "" {
-		p.BillingCurrency = billingCurrencyFromDeps(ctx, deps)
-	}
-	if usageLog != nil && p.Cost != nil && !p.IsSubscriptionBill {
-		// usage_logs.actual_cost 是「用户余额口径费用」：CNY 站点存换算后金额，
-		// total_cost / account_stats_cost 仍保留 USD 上游成本供对账。
-		// 订阅请求不扣用户余额，actual_cost 保持 USD 与订阅限额同口径。
-		usageLog.ActualCost = p.userCurrency().USDToUserCurrency(p.Cost.ActualCost)
+	if usageLog != nil && p.Cost != nil {
+		// 价格数字直接是站点币种：usage_logs.actual_cost 与订阅/API Key/账号配额
+		// 使用同一金额口径，CNY 站点不再把价格当美元后乘汇率。
+		usageLog.ActualCost = p.Cost.ActualCost
 	}
 
 	cmd := buildUsageBillingCommand(requestID, usageLog, p)
@@ -526,7 +499,7 @@ func balanceChargeFromResult(p *postUsageBillingParams, result *UsageBillingAppl
 	if p == nil || p.Cost == nil {
 		return 0
 	}
-	charge := p.userCurrency().USDToUserCurrency(p.Cost.ActualCost)
+	charge := p.Cost.ActualCost
 	if result != nil && result.DailyCreditCost > 0 {
 		charge -= result.DailyCreditCost
 	}
@@ -577,8 +550,7 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 			slog.Error("panic in notifyBalanceLow", "recover", r)
 		}
 	}()
-	userCost := p.userCurrency().USDToUserCurrency(p.Cost.ActualCost)
-	if p.IsSubscriptionBill || userCost <= 0 || p.User == nil || deps.balanceNotifyService == nil {
+	if p.IsSubscriptionBill || p.Cost.ActualCost <= 0 || p.User == nil || deps.balanceNotifyService == nil {
 		slog.Debug("notifyBalanceLow: skipped",
 			"is_subscription", p.IsSubscriptionBill,
 			"actual_cost", p.Cost.ActualCost,
@@ -681,7 +653,6 @@ type billingDeps struct {
 	deferredService       *DeferredService
 	balanceNotifyService  *BalanceNotifyService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
-	settingService        *SettingService
 	cfg                   *config.Config
 }
 
@@ -694,7 +665,6 @@ func (s *GatewayService) billingDeps() *billingDeps {
 		deferredService:       s.deferredService,
 		balanceNotifyService:  s.balanceNotifyService,
 		userPlatformQuotaRepo: s.userPlatformQuotaRepo,
-		settingService:        s.settingService,
 		cfg:                   s.cfg,
 	}
 }
