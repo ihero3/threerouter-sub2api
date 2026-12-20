@@ -222,7 +222,6 @@ export default {
     titleEm1: '开源',
     titleMid: '，上手',
     titleEm2: '免费',
-    titleTail: '',
     sub: '不是又一个闭源黑盒。三视创作基于 MIT 协议开源的 DeepSeek Harness 构建，核心插件同样开源；安装包免费下载，无订阅、无隐藏费用，按量计费。',
     ghostSrc: '源',
     ghostFree: '免',

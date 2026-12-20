@@ -308,7 +308,7 @@
         <div class="wrap">
           <header class="sec-head">
             <p class="kicker">{{ t('siteB.open.kicker') }}</p>
-            <h2>{{ t('siteB.open.titleA') }}<em>{{ t('siteB.open.titleEm1') }}</em>{{ t('siteB.open.titleMid') }}<em class="em-teal">{{ t('siteB.open.titleEm2') }}</em>{{ t('siteB.open.titleTail') }}</h2>
+            <h2>{{ t('siteB.open.titleA') }}<em>{{ t('siteB.open.titleEm1') }}</em>{{ t('siteB.open.titleMid') }}<em class="em-teal">{{ t('siteB.open.titleEm2') }}</em></h2>
             <p>{{ t('siteB.open.sub') }}</p>
           </header>
           <div class="open-board">
