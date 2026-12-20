@@ -94,15 +94,15 @@
                 </div>
                 <div v-if="discountAmount > 0" class="flex justify-between" data-testid="recharge-discount-row">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('payment.rechargeBonus.discountLabelWithPercent', { percent: formatRechargeBonusNumber(bonusQuote.percent) }) }}</span>
-                  <span class="font-medium text-red-600 dark:text-red-400">-{{ formatSelectedPaymentAmount(usdToGatewayAmount(discountAmount, selectedCurrency)) }}</span>
+                  <span class="font-medium text-red-600 dark:text-red-400">-{{ formatSelectedPaymentAmount(billingIsCNY ? roundPaymentAmount(discountAmount, selectedCurrency) : usdToGatewayAmount(discountAmount, selectedCurrency)) }}</span>
                 </div>
                 <template v-if="showExchangeRate">
                   <div class="flex justify-between">
                     <span class="text-gray-500 dark:text-gray-400">{{ t('payment.exchangeRate') }}</span>
-                    <span class="text-gray-900 dark:text-white">1 USD = {{ usdToCnyRate.toFixed(2) }} {{ selectedCurrency }}</span>
+                    <span class="text-gray-900 dark:text-white">1 USD = {{ effectiveUsdToCnyRate.toFixed(2) }} {{ selectedCurrency }}</span>
                   </div>
                   <p class="text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('payment.exchangeRatePreview', { rate: usdToCnyRate.toFixed(2), usd: formatPaymentAmount(payBaseAmount, 'USD', localeCode), cny: formatSelectedPaymentAmount(rechargePaymentAmount) }) }}
+                    {{ t('payment.exchangeRatePreview', { rate: effectiveUsdToCnyRate.toFixed(2), usd: formatPaymentAmount(payBaseAmount, 'USD', localeCode), cny: formatSelectedPaymentAmount(rechargePaymentAmount) }) }}
                   </p>
                 </template>
                 <div v-if="feeRate > 0" class="flex justify-between">
@@ -122,7 +122,7 @@
                   <span :class="bonusQuote.percent > 0 ? 'font-semibold text-gray-900 dark:text-white' : 'text-gray-900 dark:text-white'">{{ moneySymbol }}{{ creditedAmount.toFixed(2) }}</span>
                 </div>
                 <p v-if="balanceRechargeMultiplier !== 1" class="border-t border-gray-200 pt-2 text-xs text-gray-500 dark:border-dark-600 dark:text-gray-400">
-                  {{ t('payment.rechargeRatePreview', { currency: 'USD', usd: balanceRechargeMultiplier.toFixed(2) }) }}
+                  {{ t('payment.rechargeRatePreview', { currency: billingIsCNY ? 'CNY' : 'USD', usd: balanceRechargeMultiplier.toFixed(2) }) }}
                 </p>
               </div>
             </div>
@@ -189,15 +189,15 @@
                   </div>
                   <div v-if="selectedPlan.daily_limit_usd != null">
                     <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.dailyLimit') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ moneySymbol }}{{ selectedPlan.daily_limit_usd }}</div>
+                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ formatBillingLimit(selectedPlan.daily_limit_usd) }}</div>
                   </div>
                   <div v-if="selectedPlan.weekly_limit_usd != null">
                     <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.weeklyLimit') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ moneySymbol }}{{ selectedPlan.weekly_limit_usd }}</div>
+                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ formatBillingLimit(selectedPlan.weekly_limit_usd) }}</div>
                   </div>
                   <div v-if="selectedPlan.monthly_limit_usd != null">
                     <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.monthlyLimit') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ moneySymbol }}{{ selectedPlan.monthly_limit_usd }}</div>
+                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ formatBillingLimit(selectedPlan.monthly_limit_usd) }}</div>
                   </div>
                   <div v-if="selectedPlan.daily_limit_usd == null && selectedPlan.weekly_limit_usd == null && selectedPlan.monthly_limit_usd == null">
                     <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quota') }}</span>
@@ -357,7 +357,7 @@ import { hasWechatResumeQuery, parseWechatResumeRoute, stripWechatResumeQuery } 
 
 const i18n = useI18n()
 const { t } = i18n
-const { symbol: moneySymbol } = useMoney()
+const { currency: balanceCurrency, symbol: moneySymbol } = useMoney()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
@@ -612,6 +612,13 @@ const usdToCnyRate = computed(() => {
   const rate = checkout.value.subscription_usd_to_cny_rate
   return Number.isFinite(rate) && rate > 0 ? rate : 0
 })
+// 与后端 defaultUSDToCNYRate 对齐：0<rate<=1 的历史配置不能继续按 1:1 收款/展示。
+// rate=0 仍是「未配置」的存量 opt-in 状态，保持 price 直付，不在这里凭空换算。
+const effectiveUsdToCnyRate = computed(() => {
+  if (usdToCnyRate.value <= 0) return 0
+  return usdToCnyRate.value > 1 ? usdToCnyRate.value : 7.2
+})
+const billingIsCNY = computed(() => balanceCurrency.value === 'CNY')
 const rechargeBonusTiers = computed(() => normalizeRechargeBonusTiers(checkout.value.recharge_bonus_tiers))
 const rechargeBonusMode = computed(() => normalizeRechargeBonusMode(checkout.value.recharge_bonus_mode))
 
@@ -684,9 +691,8 @@ function ceilPaymentAmount(value: number, currency: string): number {
 // USD→网关币种换算：仅当配置了汇率（rate > 0）且网关币种为 CNY 时按汇率换算，
 // 其余情况（USD 直付 / 未配置汇率）保持原值，与后端 calculateGatewayBaseAmountFromUSD 严格镜像。
 function usdToGatewayAmount(value: number, currency: string): number {
-  const rate = usdToCnyRate.value
-  if (rate <= 0 || currency !== 'CNY') return roundPaymentAmount(value, currency)
-  return roundPaymentAmount(value * rate, currency)
+  if (currency !== 'CNY' || effectiveUsdToCnyRate.value <= 0) return roundPaymentAmount(value, currency)
+  return roundPaymentAmount(value * effectiveUsdToCnyRate.value, currency)
 }
 
 function formatSelectedPaymentAmount(value: number): string {
@@ -728,9 +734,19 @@ const methodOptions = computed<PaymentMethodOption[]>(() =>
 )
 
 const feeRate = computed(() => checkout.value?.recharge_fee_rate ?? 0)
-const rechargePaymentAmount = computed(() => usdToGatewayAmount(payBaseAmount.value, selectedCurrency.value))
-// 仅当充值订单确实按汇率换算为人民币时，展示汇率与换算公式（网关为 CNY 且已配置汇率）。
-const showExchangeRate = computed(() => usdToCnyRate.value > 0 && selectedCurrency.value === 'CNY')
+// CNY 记账站点的充值金额本身就是人民币，不再乘汇率；USD 站点保持历史换算。
+const rechargePaymentAmount = computed(() =>
+  billingIsCNY.value ? roundPaymentAmount(payBaseAmount.value, selectedCurrency.value) : usdToGatewayAmount(payBaseAmount.value, selectedCurrency.value)
+)
+// 汇率公式只给 USD 记账站点看；CNY 记账站点的充值页金额已是人民币。
+const showExchangeRate = computed(() => !billingIsCNY.value && effectiveUsdToCnyRate.value > 0 && selectedCurrency.value === 'CNY')
+
+function formatBillingLimit(usd: number): string {
+  if (!billingIsCNY.value || effectiveUsdToCnyRate.value <= 0) {
+    return formatPaymentAmount(usd, 'USD', localeCode.value)
+  }
+  return formatPaymentAmount(usd * effectiveUsdToCnyRate.value, 'CNY', localeCode.value)
+}
 const feeAmount = computed(() =>
   feeRate.value > 0 && rechargePaymentAmount.value > 0
     ? ceilPaymentAmount((rechargePaymentAmount.value * feeRate.value) / 100, selectedCurrency.value)
@@ -745,7 +761,7 @@ const showActualPay = computed(() => feeRate.value > 0 || discountAmount.value >
 
 // 充值订单在指定网关币种下的应付总额（换算后金额 + 手续费），用于限额校验，与后端 pay_amount 口径一致。
 function rechargeTotalAmountForCurrency(value: number, currency: string): number {
-  const paymentAmount = usdToGatewayAmount(value, currency)
+  const paymentAmount = billingIsCNY.value ? roundPaymentAmount(value, currency) : usdToGatewayAmount(value, currency)
   if (feeRate.value <= 0 || paymentAmount <= 0) return paymentAmount
   const fee = ceilPaymentAmount((paymentAmount * feeRate.value) / 100, currency)
   return roundPaymentAmount(paymentAmount + fee, currency)

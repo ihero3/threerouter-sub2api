@@ -9,6 +9,8 @@ import (
 
 // DailyCreditGrant 是「用户 + 运营日」的领取记录。
 // 同一运营日只领取一次，RemainingUSD 随网关按量计费递减，跨日自然作废。
+// 字段名沿用历史 AmountUSD/RemainingUSD，实际存储的是当前站点用户币种金额
+// （USD 站点=USD，CNY 站点=CNY）；计费命令里的 BalanceCost 已是同币种。
 type DailyCreditGrant struct {
 	Date         string     `json:"date"`
 	AmountUSD    float64    `json:"amount_usd"`
@@ -49,6 +51,8 @@ type PromotionDailyCreditStatus struct {
 	Claimed      bool       `json:"claimed"`
 	RemainingUSD float64    `json:"remaining_usd"`
 	ClaimedAt    *time.Time `json:"claimed_at,omitempty"`
+	// Currency 是 AmountUSD/RemainingUSD 当前实际使用的用户币种（USD / CNY）。
+	Currency string `json:"currency"`
 	// FreeAccessWindowActive 当前是否处于运营推广免限时段（token 小时限额 / 用户 RPM / 用户并发均放开）。
 	FreeAccessWindowActive bool `json:"free_access_window_active"`
 }
@@ -72,11 +76,16 @@ func (s *promotionDailyCreditService) Status(ctx context.Context, userID int64) 
 	if s != nil && s.settings != nil {
 		cfg = s.settings.GetPromotionDailyCreditSettingsCached(ctx)
 	}
+	currency := BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
+	if s != nil && s.settings != nil {
+		currency = s.settings.BillingCurrency(ctx)
+	}
 	status := PromotionDailyCreditStatus{
 		Enabled:   cfg.Enabled,
-		AmountUSD: cfg.AmountUSD,
+		AmountUSD: currency.USDToUserCurrency(cfg.AmountUSD),
 		Timezone:  cfg.Timezone,
 		GrantDate: PromotionDailyCreditToday(cfg),
+		Currency:  currency.Code,
 	}
 	if s != nil && s.settings != nil {
 		status.FreeAccessWindowActive = s.settings.IsPromotionFreeAccessWindowActive(ctx)
@@ -114,8 +123,12 @@ func (s *promotionDailyCreditService) Claim(ctx context.Context, userID int64) (
 	if s == nil || s.repo == nil || userID <= 0 {
 		return PromotionDailyCreditStatus{Enabled: true, Timezone: cfg.Timezone}, nil
 	}
+	currency := BillingCurrency{Code: BalanceCurrencyUSD, Rate: 1}
+	if s.settings != nil {
+		currency = s.settings.BillingCurrency(ctx)
+	}
 	grantDate := PromotionDailyCreditToday(cfg)
-	grant, err := s.repo.ClaimGrant(ctx, userID, grantDate, cfg.AmountUSD)
+	grant, err := s.repo.ClaimGrant(ctx, userID, grantDate, currency.USDToUserCurrency(cfg.AmountUSD))
 	if err != nil {
 		return PromotionDailyCreditStatus{Enabled: true, Timezone: cfg.Timezone, GrantDate: grantDate}, err
 	}
@@ -131,6 +144,7 @@ func (s *promotionDailyCreditService) Claim(ctx context.Context, userID int64) (
 		Claimed:      true,
 		RemainingUSD: grant.RemainingUSD,
 		ClaimedAt:    grant.ClaimedAt,
+		Currency:     currency.Code,
 	}
 	return status, nil
 }

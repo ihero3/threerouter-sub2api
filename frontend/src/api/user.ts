@@ -203,6 +203,8 @@ export interface PromotionDailyCreditStatus {
   claimed: boolean
   remaining_usd: number
   claimed_at?: string | null
+  /** amount_usd / remaining_usd 当前实际使用的用户币种（USD / CNY） */
+  currency?: string
   /** 当前是否处于运营推广免限时段 */
   free_access_window_active?: boolean
 }

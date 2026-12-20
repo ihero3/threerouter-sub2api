@@ -424,7 +424,7 @@ export default {
     amountTooLow: 'Minimum amount is {min}',
     amountTooHigh: 'Maximum amount is {max}',
     amountNoMethod: 'No payment method available for this amount',
-    rechargeRatePreview: 'Current rate: 1 {currency} = {usd} USD',
+    rechargeRatePreview: 'Current rate: 1 {currency} = {usd} {currency}',
     exchangeRate: 'Exchange Rate',
     exchangeRatePreview: 'Payment amount = recharge amount × rate: {usd} × {rate} = {cny}',
     refundReason: 'Refund Reason',

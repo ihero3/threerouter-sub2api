@@ -15,8 +15,8 @@
             <p class="text-sm text-gray-600 dark:text-gray-300">
               {{
                 dailyCredit.claimed
-                  ? t('dashboard.dailyCredit.claimed', { amount: formatUSD(dailyCredit.remaining_usd) })
-                  : t('dashboard.dailyCredit.available', { amount: formatUSD(dailyCredit.amount_usd) })
+                  ? t('dashboard.dailyCredit.claimed', { amount: formatCredit(dailyCredit.remaining_usd) })
+                  : t('dashboard.dailyCredit.available', { amount: formatCredit(dailyCredit.amount_usd) })
               }}
             </p>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -75,6 +75,7 @@ import {
   type PromotionDailyCreditStatus,
 } from '@/api/user'
 import { formatDateLocalInput } from '@/utils/format'
+import { formatMoney } from '@/utils/money'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -95,7 +96,7 @@ const startDate = ref(formatDateLocalInput(new Date(Date.now() - 6 * 86400000)))
 const endDate = ref(formatDateLocalInput(new Date()))
 const granularity = ref('day')
 
-const formatUSD = (amount: number) => `$${Number(amount || 0).toFixed(2)}`
+const formatCredit = (amount: number) => formatMoney(amount, 2, dailyCredit.value?.currency || 'USD', 'en')
 
 const loadStats = async () => { loading.value = true; try { await authStore.refreshUser(); stats.value = await usageAPI.getDashboardStats() } catch (error) { console.error('Failed to load dashboard stats:', error) } finally { loading.value = false } }
 const loadCharts = async () => { loadingCharts.value = true; try { const res = await Promise.all([usageAPI.getDashboardTrend({ start_date: startDate.value, end_date: endDate.value, granularity: granularity.value as any }), usageAPI.getDashboardModels({ start_date: startDate.value, end_date: endDate.value })]); trendData.value = res[0].trend || []; modelStats.value = res[1].models || [] } catch (error) { console.error('Failed to load charts:', error) } finally { loadingCharts.value = false } }

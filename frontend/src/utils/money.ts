@@ -6,7 +6,7 @@
  *
  * 站点币种由后端 site_profiles.balance_currency 下发：
  *   - site_a（默认 / A 站）→ USD → 恒显示 $
- *   - site_b（B 站）→ CNY → 中文界面显示 ¥，英文界面仍显示 $（用户口径）
+ *   - site_b（B 站）→ CNY → 任何界面语言都显示 ¥，避免英文后台把人民币扣费误读成美元
  */
 export type BalanceCurrency = 'USD' | 'CNY'
 
@@ -15,9 +15,8 @@ export function normalizeBalanceCurrency(value?: string | null): BalanceCurrency
   return normalized === 'CNY' || normalized === 'RMB' ? 'CNY' : 'USD'
 }
 
-export function moneySymbol(currency?: string | null, locale?: string): string {
-  const isChinese = String(locale ?? '').toLowerCase().startsWith('zh')
-  return normalizeBalanceCurrency(currency) === 'CNY' && isChinese ? '¥' : '$'
+export function moneySymbol(currency?: string | null, _locale?: string): string {
+  return normalizeBalanceCurrency(currency) === 'CNY' ? '¥' : '$'
 }
 
 /** 金额格式化：只拼符号与原有精度，不分组、不换算，保持历史数值展示不变。 */

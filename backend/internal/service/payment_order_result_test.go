@@ -264,6 +264,20 @@ func TestCalculateCreateOrderPayAmountForSubscriptionKeepsDirectPriceWhenRateDis
 	}
 }
 
+// 生产曾把 SUBSCRIPTION_USD_TO_CNY_RATE 配成 1，继续 1:1 收 CNY 会让平台亏掉汇率。
+// 与 BillingCurrency / 前端展示口径一致，改用安全默认汇率。
+func TestCalculateCreateOrderPayAmountForSubscriptionRejectsOneToOneRate(t *testing.T) {
+	t.Parallel()
+
+	amountStr, amount, err := calculateCreateOrderPayAmountForOrderType(9.99, 0, "CNY", payment.OrderTypeSubscription, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if amountStr != "71.93" || amount != 71.93 {
+		t.Fatalf("subscription CNY pay amount with rate=1 = (%q, %v), want (71.93, 71.93)", amountStr, amount)
+	}
+}
+
 // 余额充值订单同样以 USD 计价，CNY 网关下与订阅一致按配置汇率换算为人民币收款。
 func TestCalculateCreateOrderPayAmountForBalanceConvertsCNYAmountWhenRateConfigured(t *testing.T) {
 	t.Parallel()

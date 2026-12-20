@@ -29,6 +29,7 @@ const translate = vi.hoisted(() => vi.fn((key: string) => key))
 // Public settings live in a reactive holder so tests can flip feature flags after mount
 // and exercise the watchers that react to them.
 const appStoreState = vi.hoisted(() => ({
+  get: (() => undefined) as () => Record<string, unknown> | undefined,
   setPublicSettings: (_value: Record<string, unknown> | undefined) => {},
 }))
 
@@ -81,6 +82,7 @@ vi.mock('@/stores/subscriptions', () => ({
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue')
   const state = reactive({ cachedPublicSettings: undefined as Record<string, unknown> | undefined })
+  appStoreState.get = () => state.cachedPublicSettings
   appStoreState.setPublicSettings = (value) => {
     state.cachedPublicSettings = value
   }
@@ -95,6 +97,15 @@ vi.mock('@/stores', async () => {
     }),
   }
 })
+
+// useMoney() 从 @/stores/app 取站点币种；与上面 @/stores 的 mock 共享同一份设置。
+vi.mock('@/stores/app', () => ({
+  useAppStore: () => ({
+    get cachedPublicSettings() {
+      return appStoreState.get()
+    },
+  }),
+}))
 
 vi.mock('@/api/payment', () => ({
   paymentAPI: {
@@ -375,6 +386,10 @@ describe('PaymentView subscription plan grid', () => {
 })
 
 describe('PaymentView recharge rate preview', () => {
+  afterEach(() => {
+    appStoreState.setPublicSettings(undefined)
+  })
+
   it('uses the selected payment method currency in both locale templates', async () => {
     translate.mockClear()
     routeState.path = '/purchase'
@@ -406,8 +421,8 @@ describe('PaymentView recharge rate preview', () => {
       currency: 'USD',
       usd: '0.50',
     })
-    expect(en.payment.rechargeRatePreview).toBe('Current rate: 1 {currency} = {usd} USD')
-    expect(zh.payment.rechargeRatePreview).toBe('当前倍率：1 {currency} = {usd} USD')
+    expect(en.payment.rechargeRatePreview).toBe('Current rate: 1 {currency} = {usd} {currency}')
+    expect(zh.payment.rechargeRatePreview).toBe('当前倍率：1 {currency} = {usd} {currency}')
   })
 
   it('converts a USD recharge amount into the CNY gateway currency using the configured rate', async () => {
@@ -465,6 +480,34 @@ describe('PaymentView recharge rate preview', () => {
     expect(wrapper.text()).toContain(formatPaymentAmount(10, 'USD'))
     expect(wrapper.text()).not.toContain(formatPaymentAmount(71.5, 'CNY'))
   })
+
+  it('keeps CNY-billed recharge amounts in CNY even with a legacy 1:1 rate', async () => {
+    appStoreState.setPublicSettings({ balance_currency: 'CNY' })
+    routeState.path = '/purchase'
+    routeState.query = {}
+    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture({
+      subscription_usd_to_cny_rate: 1,
+      methods: {
+        wxpay: { ...checkoutInfoFixture().data.methods.wxpay, currency: 'CNY' },
+      },
+    }))
+
+    const wrapper = shallowMount(PaymentView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          Teleport: true,
+          Transition: false,
+        },
+      },
+    })
+    await flushPromises()
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 10)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(formatPaymentAmount(10, 'CNY'))
+    expect(wrapper.text()).not.toContain(formatPaymentAmount(72, 'CNY'))
+  })
 })
 
 describe('PaymentView subscription confirmation amounts', () => {
@@ -493,6 +536,24 @@ describe('PaymentView subscription confirmation amounts', () => {
     // 换算必须使用订阅汇率（×7.15），而不是余额倍率（÷0.14 = 71.36）
     expect(text).not.toContain(formatPaymentAmount(71.36, 'CNY'))
     expect(wrapper.findAll('button').some(button => button.text().includes(convertedPrice))).toBe(true)
+  })
+
+  it('uses the safe fallback rate when a CNY gateway still has the legacy 1:1 rate', async () => {
+    const wrapper = await mountSubscriptionConfirm({
+      checkout: {
+        subscription_usd_to_cny_rate: 1,
+      },
+      method: {
+        currency: 'CNY',
+      },
+      plan: {
+        price: 9.99,
+      },
+    })
+
+    const text = wrapper.text()
+    expect(text).toContain(formatPaymentAmount(71.93, 'CNY'))
+    expect(text).not.toContain(formatPaymentAmount(9.99, 'CNY'))
   })
 
   it('keeps plan price when the subscription rate is not configured or payment currency is not CNY', async () => {
