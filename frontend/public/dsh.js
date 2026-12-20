@@ -12,6 +12,8 @@ const I18N = {
     flag2_b: '免费下载', flag2_s: '无订阅 · 按量计费',
     hero_note: '下载入口固定指向 GitHub Releases 最新发布页，不写死版本号；安装包与版本以该页面为准。',
     shot_cap1: '真实工作台界面 · 剧本 → 分镜 → 生成 → 成片',
+    shot_path: '三视创作 / 霓虹雨夜 / 第 1 集 / 剧本工作台',
+    shot_alt: '三视创作工作台实际界面：剧本、分镜、图片生成、视频生成与预览节点',
     chip_b: '一套项目资源', chip_s: '角色 · 场景 · 道具跨集复用',
 
     stat1: '家模型服务商', stat2: '步到成片', stat3: '类专业工作流节点', stat4: '配置上手 · 登录即用',
@@ -79,13 +81,15 @@ const I18N = {
     nav_modes: 'Modes', nav_open: 'Open source', nav_download: 'Download', nav_faq: 'FAQ', nav_home: 'Home', nav_cta: 'Free download',
 
     hero_kicker: 'DOWNLOAD · AI STUDIO FOR DESKTOP',
-    hero_h: 'Put an <span class="grad">AI film studio</span><br>on your desktop',
-    hero_sub: 'Three Video is an AI-native film & video production workbench built on <b>DeepSeek Harness</b>. From a single script to a deliverable film — <b>script, storyboard, generation, voice-over and editing</b> in one place.',
+    hero_h: 'An <span class="grad">AI film studio</span><br>on your desktop',
+    hero_sub: 'Three Video is an AI-native film & video workbench built on <b>DeepSeek Harness</b>. From one script to a finished film — <b>script, storyboard, generation, voice-over and editing</b> — in one place.',
     hero_cta1: 'Go to download page', hero_cta2: 'View source',
     flag1_b: 'Open source · MIT', flag1_s: 'auditable code',
     flag2_b: 'Free download', flag2_s: 'no subscription · pay as you go',
     hero_note: 'Download buttons always point to the latest GitHub Releases page — no hard-coded version numbers. Installers and versions are listed there.',
-    shot_cap1: 'Real workbench · script → storyboard → generation → final cut',
+    shot_cap1: 'Live workbench · script → storyboard → final cut',
+    shot_path: 'Three Video / Neon Rain / Ep. 01 / Script Studio',
+    shot_alt: 'Three Video workbench UI: script, storyboard, image generation, video generation and preview nodes',
     chip_b: 'One shared project library', chip_s: 'characters · scenes · props reused across episodes',
 
     stat1: 'model providers', stat2: 'steps to a final cut', stat3: 'workflow node types', stat4: 'setup — sign in and go',
@@ -162,6 +166,11 @@ function applyLang() {
     const k = el.getAttribute('data-i18n');
     if (dict[k] != null) el.innerHTML = dict[k];
   });
+  document.querySelectorAll('[data-i18n-alt]').forEach(el => {
+    const v = dict[el.getAttribute('data-i18n-alt')];
+    if (v != null) el.setAttribute('alt', v);
+  });
+  // 英文副标题与按钮文案变长，空格微调交给 CSS；同步更新 lang 便于字体/断行微调。
   const zhBtn = document.getElementById('lang-zh');
   const enBtn = document.getElementById('lang-en');
   if (zhBtn) zhBtn.classList.toggle('active', lang === 'zh');

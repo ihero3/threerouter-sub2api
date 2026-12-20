@@ -143,9 +143,11 @@ img, video { max-width: 100%; display: block; }
 }
 .kicker::before { content: ""; width: 26px; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); flex: none; }
 h1, h2, h3 { font-family: var(--font-serif); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; }
-h1 { font-size: clamp(42px, 5.6vw, 78px); line-height: 1.05; letter-spacing: -0.035em; }
-h2 { font-size: clamp(32px, 4vw, 54px); letter-spacing: -0.03em; }
+h1 { font-size: clamp(42px, 5.4vw, 76px); line-height: 1.06; letter-spacing: -0.035em; text-wrap: balance; }
+h2 { font-size: clamp(32px, 4vw, 54px); letter-spacing: -0.03em; text-wrap: balance; }
 h3 { font-size: 21px; line-height: 1.3; }
+/* 英文标题字形更宽：收一档字号，保证两行排版均衡 */
+html[lang="en"] h1 { font-size: clamp(38px, 4.3vw, 62px); line-height: 1.08; letter-spacing: -0.03em; }
 .grad {
   background: linear-gradient(100deg, var(--accent) 4%, var(--accent2) 82%);
   -webkit-background-clip: text; background-clip: text;
@@ -156,27 +158,46 @@ em.hl-teal { font-style: normal; color: var(--accent2); }
 .lead { color: var(--muted); font-size: 18px; line-height: 1.9; max-width: 720px; }
 
 /* ===== Hero ===== */
-.hero { padding: 84px 0 72px; position: relative; overflow: hidden; }
-.hero-grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr); gap: clamp(36px, 5vw, 76px); align-items: center; }
-.hero-copy .kicker { margin-bottom: 26px; }
-.hero-copy h1 { margin-bottom: 24px; }
-.hero-sub { color: var(--muted); font-size: 18.5px; line-height: 1.9; max-width: 560px; }
+.hero { padding: 64px 0 76px; position: relative; overflow: hidden; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr); gap: clamp(32px, 4.4vw, 64px); align-items: center; }
+.hero-copy { min-width: 0; }
+.hero-copy .kicker { margin-bottom: 22px; }
+.hero-copy h1 { margin-bottom: 22px; }
+.hero-sub { color: var(--muted); font-size: 18px; line-height: 1.85; max-width: 570px; text-wrap: pretty; }
 .hero-sub b { color: var(--ink); font-weight: 600; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
-.hero-flags { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin-top: 26px; }
-.hero-flags li { display: flex; }
-.flag {
-  display: inline-flex; align-items: center; gap: 8px;
-  text-decoration: none; color: var(--muted);
-  font-size: 13px; padding: 7px 13px; border-radius: 999px;
-  border: 1px solid var(--rule); background: rgba(255, 255, 255, 0.025);
-  transition: 0.2s;
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.hero-flags {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 26px; list-style: none; margin-top: 30px; padding-top: 24px;
+  border-top: 1px solid var(--rule); max-width: 560px;
 }
-a.flag:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.08); }
-.flag b { color: var(--ink); font-weight: 600; }
-.flag i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 10px var(--accent2); flex: none; }
-.flag-link-hint { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--dim); }
-.hero-note { margin-top: 22px; font-family: var(--font-mono); font-size: 12px; line-height: 1.8; letter-spacing: 0.02em; color: var(--dim); }
+.hero-flags li { display: flex; min-width: 0; }
+.flag {
+  display: inline-flex; align-items: flex-start; gap: 10px;
+  text-decoration: none; color: var(--muted); min-width: 0;
+}
+.flag i {
+  margin-top: 7px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent2); box-shadow: 0 0 10px var(--accent2); flex: none;
+}
+.flag > span { display: flex; flex-direction: column; gap: 2px; line-height: 1.35; min-width: 0; }
+.flag b { font-size: 14px; color: var(--ink); font-weight: 600; transition: color 0.2s; }
+.flag small { font-family: var(--font-mono); font-size: 11px; color: var(--dim); letter-spacing: 0.01em; }
+a.flag:hover b { color: var(--accent); }
+.hero-meta { margin-top: 24px; display: flex; flex-direction: column; gap: 8px; }
+.hero-os {
+  display: flex; align-items: center; gap: 9px;
+  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.16em;
+  color: var(--muted);
+}
+.hero-os::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: var(--accent); box-shadow: 0 0 8px var(--accent);
+}
+.hero-note {
+  max-width: 540px; font-family: var(--font-mono); font-size: 11.5px;
+  line-height: 1.8; letter-spacing: 0.02em; color: var(--dim);
+}
 
 /* Hero 工作台窗口 */
 .hero-visual { position: relative; min-width: 0; }
@@ -211,17 +232,22 @@ a.flag:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), 0.5); ba
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 .shot-frame img { width: 100%; height: auto; }
 .shot-frame figcaption {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 13px 18px; border-top: 1px solid var(--rule);
-  font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); letter-spacing: 0.04em;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 12px 16px; border-top: 1px solid var(--rule);
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); letter-spacing: 0.03em;
 }
-.shot-frame figcaption b { color: var(--ink); font-weight: 500; }
+.shot-frame figcaption b {
+  color: var(--ink); font-weight: 500; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.shot-frame figcaption span { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hero-chip {
-  position: absolute; left: -18px; bottom: 78px;
+  position: absolute; left: -20px; bottom: 64px; max-width: calc(100% - 16px);
   display: flex; align-items: center; gap: 10px;
-  padding: 11px 16px; border-radius: 14px;
-  background: rgba(9, 13, 21, 0.92); border: 1px solid var(--rule-strong);
-  backdrop-filter: blur(12px); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  padding: 10px 14px; border-radius: 14px;
+  background: rgba(9, 13, 21, 0.9); border: 1px solid var(--rule-strong);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
 .hero-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 12px var(--accent2); flex: none; }
 .hero-chip div { display: flex; flex-direction: column; line-height: 1.35; }
@@ -440,9 +466,17 @@ a.flag:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), 0.5); ba
 @media (max-width: 560px) {
   .wrap { padding: 0 20px; }
   .sec, .download { padding: 78px 0; }
-  .hero { padding: 56px 0 56px; }
+  .hero { padding: 40px 0 48px; }
+  .hero-flags { gap: 12px 18px; }
+  .nav-inner { gap: 12px; }
+  .brand-logo { width: 28px; height: 28px; }
+  .brand-text b { font-size: 15px; }
+  .brand-text small { display: none; }
+  .nav-actions { gap: 6px; }
+  .lang-switch { padding: 2px; }
+  .lang-switch button { padding: 4px 7px; font-size: 11px; }
   .nav-link { display: none; }
-  .nav-actions .btn { padding: 9px 15px; font-size: 13.5px; }
+  .nav-actions .btn { padding: 9px 13px; font-size: 13px; }
   .hero-actions .btn { width: 100%; justify-content: center; }
   .hero-chip { display: none; }
   .open-panel { padding: 28px 22px 26px; }
@@ -500,11 +534,13 @@ a.flag:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), 0.5); ba
         </a>
       </div>
       <ul class="hero-flags">
-        <li><a class="flag" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener"><i></i><b data-i18n="flag1_b">开源 MIT</b><span data-i18n="flag1_s">代码公开可审计</span></a></li>
-        <li><span class="flag"><i></i><b data-i18n="flag2_b">免费下载</b><span data-i18n="flag2_s">无订阅 · 按量计费</span></span></li>
-        <li><span class="flag"><b>Windows · macOS · Linux</b></span></li>
+        <li><a class="flag" href="https://github.com/ihero3/deepseek-harness" target="_blank" rel="noopener"><i></i><span><b data-i18n="flag1_b">开源 MIT</b><small data-i18n="flag1_s">代码公开可审计</small></span></a></li>
+        <li><span class="flag"><i></i><span><b data-i18n="flag2_b">免费下载</b><small data-i18n="flag2_s">无订阅 · 按量计费</small></span></span></li>
       </ul>
-      <p class="hero-note" data-i18n="hero_note">下载入口固定指向 GitHub Releases 最新发布页，不写死版本号；安装包与版本以该页面为准。</p>
+      <div class="hero-meta">
+        <p class="hero-os">Windows · macOS · Linux</p>
+        <p class="hero-note" data-i18n="hero_note">下载入口固定指向 GitHub Releases 最新发布页，不写死版本号；安装包与版本以该页面为准。</p>
+      </div>
     </div>
 
     <div class="hero-visual">
@@ -512,10 +548,10 @@ a.flag:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), 0.5); ba
       <figure class="shot-frame">
         <div class="shot-bar">
           <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="path">三视创作 / 霓虹雨夜 / 第 1 集 / 剧本工作台</span>
+          <span class="path" data-i18n="shot_path">三视创作 / 霓虹雨夜 / 第 1 集 / 剧本工作台</span>
           <span class="rec"><i></i>LIVE</span>
         </div>
-        <img src="/media/site-b/shot-script1.jpg" alt="三视创作工作台实际界面：剧本、分镜、图片生成、视频生成与预览节点" width="2238" height="1257" fetchpriority="high">
+        <img src="/media/site-b/shot-script1.jpg" alt="三视创作工作台实际界面：剧本、分镜、图片生成、视频生成与预览节点" data-i18n-alt="shot_alt" width="2238" height="1257" fetchpriority="high">
         <figcaption>
           <b data-i18n="shot_cap1">真实工作台界面 · 剧本 → 分镜 → 生成 → 成片</b>
           <span>2238 × 1257</span>
