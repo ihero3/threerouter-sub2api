@@ -426,6 +426,24 @@ describe('RegisterView', () => {
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 
+  it('rejects a 6-character password and matches the 8-character hint', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('user@example.com')
+    await wrapper.get('#password').setValue('123456')
+    await wrapper.get('#confirmPassword').setValue('123456')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(showErrorMock).toHaveBeenCalledWith('auth.passwordMinLength')
+  })
+
   it('prompts the user to sign in when registration reports EMAIL_EXISTS', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
