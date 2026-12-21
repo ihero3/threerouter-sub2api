@@ -416,7 +416,9 @@ func TestGetHourlyTokenUsageHistory(t *testing.T) {
 	require.Zero(t, broken[0].BonusTokens)
 }
 
-// 赠送开关关闭时已充值用户与普通用户走同一套判定。
+// 关闭赠送额度绝不等于把付费用户降级为免费用户：已充值用户仍不受未充值上限约束。
+// 这是线上 bug 的回归守卫——管理员关闭「已充值用户赠送额度」后，付费账号一旦被
+// 套用 60M/小时未充值上限就会在支付成功后仍被 402 拒绝。
 func TestHourlyTokenGate_RechargedWithoutBonus(t *testing.T) {
 	usage := newHourlyUsageStub()
 	svc := newHourlyTestService(t, HourlyTokenLimitSettings{
@@ -427,7 +429,25 @@ func TestHourlyTokenGate_RechargedWithoutBonus(t *testing.T) {
 	}, usage, &rechargeStub{recharged: true})
 	usage.setCurrentHourUsage(1, 100)
 
-	_, err := svc.HourlyTokenGate(context.Background(), 1)
+	gate, err := svc.HourlyTokenGate(context.Background(), 1)
+	require.NoError(t, err)
+	require.Nil(t, gate, "关闭赠送后已充值用户直接放行，不套用未充值上限")
+
+	// 用量远超未充值上限也照样放行：付费用户用多少扣多少，不受 60M 约束。
+	usage.setCurrentHourUsage(1, 10_000)
+	gate, err = svc.HourlyTokenGate(context.Background(), 1)
+	require.NoError(t, err)
+	require.Nil(t, gate)
+
+	// 对照组：同一额度下未充值用户仍被正确限额，证明不是把整个限额关掉。
+	free := newHourlyTestService(t, HourlyTokenLimitSettings{
+		NonRechargedEnabled:   true,
+		NonRechargedLimit:     100,
+		RechargedBonusEnabled: false,
+	}, newHourlyUsageStub(), &rechargeStub{recharged: false})
+	freeUsage := free.cache.(*hourlyUsageStub)
+	freeUsage.setCurrentHourUsage(2, 100)
+	_, err = free.HourlyTokenGate(context.Background(), 2)
 	require.ErrorIs(t, err, ErrHourlyTokenLimitExceeded)
 }
 

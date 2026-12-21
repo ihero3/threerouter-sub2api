@@ -526,12 +526,18 @@ func (s *BillingCacheService) HourlyTokenGate(ctx context.Context, userID int64)
 		return nil, nil
 	}
 
-	// 已充值用户走赠送额度逻辑，永远不受「未充值上限」约束：
-	// 即使赠送额度（可能被累计充值额封顶）为 0 或用完，也只是恢复正常扣费。
-	if settings.RechargedBonusEnabled && s.isUserRechargedCached(ctx, userID) {
+	// 已充值用户永远不受「未充值上限」约束：付费用户用多少扣多少。
+	// 关闭「已充值用户赠送额度」只是不再发放赠送 token，绝不能把付费用户降级为
+	// 免费用户、套用 60M/小时的未充值上限。这个判定必须先于 RechargedBonusEnabled，
+	// 否则一旦管理员关闭赠送开关，付费用户反而会被限额（与注释语义相反）。
+	if s.isUserRechargedCached(ctx, userID) {
+		// 赠送开关关闭：不发赠送，直接放行，正常按量扣费。
+		if !settings.RechargedBonusEnabled {
+			return nil, nil
+		}
+		// 赠送开关开启：走赠送额度逻辑；额度用完（含累计封顶）也只是恢复正常扣费。
 		allowance, _ := s.hourlyBonusGrant(ctx, userID, used)
 		if allowance <= 0 {
-			// 赠送额度已用完：后续请求正常扣余额，不做任何限制。
 			return nil, nil
 		}
 		return &HourlyTokenGateResult{BonusRemaining: allowance}, nil
