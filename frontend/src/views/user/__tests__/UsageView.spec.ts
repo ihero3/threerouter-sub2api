@@ -105,6 +105,12 @@ vi.mock('@/stores/app', () => ({
   }),
 }))
 
+const authStoreState = vi.hoisted(() => ({
+  user: { balance: 200, frozen_balance: 17.23 } as Record<string, unknown>,
+}))
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => authStoreState }))
+
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
   return {
@@ -160,7 +166,7 @@ function mountUsageView() {
         DateRangePicker: true,
         Icon: true,
         UsageStatsCards: chartStub,
-        UsageTable: { ...chartStub, props: ['columns'] },
+        UsageTable: { ...chartStub, props: ['columns', 'data', 'showBalanceInCost'] },
         UserErrorRequestsTable: chartStub,
         ModelDistributionChart: chartStub,
         GroupDistributionChart: chartStub,
@@ -215,6 +221,22 @@ describe('user UsageView', () => {
     listMyErrorRequests.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     list.mockResolvedValue({ items: [{ id: 1, name: 'demo-key' }], total: 1, page: 1, page_size: 100, pages: 1 })
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
+  })
+
+  it('derives descending balances from current total balance for usage rows', async () => {
+    const newer = { ...usageLog, request_id: 'newer', created_at: '2026-03-08T00:00:00Z', actual_cost: 0.01 }
+    const older = { ...usageLog, request_id: 'older', created_at: '2026-03-07T00:00:00Z', actual_cost: 0.02 }
+    query.mockResolvedValue({ items: [older, newer], total: 2, pages: 1 })
+
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    const table = wrapper.findComponent(UsageTable)
+    const rows = table.props('data') as Array<{ request_id: string; balance_after_derived: number }>
+    expect(rows.map((row) => row.request_id)).toEqual(['older', 'newer'])
+    expect(rows[0].balance_after_derived).toBeCloseTo(217.24, 8)
+    expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
+    expect(table.props('showBalanceInCost')).toBe(true)
   })
 
   it('loads logs, stats, model stats, and snapshot on first render', async () => {

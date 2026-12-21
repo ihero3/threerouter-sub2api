@@ -181,12 +181,13 @@
 
       <template v-if="activeTab === 'usage'">
         <UsageTable
-          :data="usageLogs"
+          :data="usageLogsWithBalance"
           :loading="loading"
           :columns="visibleColumns"
           :server-side-sort="true"
           :show-account-billing="false"
           :show-upstream-endpoint="false"
+          :show-balance-in-cost="true"
           default-sort-key="created_at"
           default-sort-order="desc"
           @sort="handleSort"
@@ -371,6 +372,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -407,12 +409,42 @@ import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+// 与 useMoney 一致：无 Pinia 的集成测试里安全降级，余额显示 0 但不炸组件。
+let authStore: ReturnType<typeof useAuthStore> | null = null
+try {
+  authStore = useAuthStore()
+} catch {
+  authStore = null
+}
 
 type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
 
 const usageStats = ref<UsageStatsResponse | null>(null)
 const usageLogs = ref<UsageLog[]>([])
+
+// 成本列按「余额/成本」展示。后端 usage_logs 没有余额快照字段，这里用当前总余额
+// 按时间倒序逐行回推：最新一行 = 当前余额，更早每行 = 后一行余额 + 该行实际扣费。
+// 充值、退款、手动调额或只查部分记录会让历史行偏离真实余额，仅作逐笔扣费参考。
+type UsageLogWithBalance = UsageLog & { balance_after_derived: number }
+const currentTotalBalance = computed(() =>
+  Number(authStore?.user?.balance || 0) + Number(authStore?.user?.frozen_balance || 0)
+)
+const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() => {
+  const rows = usageLogs.value ?? []
+  const balances = new Array<number>(rows.length)
+  const order = rows
+    .map((row, index) => ({ index, time: Date.parse(row.created_at) || 0 }))
+    .sort((a, b) => b.time - a.time)
+  // 金额按 8 位小数收敛，避免 217.23 + 0.02 变成 217.23999999999998 后 toFixed(2) 显示成 217.24。
+  let running = Math.round(currentTotalBalance.value * 1e8) / 1e8
+  for (const { index } of order) {
+    balances[index] = running
+    running = Math.round((running + Number(rows[index].actual_cost || 0)) * 1e8) / 1e8
+  }
+  return rows.map((row, index) => ({ ...row, balance_after_derived: balances[index] }))
+})
+
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
 const groupStats = ref<GroupStat[]>([])

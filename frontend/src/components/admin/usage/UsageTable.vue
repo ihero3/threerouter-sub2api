@@ -230,6 +230,7 @@
         <template #cell-cost="{ row }">
           <div class="text-sm">
             <div class="flex items-center gap-1.5">
+              <span v-if="showBalanceInCost" class="font-medium text-gray-500 dark:text-gray-400">{{ moneySymbol }}{{ (row.balance_after_derived ?? 0).toFixed(2) }}/</span>
               <span class="font-medium text-green-600 dark:text-green-400">{{ moneySymbol }}{{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
               <span
                 v-if="row.long_context_billing_applied"
@@ -666,6 +667,8 @@ interface Props {
   defaultSortOrder?: 'asc' | 'desc'
   showAccountBilling?: boolean
   showUpstreamEndpoint?: boolean
+  /** 用户使用记录：成本列前置展示该行对应的余额（由调用方按时间倒推） */
+  showBalanceInCost?: boolean
   /** 嵌入统一卡片内使用：去掉自身卡片外观 */
   flat?: boolean
 }
@@ -677,6 +680,7 @@ const props = withDefaults(defineProps<Props>(), {
   defaultSortOrder: 'asc',
   showAccountBilling: true,
   showUpstreamEndpoint: true,
+  showBalanceInCost: false,
   flat: false
 })
 const emit = defineEmits<{
