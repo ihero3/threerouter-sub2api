@@ -502,8 +502,9 @@ const oidcOAuthProviderName = ref<string>('OIDC')
 const githubOAuthEnabled = ref<boolean>(false)
 const googleOAuthEnabled = ref<boolean>(false)
 const registrationEmailSuffixWhitelist = ref<string[]>([])
-// 白名单非空时，前端按白名单提示并预检；后端仍会对白名单域名执行配额与封禁规则。
+// 非白名单域名限量注册开关：开启时非白名单域名交给后端按域名额度判定，前端不做白名单硬预检。
 // 配额统计窗口：daily 时提示用户"明天可再试"，total 时提示"已达上限"。
+const emailDomainQuotaEnabled = ref<boolean>(false)
 const emailDomainQuotaWindow = ref<string>('total')
 const loginAgreementEnabled = ref<boolean>(false)
 const loginAgreementMode = ref<'modal' | 'checkbox' | string>('modal')
@@ -611,7 +612,8 @@ const allowedRegistrationDomains = computed(() =>
 )
 
 const registrationEmailDomainNotice = computed(() => {
-  if (allowedRegistrationDomains.value.length === 0) {
+  // 配额开关开启时非白名单域名也能注册（按额度），不能再展示「仅支持以下域名」的严格提示。
+  if (emailDomainQuotaEnabled.value || allowedRegistrationDomains.value.length === 0) {
     return ''
   }
   return t('auth.registrationEmailDomainNotice', {
@@ -669,6 +671,7 @@ onMounted(async () => {
     registrationEmailSuffixWhitelist.value = normalizeRegistrationEmailSuffixWhitelist(
       settings.registration_email_suffix_whitelist || []
     )
+    emailDomainQuotaEnabled.value = settings.registration_email_domain_quota_enabled === true
     emailDomainQuotaWindow.value =
       settings.registration_email_domain_quota_window === 'daily' ? 'daily' : 'total'
     applyLoginAgreementSettings(settings)
@@ -1031,10 +1034,11 @@ function validateForm(): boolean {
     errors.email = t('auth.invalidEmail')
     isValid = false
   } else if (
+    !emailDomainQuotaEnabled.value &&
     allowedRegistrationDomains.value.length > 0 &&
     !isRegistrationEmailSuffixAllowed(formData.email, registrationEmailSuffixWhitelist.value)
   ) {
-    // 后台白名单非空时始终先拦截，并引导用户走工单；不再因域名配额开关放行到后端。
+    // 配额开关关闭时保持严格白名单预检；开启时交给后端按域名额度判定。
     errors.email = buildRegistrationEmailDomainNotAllowedMessage()
     isValid = false
   }

@@ -275,6 +275,20 @@ describe('RegisterView', () => {
     expect(notice.text().toLowerCase()).toContain('submit a ticket')
   })
 
+  it('hides the strict domain hint when the domain quota switch is enabled', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      registration_email_suffix_whitelist: ['@gmail.com'],
+      registration_email_domain_quota_enabled: true
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    // 配额开启后非白名单域名也能按额度注册，不能再提示「仅支持以下域名」。
+    expect(wrapper.find('[data-testid="registration-email-domain-notice"]').exists()).toBe(false)
+  })
+
   it('does not show the domain hint or block email checks when the whitelist is empty', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
@@ -298,7 +312,7 @@ describe('RegisterView', () => {
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 
-  it('rejects a non-whitelist email domain before submission and points to a ticket', async () => {
+  it('submits a non-whitelist email domain to the backend when the domain quota switch is enabled', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
       turnstile_enabled: false,
@@ -308,17 +322,18 @@ describe('RegisterView', () => {
 
     const wrapper = mountRegister()
     await flushPromises()
-    await wrapper.get('#email').setValue('first@custom.example')
+    await wrapper.get('#email').setValue('first@outlook.com')
     await wrapper.get('#password').setValue('secret-123')
     await wrapper.get('#confirmPassword').setValue('secret-123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(registerMock).not.toHaveBeenCalled()
-    // 校验失败通过 validationToastMessage watcher 弹 toast
-    expect(showErrorMock).toHaveBeenCalledWith(expect.stringContaining('gmail.com'))
-    expect(showErrorMock).toHaveBeenCalledWith(expect.stringContaining('Submit a ticket'))
-    expect(wrapper.get('#email').classes()).toContain('input-error')
+    // 非白名单域名由后端按 2/天额度判定，前端不再硬拦。
+    expect(registerMock).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'first@outlook.com' })
+    )
+    expect(showErrorMock).not.toHaveBeenCalled()
+    expect(wrapper.get('#email').classes()).not.toContain('input-error')
   })
 
   it('keeps the local whitelist gate even when the domain quota switch is disabled', async () => {
@@ -373,6 +388,28 @@ describe('RegisterView', () => {
       turnstile_enabled: false,
       registration_email_suffix_whitelist: ['@gmail.com'],
       registration_email_domain_quota_enabled: false
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('user@gmail.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'user@gmail.com' })
+    )
+    expect(showErrorMock).not.toHaveBeenCalled()
+  })
+
+  it('still submits whitelisted email domains when the domain quota switch is enabled', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false,
+      registration_email_suffix_whitelist: ['@gmail.com'],
+      registration_email_domain_quota_enabled: true
     })
 
     const wrapper = mountRegister()
