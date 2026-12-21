@@ -51,6 +51,7 @@ var usageLogInsertColumnNames = [...]string{
 	"cache_read_cost",
 	"total_cost",
 	"actual_cost",
+	"daily_credit_cost",
 	"rate_multiplier",
 	"account_rate_multiplier",
 	"billing_type",
@@ -118,6 +119,7 @@ var usageLogInsertArgTypes = [...]string{
 	"numeric",     // cache_read_cost
 	"numeric",     // total_cost
 	"numeric",     // actual_cost
+	"numeric",     // daily_credit_cost
 	"numeric",     // rate_multiplier
 	"numeric",     // account_rate_multiplier
 	"smallint",    // billing_type
@@ -723,6 +725,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			cache_read_cost,
 			total_cost,
 			actual_cost,
+			daily_credit_cost,
 			rate_multiplier,
 			account_rate_multiplier,
 			billing_type,
@@ -819,6 +822,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				cache_read_cost,
 				total_cost,
 				actual_cost,
+				daily_credit_cost,
 				rate_multiplier,
 				account_rate_multiplier,
 				billing_type,
@@ -885,6 +889,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				cache_read_cost,
 				total_cost,
 				actual_cost,
+				daily_credit_cost,
 				rate_multiplier,
 				account_rate_multiplier,
 				billing_type,
@@ -991,6 +996,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_read_cost,
 			total_cost,
 			actual_cost,
+			daily_credit_cost,
 			rate_multiplier,
 			account_rate_multiplier,
 			billing_type,
@@ -1083,6 +1089,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_read_cost,
 			total_cost,
 			actual_cost,
+			daily_credit_cost,
 			rate_multiplier,
 			account_rate_multiplier,
 			billing_type,
@@ -1149,6 +1156,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_read_cost,
 			total_cost,
 			actual_cost,
+			daily_credit_cost,
 			rate_multiplier,
 			account_rate_multiplier,
 			billing_type,
@@ -1296,6 +1304,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 			log.CacheReadCost,
 			log.TotalCost,
 			log.ActualCost,
+			log.DailyCreditCost,
 			rateMultiplier,
 			log.AccountRateMultiplier,
 			log.BillingType,

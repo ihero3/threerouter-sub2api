@@ -166,6 +166,7 @@ type UsageLog struct {
 	CacheReadCost             float64
 	TotalCost                 float64
 	ActualCost                float64
+	DailyCreditCost           float64 // 本次被每日赠送金额抵扣的部分；历史行按 0 处理，不改变 ActualCost 口径
 	RateMultiplier            float64
 	LongContextBillingApplied bool
 	// AccountRateMultiplier 账号计费倍率快照（nil 表示历史数据，按 1.0 处理）

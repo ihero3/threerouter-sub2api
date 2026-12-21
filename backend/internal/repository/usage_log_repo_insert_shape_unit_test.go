@@ -143,11 +143,12 @@ func TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring(t *testing.T) {
 
 func TestUsageLogGeneratedInsertColumnListsMatchArgTypes(t *testing.T) {
 	log := &service.UsageLog{
-		UserID:    1,
-		APIKeyID:  2,
-		AccountID: 3,
-		RequestID: "req-generated-columns",
-		Model:     "gpt-5",
+		UserID:          1,
+		APIKeyID:        2,
+		AccountID:       3,
+		RequestID:       "req-generated-columns",
+		Model:           "gpt-5",
+		DailyCreditCost: 0.4,
 		AccountStatsCost: func() *float64 {
 			value := 0.1
 			return &value
@@ -156,6 +157,13 @@ func TestUsageLogGeneratedInsertColumnListsMatchArgTypes(t *testing.T) {
 	}
 	prepared := prepareUsageLogInsert(log)
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
+	for i, column := range usageLogInsertColumnNames {
+		if column == "daily_credit_cost" {
+			require.Equal(t, 0.4, prepared.args[i], "daily_credit_cost must be persisted in the insert args")
+			require.Equal(t, "numeric", usageLogInsertArgTypes[i])
+		}
+	}
+	require.Contains(t, usageLogSelectColumns, "daily_credit_cost")
 
 	queries := []string{
 		usageLogNoResultInsertSQL,

@@ -62,3 +62,31 @@ func TestBalanceChargeFromResultExcludesDailyCredit(t *testing.T) {
 	full := balanceChargeFromResult(p, &UsageBillingApplyResult{DailyCreditCost: 1})
 	require.Equal(t, float64(0), full, "赠送金额全额抵扣时不能再扣余额缓存")
 }
+
+type dailyCreditResultBillingRepoStub struct {
+	UsageBillingRepository
+	result *UsageBillingApplyResult
+}
+
+func (s *dailyCreditResultBillingRepoStub) Apply(context.Context, *UsageBillingCommand) (*UsageBillingApplyResult, error) {
+	return s.result, nil
+}
+
+func TestApplyUsageBillingRecordsDailyCreditCostOnUsageLog(t *testing.T) {
+	repo := &dailyCreditResultBillingRepoStub{
+		result: &UsageBillingApplyResult{Applied: true, DailyCreditCost: 0.4},
+	}
+	log := &UsageLog{RequestID: "req-daily-credit-log", UserID: 7, ActualCost: 1}
+	p := &postUsageBillingParams{
+		Cost:    &CostBreakdown{ActualCost: 1, TotalCost: 1},
+		User:    &User{ID: 7},
+		APIKey:  &APIKey{ID: 3},
+		Account: &Account{ID: 11},
+	}
+	deps := &billingDeps{deferredService: &DeferredService{}}
+
+	applied, err := applyUsageBilling(context.Background(), log.RequestID, log, p, deps, repo)
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.InDelta(t, 0.4, log.DailyCreditCost, 1e-9, "usage_log 必须记下赠送金额抵扣额，余额倒推才能排除")
+}

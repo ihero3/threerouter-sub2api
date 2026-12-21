@@ -405,6 +405,12 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		return false, err
 	}
 
+	// 把本次由每日赠送金额抵扣的部分回写到 usage_log，供用户端「余额/成本」
+	// 倒推历史余额时排除掉未真正扣余额的金额。失败路径写 0，语义不变。
+	if usageLog != nil && result != nil {
+		usageLog.DailyCreditCost = result.DailyCreditCost
+	}
+
 	if result == nil || !result.Applied {
 		deps.deferredService.ScheduleLastUsedUpdate(p.Account.ID)
 		return false, nil

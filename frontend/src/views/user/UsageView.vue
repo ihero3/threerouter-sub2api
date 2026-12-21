@@ -424,7 +424,9 @@ const usageStats = ref<UsageStatsResponse | null>(null)
 const usageLogs = ref<UsageLog[]>([])
 
 // 成本列按「余额/成本」展示。后端 usage_logs 没有余额快照字段，这里用当前总余额
-// 按时间倒序逐行回推：最新一行 = 当前余额，更早每行 = 后一行余额 + 该行实际扣费。
+// 按时间倒序逐行回推：最新一行 = 当前余额，更早每行 = 后一行余额 + 该行真正扣余额的金额。
+// 真正扣余额的金额 = actual_cost - daily_credit_cost：每日赠送金额在计费事务里先抵扣，
+// 余额没有被扣，不能把这部分算进余额变化。历史行没有 daily_credit_cost 字段，按 0 处理。
 // 充值、退款、手动调额或只查部分记录会让历史行偏离真实余额，仅作逐笔扣费参考。
 type UsageLogWithBalance = UsageLog & { balance_after_derived: number }
 const currentTotalBalance = computed(() =>
@@ -440,7 +442,9 @@ const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() => {
   let running = Math.round(currentTotalBalance.value * 1e8) / 1e8
   for (const { index } of order) {
     balances[index] = running
-    running = Math.round((running + Number(rows[index].actual_cost || 0)) * 1e8) / 1e8
+    const row = rows[index]
+    const balanceCharge = Math.max(0, Number(row.actual_cost || 0) - Number(row.daily_credit_cost || 0))
+    running = Math.round((running + balanceCharge) * 1e8) / 1e8
   }
   return rows.map((row, index) => ({ ...row, balance_after_derived: balances[index] }))
 })

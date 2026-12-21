@@ -128,6 +128,7 @@ const usageLog = {
   id: 1,
   request_id: 'req-user-export',
   actual_cost: 0.092883,
+  daily_credit_cost: 0,
   total_cost: 0.092883,
   rate_multiplier: 1,
   service_tier: 'priority',
@@ -237,6 +238,32 @@ describe('user UsageView', () => {
     expect(rows[0].balance_after_derived).toBeCloseTo(217.24, 8)
     expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
     expect(table.props('showBalanceInCost')).toBe(true)
+  })
+
+  it('excludes daily-credit-covered amount from derived balances', async () => {
+    const newer = {
+      ...usageLog,
+      request_id: 'newer',
+      created_at: '2026-03-08T00:00:00Z',
+      actual_cost: 0.01,
+      daily_credit_cost: 0.004,
+    }
+    const older = {
+      ...usageLog,
+      request_id: 'older',
+      created_at: '2026-03-07T00:00:00Z',
+      actual_cost: 0.02,
+      daily_credit_cost: 0.02,
+    }
+    query.mockResolvedValue({ items: [older, newer], total: 2, pages: 1 })
+
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    const rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
+    expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
+    // 更老的一行只加真正扣余额的 0.006（0.01-0.004），而不是整笔 0.01。
+    expect(rows[0].balance_after_derived).toBeCloseTo(217.236, 8)
   })
 
   it('loads logs, stats, model stats, and snapshot on first render', async () => {
