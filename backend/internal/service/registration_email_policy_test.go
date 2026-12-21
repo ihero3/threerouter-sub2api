@@ -98,9 +98,14 @@ func TestRegistrationEmailQuotaRejectsMalformedDomainWhenWhitelistConfigured(t *
 }
 
 func TestIsRegistrationEmailSuffixLimited(t *testing.T) {
-	// 2026-12-18：白名单只控制是否允许注册，不再豁免域名配额。
-	require.True(t, IsRegistrationEmailSuffixLimited("user@custom.example", nil))
-	require.True(t, IsRegistrationEmailSuffixLimited("user@example.com", []string{"@example.com"}))
+	// 白名单域名豁免配额：2026-12-21 恢复 12-18 之前的原行为，
+	// gmail 等主流邮箱在正常注册量下不应被每日配额误伤。
+	// 白名单为空表示「不过滤」，所有域名都不局限额。
+	require.False(t, IsRegistrationEmailSuffixLimited("user@custom.example", nil))
+	// 白名单内域名豁免配额。
+	require.False(t, IsRegistrationEmailSuffixLimited("user@example.com", []string{"@example.com"}))
+	require.False(t, IsRegistrationEmailSuffixLimited("user@gmail.com", []string{"@gmail.com"}))
+	// 白名单外域名仍受配额约束。
 	require.True(t, IsRegistrationEmailSuffixLimited("user@custom.example", []string{"@example.com"}))
 	// OAuth / Connect 合成邮箱不参与域名配额。
 	require.False(t, IsRegistrationEmailSuffixLimited("user@oidc-connect.invalid", []string{"@example.com"}))

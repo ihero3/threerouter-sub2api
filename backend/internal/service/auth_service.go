@@ -1925,7 +1925,7 @@ func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, 
 	domain := RegistrationEmailDomain(user.Email)
 	domainWindow := RegistrationEmailDomainQuotaWindowDefault
 	if IsRegistrationEmailSuffixLimited(user.Email, whitelist) {
-		// 2026-12-18：白名单域名不再免配额，只要域名配额开关打开就进入同一事务复查。
+		// 白名单域名豁免配额（2026-12-21 恢复原行为），只有白名单外域名才进入同一事务复查。
 		if s.settingService == nil || !s.settingService.IsRegistrationEmailDomainQuotaEnabled(ctx) {
 			// 开关关闭时非白名单域名在校验阶段已被拒绝；此处兜底防御设置竞态变更。
 			if !IsRegistrationEmailSuffixAllowed(user.Email, whitelist) {

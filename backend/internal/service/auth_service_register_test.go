@@ -481,6 +481,28 @@ func TestAuthService_Register_NonWhitelistDomainRejectsSecondAccount(t *testing.
 	require.ErrorIs(t, err, ErrEmailDomainRegistrationLimit)
 }
 
+// 白名单域名豁免域名配额：gmail.com 在白名单里，即使当日注册数已达 daily 上限也应放行。
+// 回归 2026-12-21：12-18 反薅改动把白名单域名也纳入配额，导致 gmail 注册被误伤。
+func TestAuthService_Register_WhitelistedDomainExemptFromDomainQuota(t *testing.T) {
+	repo := &userRepoStub{
+		nextID:            99,
+		domainCounts:      map[string]int{"gmail.com": 50},
+		domainCountsToday: map[string]int{"gmail.com": 2}, // 已达 daily=2 上限
+	}
+	svc := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:                 "true",
+		SettingKeyRegistrationEmailSuffixWhitelist:    `["@gmail.com"]`,
+		SettingKeyRegistrationEmailDomainQuotaEnabled: "true",
+		SettingKeyRegistrationEmailDomainQuotaLimit:   "2",
+		SettingKeyRegistrationEmailDomainQuotaWindow:  "daily",
+	}, nil, nil)
+
+	_, user, err := svc.Register(context.Background(), "newuser@gmail.com", "password", "")
+	require.NoError(t, err)
+	require.Equal(t, int64(99), user.ID)
+	require.Zero(t, repo.domainLimitedCreates)
+}
+
 // 域名限量注册开关默认关闭：白名单外域名保持 PR5423 之前的严格拒绝语义，
 // 即使该域名下还没有任何账户也不放行。
 // 每日窗口：只统计当天注册数，达到当日上限才拒绝，且提示明天可再试。
