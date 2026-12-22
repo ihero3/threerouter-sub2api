@@ -527,3 +527,31 @@ func (s *UsageService) GetStatsWithFilters(ctx context.Context, filters usagesta
 	}
 	return stats, nil
 }
+
+// --- 每日赠送明细（Usage 页「每日赠送」tab） ---
+
+// DailyCreditUsageRepository 是可选的 usage_logs 扩展读接口：
+// 只筛「确实被每日赠送抵扣过」的请求（daily_credit_cost > 0）。
+// 用类型断言接入，避免把这两个方法塞进 UsageLogRepository 大接口、波及所有替身。
+type DailyCreditUsageRepository interface {
+	ListDailyCreditUsage(ctx context.Context, userID int64, startTime, endTime time.Time, params pagination.PaginationParams) ([]UsageLog, *pagination.PaginationResult, error)
+	AggregateDailyCreditUsage(ctx context.Context, userID int64, startTime, endTime time.Time) (count int64, coveredTotal float64, err error)
+}
+
+// ListDailyCreditUsage 返回某用户在 [startTime, endTime) 内被每日赠送金额抵扣过的请求。
+func (s *UsageService) ListDailyCreditUsage(ctx context.Context, userID int64, startTime, endTime time.Time, params pagination.PaginationParams) ([]UsageLog, *pagination.PaginationResult, error) {
+	repo, ok := s.usageRepo.(DailyCreditUsageRepository)
+	if !ok {
+		return nil, nil, fmt.Errorf("usage repository does not support daily credit usage listing")
+	}
+	return repo.ListDailyCreditUsage(ctx, userID, startTime, endTime, params)
+}
+
+// AggregateDailyCreditUsage 汇总某用户在 [startTime, endTime) 内由每日赠送抵扣的请求数与总金额。
+func (s *UsageService) AggregateDailyCreditUsage(ctx context.Context, userID int64, startTime, endTime time.Time) (int64, float64, error) {
+	repo, ok := s.usageRepo.(DailyCreditUsageRepository)
+	if !ok {
+		return 0, 0, fmt.Errorf("usage repository does not support daily credit usage aggregation")
+	}
+	return repo.AggregateDailyCreditUsage(ctx, userID, startTime, endTime)
+}

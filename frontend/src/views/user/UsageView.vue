@@ -174,7 +174,8 @@
         <button v-if="errorViewEnabled" class="tab" :class="{ 'tab-active': activeTab === 'errors' }" @click="switchToErrors">
           {{ t('usage.tabs.errors') }}
         </button>
-        <button class="tab" :class="{ 'tab-active': activeTab === 'bonus' }" @click="switchToBonus">
+        <!-- 每日赠送：活动关闭（global.enabled=false）时整个标签页按钮隐藏 -->
+        <button v-if="dailyBonusEnabled" class="tab" :class="{ 'tab-active': activeTab === 'bonus' }" @click="switchToBonus">
           {{ t('usage.tabs.bonus') }}
         </button>
       </div>
@@ -220,147 +221,100 @@
 
       <template v-else-if="activeTab === 'bonus'">
         <div class="space-y-4">
-          <!-- 本小时赠送额度：进度条 + 剩余额度，直观展示「爽感」 -->
+          <!-- 当天概览：当前运营日（后台配置时区）的赠送金额、已抵扣与剩余 -->
           <div class="card p-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 class="text-base font-semibold text-gray-900 dark:text-white">
-                  {{ t('usage.hourlyBonus.currentHour') }}
+                  {{ t('usage.dailyBonus.title') }}
                 </h3>
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{ t('usage.hourlyBonus.currentHourHint') }}
-                </p>
-              </div>
-              <span
-                v-if="bonusCurrent"
-                class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-              >
-                {{ t('usage.hourlyBonus.remaining', { tokens: formatBonusTokens(bonusCurrent.remaining_tokens) }) }}
-              </span>
-            </div>
-            <div v-if="bonusCurrent" class="mt-4">
-              <div class="flex items-center justify-between text-sm text-gray-600 dark:text-gray-300">
-                <span>
-                  {{ t('usage.hourlyBonus.usedLabel') }}
-                  {{ formatBonusTokens(bonusCurrent.used_tokens) }} /
-                  {{ formatBonusTokens(bonusCurrent.bonus_tokens) }}
-                </span>
-                <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ bonusPercent(bonusCurrent) }}%</span>
-              </div>
-              <div class="mt-2 h-3 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
-                <div
-                  class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all"
-                  :style="{ width: `${bonusPercent(bonusCurrent)}%` }"
-                ></div>
-              </div>
-              <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                {{ t('usage.hourlyBonus.resetHint') }}
-              </p>
-            </div>
-            <p v-else class="mt-3 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('usage.hourlyBonus.noBonus') }}
-            </p>
-          </div>
-
-          <!-- 累计赠送额度：赠送总量不超过「累计充值额换算额度」 -->
-          <div v-if="bonusSummary && bonusSummary.enabled && bonusCapped" class="card p-5">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 class="text-base font-semibold text-gray-900 dark:text-white">
-                  {{ t('usage.hourlyBonus.cumulativeTitle') }}
-                </h3>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{ t('usage.hourlyBonus.cumulativeHint') }}
+                  {{ t('usage.dailyBonus.summaryHint') }}
                 </p>
               </div>
               <div class="flex flex-col items-end gap-1 text-right">
+                <span class="text-xs text-gray-400">{{ dailyBonusGrantDateLabel }}</span>
                 <span
-                  v-if="bonusSummary.bonus_remaining_tokens > 0"
+                  v-if="dailyBonusGlobal && dailyBonusGlobal.claimed"
                   class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
                 >
-                  {{ t('usage.hourlyBonus.cumulativeRemaining', { tokens: formatBonusTokens(bonusSummary.bonus_remaining_tokens) }) }}
+                  {{ t('usage.dailyBonus.statusClaimed') }}
                 </span>
-                <span v-else class="text-xs font-semibold text-amber-600 dark:text-amber-400">
-                  {{ t('usage.hourlyBonus.cumulativeExhausted') }}
-                </span>
-                <span class="text-xs text-gray-400">
-                  {{ t('usage.hourlyBonus.rechargedAmount', { amount: bonusSummary.recharged_amount_usd.toFixed(2) }) }}
+                <span
+                  v-else-if="dailyBonusGlobal"
+                  class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                >
+                  {{ t('usage.dailyBonus.statusNotClaimed') }}
                 </span>
               </div>
             </div>
-            <div class="mt-4">
-              <div class="flex items-center justify-between text-sm text-gray-600 dark:text-gray-300">
-                <span>
-                  {{ t('usage.hourlyBonus.cumulativeUsedLabel') }}
-                  {{ formatBonusTokens(bonusSummary.bonus_used_tokens) }} /
-                  {{ formatBonusTokens(bonusSummary.bonus_cap_tokens) }}
-                </span>
-                <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ bonusCapPercent }}%</span>
+            <div v-if="dailyBonusGlobal" class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('usage.dailyBonus.amountLabel') }}</div>
+                <div class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ formatDailyBonusMoney(dailyBonusGlobal.amount_usd) }}</div>
               </div>
-              <div class="mt-2 h-3 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
-                <div
-                  class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all"
-                  :style="{ width: `${bonusCapPercent}%` }"
-                ></div>
+              <div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('usage.dailyBonus.remainingLabel') }}</div>
+                <div class="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">{{ formatDailyBonusMoney(dailyBonusGlobal.remaining_usd) }}</div>
+              </div>
+              <div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('usage.dailyBonus.coveredLabel') }}</div>
+                <div class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ formatDailyBonusMoney(dailyBonusGlobal.covered_total) }}</div>
+              </div>
+              <div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('usage.dailyBonus.requestsLabel') }}</div>
+                <div class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ dailyBonusGlobal.request_count }}</div>
               </div>
             </div>
+            <p
+              v-if="dailyBonusGlobal && !dailyBonusGlobal.claimed && dailyBonusGlobal.request_count === 0"
+              class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+            >
+              {{ t('usage.dailyBonus.notClaimed') }}
+            </p>
+            <p
+              v-else-if="dailyBonusGlobal && !dailyBonusGlobal.claimed"
+              class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+            >
+              {{ t('usage.dailyBonus.unclaimedRequests') }}
+            </p>
           </div>
 
-          <!-- 最近 24 小时记录 -->
+          <!-- 当天由赠送金额抵扣的请求：复用 Usage 同款列（时间、模型、token、成本…），只列 daily_credit_cost > 0 -->
           <div class="card overflow-hidden">
             <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-dark-700">
               <span class="text-sm font-semibold text-gray-900 dark:text-white">
-                {{ t('usage.hourlyBonus.time') }} / {{ t('usage.hourlyBonus.bonus') }}
+                {{ t('usage.dailyBonus.listTitle') }}
               </span>
-              <span v-if="bonusTotalUsed > 0" class="text-xs text-gray-500 dark:text-gray-400">
-                {{ t('usage.hourlyBonus.totalUsed', { tokens: formatBonusTokens(bonusTotalUsed) }) }}
+              <span v-if="dailyBonusTotal > 0" class="text-xs text-gray-500 dark:text-gray-400">
+                {{ dailyBonusTotal }}
               </span>
             </div>
-            <div v-if="bonusLoading" class="px-4 py-10 text-center text-sm text-gray-500">
+            <div v-if="dailyBonusLoading" class="px-4 py-10 text-center text-sm text-gray-500">
               {{ t('common.loading') }}
             </div>
-            <div v-else-if="bonusRecords.length === 0" class="px-4 py-10 text-center text-sm text-gray-500">
-              {{ t('usage.hourlyBonus.empty') }}
+            <div v-else-if="dailyBonusRecordsWithBalance.length === 0" class="px-4 py-10 text-center text-sm text-gray-500">
+              {{ t('usage.dailyBonus.empty') }}
             </div>
-            <div v-else class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-dark-800 dark:text-gray-400">
-                  <tr>
-                    <th class="px-4 py-2 text-left font-medium">{{ t('usage.hourlyBonus.time') }}</th>
-                    <th class="px-4 py-2 text-right font-medium">{{ t('usage.hourlyBonus.bonus') }}</th>
-                    <th class="px-4 py-2 text-right font-medium">{{ t('usage.hourlyBonus.used') }}</th>
-                    <th class="px-4 py-2 text-right font-medium">{{ t('usage.hourlyBonus.remainingCol') }}</th>
-                    <th class="px-4 py-2 text-right font-medium">{{ t('usage.hourlyBonus.status') }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-                  <tr v-for="record in bonusRecords" :key="record.hour_bucket">
-                    <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
-                      {{ formatBonusHour(record.hour_bucket) }}
-                    </td>
-                    <td class="px-4 py-2 text-right text-gray-700 dark:text-gray-300">
-                      {{ record.bonus_tokens > 0 ? formatBonusTokens(record.bonus_tokens) : '—' }}
-                    </td>
-                    <td class="px-4 py-2 text-right text-gray-700 dark:text-gray-300">
-                      {{ formatBonusTokens(record.used_tokens) }}
-                    </td>
-                    <td class="px-4 py-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">
-                      {{ formatBonusTokens(record.remaining_tokens) }}
-                    </td>
-                    <td class="px-4 py-2 text-right">
-                      <span
-                        v-if="record.is_current"
-                        class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                      >
-                        {{ t('usage.hourlyBonus.statusActive') }}
-                      </span>
-                      <span v-else class="text-xs text-gray-400">{{ t('usage.hourlyBonus.statusExpired') }}</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <UsageTable
+              v-else
+              :data="dailyBonusRecordsWithBalance"
+              :loading="false"
+              :columns="visibleColumns"
+              :show-account-billing="false"
+              :show-upstream-endpoint="false"
+              :show-balance-in-cost="true"
+              flat
+            />
           </div>
+          <Pagination
+            v-if="dailyBonusTotal > 0"
+            :page="dailyBonusPage"
+            :total="dailyBonusTotal"
+            :page-size="dailyBonusPageSize"
+            @update:page="handleDailyBonusPageChange"
+            @update:pageSize="handleDailyBonusPageSizeChange"
+          />
         </div>
       </template>
     </div>
@@ -387,8 +341,9 @@ import EndpointDistributionChart from '@/components/charts/EndpointDistributionC
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
-import type { HourlyBonusUsageRecord, HourlyBonusUsageResponse } from '@/types'
+import type { DailyBonusUsageRecord, DailyBonusUsageResponse } from '@/types'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { useMoney } from '@/composables/useMoney'
 import { formatReasoningEffort } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode as resolveDisplayBillingMode } from '@/utils/billingMode'
 import { resolveUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
@@ -408,6 +363,7 @@ import type { Column } from '@/components/common/types'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 
 const { t } = useI18n()
+const { format: formatMoney } = useMoney()
 const appStore = useAppStore()
 // 与 useMoney 一致：无 Pinia 的集成测试里安全降级，余额显示 0 但不炸组件。
 let authStore: ReturnType<typeof useAuthStore> | null = null
@@ -432,22 +388,7 @@ type UsageLogWithBalance = UsageLog & { balance_after_derived: number }
 const currentTotalBalance = computed(() =>
   Number(authStore?.user?.balance || 0) + Number(authStore?.user?.frozen_balance || 0)
 )
-const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() => {
-  const rows = usageLogs.value ?? []
-  const balances = new Array<number>(rows.length)
-  const order = rows
-    .map((row, index) => ({ index, time: Date.parse(row.created_at) || 0 }))
-    .sort((a, b) => b.time - a.time)
-  // 金额按 8 位小数收敛，避免 217.23 + 0.02 变成 217.23999999999998 后 toFixed(2) 显示成 217.24。
-  let running = Math.round(currentTotalBalance.value * 1e8) / 1e8
-  for (const { index } of order) {
-    balances[index] = running
-    const row = rows[index]
-    const balanceCharge = Math.max(0, Number(row.actual_cost || 0) - Number(row.daily_credit_cost || 0))
-    running = Math.round((running + balanceCharge) * 1e8) / 1e8
-  }
-  return rows.map((row, index) => ({ ...row, balance_after_derived: balances[index] }))
-})
+const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() => deriveBalances(usageLogs.value ?? []))
 
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
@@ -629,6 +570,96 @@ const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams 
   sort_order: sortState.sort_order,
 })
 
+// ---- 每日赠送（运营推广每日赠送金额）----
+// Usage 页「每日赠送」tab：只展示当天运营日（后台配置时区）由赠送金额抵扣过的请求。
+// - dailyBonusGlobal.enabled=false 时标签页按钮隐藏（活动关闭不显示空壳）；
+// - 列表复用 Usage 同款列与倒推余额逻辑：cost 列展示「余额/成本」，赠送抵扣部分
+//   已计入 daily_credit_cost，不重复算进余额变化（见 deriveBalances）。
+const dailyBonusState = ref<DailyBonusUsageResponse | null>(null)
+const dailyBonusEnabled = computed(() => dailyBonusState.value?.global.enabled === true)
+const dailyBonusGlobal = computed(() => dailyBonusState.value?.global ?? null)
+const dailyBonusRecords = ref<DailyBonusUsageRecord[]>([])
+const dailyBonusLoading = ref(false)
+const dailyBonusPage = ref(1)
+const dailyBonusPageSize = ref(getPersistedPageSize())
+const dailyBonusTotal = ref(0)
+const dailyBonusRequestSeq = ref(0)
+let dailyBonusAbort: AbortController | null = null
+
+const dailyBonusGrantDateLabel = computed(() => {
+  const g = dailyBonusGlobal.value
+  if (!g?.grant_date) return ''
+  return t('usage.dailyBonus.grantDate', { date: g.grant_date })
+})
+
+const formatDailyBonusMoney = (amount: number | null | undefined): string =>
+  formatMoney(Number(amount || 0), 2)
+
+// 余额倒推按服务端返回顺序：最新一行 = 当前总余额，更早每行 = 后一行余额 + 该行真正扣余额的金额。
+// 与 Usage tab 同口径：真正扣余额 = actual_cost - daily_credit_cost（每日赠送已抵扣的部分
+// 不进余额变化），金额按 8 位小数收敛避免 217.23 + 0.02 显示成 217.24。
+function deriveBalances(rows: UsageLog[]): Array<UsageLog & { balance_after_derived: number }> {
+  const balances = new Array<number>(rows.length)
+  const order = rows
+    .map((row, index) => ({ index, time: Date.parse(row.created_at) || 0 }))
+    .sort((a, b) => b.time - a.time)
+  let running = Math.round(currentTotalBalance.value * 1e8) / 1e8
+  for (const { index } of order) {
+    balances[index] = running
+    const row = rows[index]
+    const balanceCharge = Math.max(0, Number(row.actual_cost || 0) - Number(row.daily_credit_cost || 0))
+    running = Math.round((running + balanceCharge) * 1e8) / 1e8
+  }
+  return rows.map((row, index) => ({ ...row, balance_after_derived: balances[index] }))
+}
+const dailyBonusRecordsWithBalance = computed(() => deriveBalances(dailyBonusRecords.value))
+
+const loadDailyBonus = async (page = dailyBonusPage.value) => {
+  const seq = ++dailyBonusRequestSeq.value
+  dailyBonusAbort?.abort()
+  const controller = new AbortController()
+  dailyBonusAbort = controller
+  dailyBonusLoading.value = true
+  try {
+    const res: DailyBonusUsageResponse = await usageAPI.getDailyBonusUsage(
+      { page, page_size: dailyBonusPageSize.value },
+      { signal: controller.signal }
+    )
+    if (seq !== dailyBonusRequestSeq.value) return
+    dailyBonusState.value = res
+    dailyBonusRecords.value = res.records ?? []
+    dailyBonusTotal.value = res.total ?? 0
+    dailyBonusPage.value = res.page || page
+    // 活动关闭：标签页按钮隐藏，若当前正停在「每日赠送」则切回用量
+    if (!res.global.enabled && activeTab.value === 'bonus') {
+      activeTab.value = 'usage'
+    }
+  } catch (error: any) {
+    if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return
+    if (seq !== dailyBonusRequestSeq.value) return
+    appStore.showError(t('usage.dailyBonus.loadFailed'))
+  } finally {
+    if (seq === dailyBonusRequestSeq.value) dailyBonusLoading.value = false
+  }
+}
+
+const handleDailyBonusPageChange = (page: number) => {
+  dailyBonusPage.value = page
+  void loadDailyBonus(page)
+}
+
+const handleDailyBonusPageSizeChange = (pageSize: number) => {
+  dailyBonusPageSize.value = pageSize
+  dailyBonusPage.value = 1
+  void loadDailyBonus(1)
+}
+
+const switchToBonus = () => {
+  activeTab.value = 'bonus'
+  // 每次进入都刷新：当天剩余额度与已抵扣列表需随请求实时变化。
+  void loadDailyBonus(1)
+}
+
 const loadLogs = async () => {
   abortController?.abort()
   const controller = new AbortController()
@@ -741,6 +772,8 @@ const refreshData = () => {
   void loadModelStats()
   void loadChartData()
   if (activeTab.value === 'errors') void loadErrors()
+  // 「每日赠送」tab 的刷新只在该 tab 下触发；首次加载由 onMounted 单独拉一次用于按钮显隐。
+  if (activeTab.value === 'bonus') void loadDailyBonus()
 }
 
 const resetFilters = () => {
@@ -1104,74 +1137,20 @@ const switchToErrors = () => {
   if (errorRows.value.length === 0) void loadErrors()
 }
 
-// ---- 每小时赠送额度记录（充值用户每小时免费 token 额度） ----
-const bonusRecords = ref<HourlyBonusUsageRecord[]>([])
-const bonusLoading = ref(false)
-const bonusLoaded = ref(false)
-const bonusSummary = ref<HourlyBonusUsageResponse | null>(null)
-
-const bonusCurrent = computed(() => bonusRecords.value.find(r => r.is_current) ?? null)
-const bonusTotalUsed = computed(() => bonusRecords.value.reduce((sum, r) => sum + r.used_tokens, 0))
-// 累计封顶概览：仅当运营开启了「赠送累计不超充值额」时展示。
-const bonusCapped = computed(() => bonusSummary.value?.capped === true)
-const bonusCapPercent = computed(() => {
-  const s = bonusSummary.value
-  if (!s || !s.bonus_cap_tokens) return 0
-  return Math.min(100, Math.round((s.bonus_used_tokens / s.bonus_cap_tokens) * 100))
-})
-
-// 千分位 + 缩写，让「已用 1.2M / 赠送 3M」一眼可读。
-const formatBonusTokens = (value: number): string => {
-  const n = Number.isFinite(value) ? value : 0
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
-  return n.toLocaleString()
-}
-
-const formatBonusHour = (bucket: number): string => {
-  const start = new Date(bucket * 1000)
-  const end = new Date((bucket + 3600) * 1000)
-  const fmt = (d: Date) =>
-    `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:00`
-  return `${fmt(start)} - ${fmt(end).slice(-5)}`
-}
-
-const bonusPercent = (record: HourlyBonusUsageRecord): number => {
-  if (!record.bonus_tokens) return 0
-  return Math.min(100, Math.round((record.used_tokens / record.bonus_tokens) * 100))
-}
-
-const loadBonus = async () => {
-  bonusLoading.value = true
-  try {
-    const data = await usageAPI.getHourlyBonusUsage()
-    bonusRecords.value = data.records ?? []
-    bonusSummary.value = data
-    bonusLoaded.value = true
-  } catch {
-    appStore.showError(t('usage.hourlyBonus.loadFailed'))
-  } finally {
-    bonusLoading.value = false
-  }
-}
-
-const switchToBonus = () => {
-  activeTab.value = 'bonus'
-  // 每次进入都刷新：当前小时进度需要实时。
-  void loadBonus()
-}
-
 onMounted(() => {
   loadSavedColumns()
   loadSavedErrColumns()
   document.addEventListener('click', handleColumnClickOutside)
   void loadFilterOptions()
   refreshData()
+  // 首次加载即拉一次当天每日赠送概览：用于决定「每日赠送」标签页按钮显隐
+  // （活动关闭时按钮本身隐藏，不展示空壳）。
+  void loadDailyBonus(1)
 })
 
 onUnmounted(() => {
   abortController?.abort()
+  dailyBonusAbort?.abort()
   document.removeEventListener('click', handleColumnClickOutside)
 })
 

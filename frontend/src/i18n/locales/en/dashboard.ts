@@ -494,7 +494,7 @@ export default {
       detailAccuracy: 'Accuracy',
       detailCoordinates: 'Coordinates',
     },
-    tabs: { usage: 'Usage', errors: 'Error Requests', bonus: 'Hourly Bonus', ranking: 'User Ranking', ipRanking: 'IP Ranking' },
+    tabs: { usage: 'Usage', errors: 'Error Requests', bonus: 'Daily Bonus', ranking: 'User Ranking', ipRanking: 'IP Ranking' },
     hourlyBonus: {
       currentHour: 'This Hour\'s Bonus',
       currentHourHint: 'Funded users get a free token allowance every clock hour — bonus first, then your balance',
@@ -521,6 +521,22 @@ export default {
       cumulativeExhausted: 'Bonus cap reached — top up to unlock more',
       cumulativeUncapped: 'No cumulative cap; limited only by the hourly allowance',
       rechargedAmount: '${amount} topped up'
+    },
+    dailyBonus: {
+      title: 'Daily Bonus',
+      statusClaimed: 'Claimed',
+      statusNotClaimed: 'Not claimed yet',
+      summaryHint: 'Daily bonus is deducted before your balance and expires at the end of the day.',
+      grantDate: 'Bonus day {date}',
+      amountLabel: 'Daily bonus',
+      remainingLabel: 'Remaining',
+      coveredLabel: 'Bonus used today',
+      requestsLabel: 'Requests covered',
+      notClaimed: 'Claim today’s bonus on the Dashboard to have requests covered by it.',
+      unclaimedRequests: 'Not claimed yet — the requests below already had bonus deducted.',
+      listTitle: 'Requests covered by today’s bonus',
+      empty: 'No requests have used today’s bonus yet.',
+      loadFailed: 'Failed to load daily bonus records.',
     },
     errors: {
       time: 'Time', model: 'Model', endpoint: 'Endpoint', status: 'Status',

@@ -2489,6 +2489,36 @@ export interface HourlyBonusUsageResponse {
   recharged_amount_usd: number
 }
 
+// 每日赠送金额（运营推广）：当天概览 + 当天由赠送金额抵扣过的请求
+export interface DailyBonusGlobal {
+  enabled: boolean
+  amount_usd: number
+  currency: string
+  timezone: string
+  /** 运营日 YYYY-MM-DD（按 timezone 计算，不是用户本地日期） */
+  grant_date: string
+  claimed: boolean
+  remaining_usd: number
+  request_count: number
+  covered_total: number
+}
+
+export interface DailyBonusUsageRecord extends UsageLog {
+  /** 本次请求由每日赠送金额抵扣的金额 */
+  covered_amount: number
+  /** 本次请求真正从余额扣掉的金额（= actual_cost - covered_amount） */
+  balance_charged: number
+}
+
+export interface DailyBonusUsageResponse {
+  global: DailyBonusGlobal
+  records: DailyBonusUsageRecord[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+}
+
 export interface UserErrorListParams {
   page?: number
   page_size?: number

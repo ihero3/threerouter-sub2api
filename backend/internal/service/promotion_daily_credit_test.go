@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -181,4 +183,125 @@ func TestCheckBalanceEligibilityAllowsPromotionDailyCredit(t *testing.T) {
 	withoutCredit := PromotionDailyCreditSettings{Enabled: false, AmountUSD: 1, Timezone: "UTC"}
 	require.NoError(t, settings.SetPromotionDailyCreditSettings(context.Background(), &withoutCredit))
 	require.ErrorIs(t, svc.checkBalanceEligibility(context.Background(), 9), ErrInsufficientBalance)
+}
+
+// --- 每日赠送明细（DailyUsage） ---
+
+type dailyCreditUsageRepoStub struct {
+	UsageLogRepository
+	logs            []UsageLog
+	count           int64
+	coveredTotal    float64
+	gotStart        time.Time
+	gotEnd          time.Time
+	listParams      pagination.PaginationParams
+	listCalled      bool
+	aggregateCalled bool
+}
+
+func (s *dailyCreditUsageRepoStub) ListDailyCreditUsage(_ context.Context, userID int64, startTime, endTime time.Time, params pagination.PaginationParams) ([]UsageLog, *pagination.PaginationResult, error) {
+	s.listCalled = true
+	s.listParams = params
+	s.gotStart = startTime
+	s.gotEnd = endTime
+	total := s.count
+	pages := int((total + int64(params.Limit()) - 1) / int64(params.Limit()))
+	return s.logs, &pagination.PaginationResult{Total: total, Page: params.Page, PageSize: params.Limit(), Pages: pages}, nil
+}
+
+func (s *dailyCreditUsageRepoStub) AggregateDailyCreditUsage(_ context.Context, userID int64, startTime, endTime time.Time) (int64, float64, error) {
+	s.aggregateCalled = true
+	s.gotStart = startTime
+	s.gotEnd = endTime
+	return s.count, s.coveredTotal, nil
+}
+
+func newDailyUsageTestService(t *testing.T, enabled bool, grant *DailyCreditGrant, usageRepo *dailyCreditUsageRepoStub) (*promotionDailyCreditService, *promoDailyCreditRepoStub) {
+	t.Helper()
+	prevNow := promotionDailyCreditNow
+	t.Cleanup(func() { promotionDailyCreditNow = prevNow })
+	// 2026-12-22 12:00 UTC = 2026-12-22 04:00 美西（PST）
+	promotionDailyCreditNow = func() time.Time {
+		return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	}
+	repo := newPromoSettingRepoStub()
+	settings := &SettingService{settingRepo: repo}
+	require.NoError(t, settings.SetPromotionDailyCreditSettings(context.Background(), &PromotionDailyCreditSettings{
+		Enabled: enabled, AmountUSD: 1, Timezone: "America/Los_Angeles",
+	}))
+	grants := newPromoDailyCreditRepoStub()
+	if grant != nil {
+		grants.grants[grantKey(7, grant.Date)] = grant
+	}
+	svc := NewPromotionDailyCreditService(settings, grants)
+	if usageRepo != nil {
+		svc.(*promotionDailyCreditService).SetUsageService(NewUsageService(usageRepo, nil, nil, nil))
+	}
+	return svc.(*promotionDailyCreditService), grants
+}
+
+func TestDailyUsageDisabledReturnsEmptyAndSkipsQueries(t *testing.T) {
+	usageRepo := &dailyCreditUsageRepoStub{}
+	svc, _ := newDailyUsageTestService(t, false, nil, usageRepo)
+
+	res, err := svc.DailyUsage(context.Background(), 7, 1, 20)
+	require.NoError(t, err)
+	require.False(t, res.Global.Enabled)
+	require.Empty(t, res.Records)
+	require.False(t, usageRepo.aggregateCalled, "活动关闭时不查流水/用量")
+	require.False(t, usageRepo.listCalled)
+}
+
+func TestDailyUsageUnclaimedStillListsCoveredRequests(t *testing.T) {
+	// usage_logs 是异步落库的，用户可能先请求、后领取，所以未领取也要照常按
+	// daily_credit_cost > 0 查，不能拿「未领取」当过滤条件。
+	usageRepo := &dailyCreditUsageRepoStub{count: 1, coveredTotal: 0.2, logs: []UsageLog{
+		{RequestID: "req-late-claim", ActualCost: 0.2, DailyCreditCost: 0.2},
+	}}
+	svc, _ := newDailyUsageTestService(t, true, nil, usageRepo)
+
+	res, err := svc.DailyUsage(context.Background(), 7, 1, 20)
+	require.NoError(t, err)
+	require.True(t, res.Global.Enabled)
+	require.False(t, res.Global.Claimed)
+	require.Equal(t, "2026-12-22", res.Global.GrantDate)
+	require.True(t, usageRepo.aggregateCalled)
+	require.Equal(t, int64(1), res.Global.RequestCount)
+	require.Len(t, res.Records, 1)
+	require.InDelta(t, 0.2, res.Records[0].CoveredAmount, 1e-9)
+}
+
+func TestDailyUsageReturnsTodayWindowAndRecords(t *testing.T) {
+	grant := &DailyCreditGrant{Date: "2026-12-22", AmountUSD: 1, RemainingUSD: 0.6}
+	usageRepo := &dailyCreditUsageRepoStub{
+		count:        2,
+		coveredTotal: 0.4,
+		logs: []UsageLog{
+			{RequestID: "req-1", Model: "gpt-5", ActualCost: 0.3, DailyCreditCost: 0.3},
+			// 赠送只覆盖一部分：抵扣 0.1，余额扣 0.2
+			{RequestID: "req-2", Model: "gpt-5", ActualCost: 0.3, DailyCreditCost: 0.1},
+		},
+	}
+	svc, _ := newDailyUsageTestService(t, true, grant, usageRepo)
+
+	res, err := svc.DailyUsage(context.Background(), 7, 1, 20)
+	require.NoError(t, err)
+	require.True(t, res.Global.Enabled)
+	require.True(t, res.Global.Claimed)
+	require.InDelta(t, 1.0, res.Global.AmountUSD, 1e-9)
+	require.InDelta(t, 0.6, res.Global.RemainingUSD, 1e-9)
+	require.Equal(t, int64(2), res.Global.RequestCount)
+	require.InDelta(t, 0.4, res.Global.CoveredTotal, 1e-9)
+	require.Equal(t, "2026-12-22", res.Global.GrantDate)
+	require.Equal(t, int64(2), res.Total)
+	require.Len(t, res.Records, 2)
+
+	// 时间窗必须对齐运营日：美西 2026-12-22 00:00 ~ 2026-12-23 00:00（PST=UTC-8）
+	require.Equal(t, time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC), usageRepo.gotStart.UTC())
+	require.Equal(t, time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC), usageRepo.gotEnd.UTC())
+
+	require.InDelta(t, 0.3, res.Records[0].CoveredAmount, 1e-9)
+	require.InDelta(t, 0.0, res.Records[0].BalanceCharged, 1e-9, "全额抵扣的请求实际没扣余额")
+	require.InDelta(t, 0.1, res.Records[1].CoveredAmount, 1e-9)
+	require.InDelta(t, 0.2, res.Records[1].BalanceCharged, 1e-9, "部分抵扣的请求实际扣余额 = actual_cost - covered")
 }

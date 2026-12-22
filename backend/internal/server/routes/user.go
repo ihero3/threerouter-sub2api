@@ -126,8 +126,10 @@ func RegisterUserRoutes(
 		{
 			usage.GET("", h.Usage.List)
 			usage.GET("/errors", h.Usage.ListErrors)
-			// 每小时赠送额度使用记录（Usage 页「赠送额度」tab）
+			// 每小时赠送额度使用记录（旧接口，保留兼容；Usage 页 tab 已改为每日赠送）
 			usage.GET("/hourly-bonus", h.Usage.GetMyHourlyTokenUsage)
+			// 每日赠送金额：当天概览 + 当天由赠送金额抵扣过的请求（Usage 页「每日赠送」tab）
+			usage.GET("/daily-bonus", h.Usage.GetMyDailyBonusUsage)
 			usage.GET("/errors/:id", h.Usage.GetErrorDetail)
 			usage.GET("/:id", h.Usage.GetByID)
 			usage.GET("/stats", h.Usage.Stats)

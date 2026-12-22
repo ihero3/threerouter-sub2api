@@ -48,6 +48,11 @@ type UsageBillingCommand struct {
 	// 刻意不参与幂等指纹：指纹基于用户原应承担的 BalanceCost，升级前后保持一致。
 	DailyCreditDate string
 
+	// UsageLogID 是本次请求对应的 usage_logs 主键（可能为 0，例如 usage_log 尚未落库）。
+	// 只用于把每日赠送抵扣流水 association 到具体用量记录；不参与幂等指纹，也不写进
+	// 计费事务的 SQL（流水表用 request_id 关联 usage_logs）。
+	UsageLogID int64
+
 	// AccountQuotaHasDailyLimit / AccountQuotaHasWeeklyLimit 记录构造命令时账号是否设置了日/周上限，
 	// 只用于选择账号配额累加语句，不参与幂等指纹；实际累加哪些维度以数据库中的账号配置为准。
 	AccountQuotaHasDailyLimit  bool

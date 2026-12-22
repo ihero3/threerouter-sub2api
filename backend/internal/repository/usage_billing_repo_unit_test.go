@@ -453,3 +453,103 @@ func TestReleaseUsageBillingBatchImageBalance_SkipsWhenHoldNeverReserved(t *test
 	require.NoError(t, tx.Commit())
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+// deductDailyCreditGrantSQL 在计费事务内原子抵扣；这里只验证 SQL 结构与流水写入的联动。
+const testDeductDailyCreditSQL = `(?s)WITH locked AS MATERIALIZED .*FOR UPDATE.*UPDATE user_daily_credit_grants AS g.*RETURNING LEAST\(locked.remaining_usd, \$3\) AS covered`
+const testInsertDailyCreditRedemptionSQL = `(?s)INSERT INTO user_daily_credit_redemptions \(user_id, grant_date, request_id, covered_amount\)\s+VALUES \(\$1, \$2, \$3, \$4\)`
+
+func TestApplyUsageBillingEffects_InsertsDailyCreditRedemption(t *testing.T) {
+	ctx := context.Background()
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectBegin()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	// 赠送扣减 0.4，剩余 0.6 由余额承担
+	mock.ExpectQuery(testDeductDailyCreditSQL).
+		WithArgs(int64(42), "2026-12-22", 1.0).
+		WillReturnRows(sqlmock.NewRows([]string{"covered"}).AddRow(0.4))
+	mock.ExpectExec(testInsertDailyCreditRedemptionSQL).
+		WithArgs(int64(42), "2026-12-22", "req-daily-1", 0.4).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(conditionalBalanceDeductSQL).
+		WithArgs(0.6, int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(99.4))
+	mock.ExpectCommit()
+
+	result := &service.UsageBillingApplyResult{Applied: true}
+	err = (&usageBillingRepository{}).applyUsageBillingEffects(ctx, tx, &service.UsageBillingCommand{
+		RequestID:       "req-daily-1",
+		UserID:          42,
+		BalanceCost:     1.0,
+		DailyCreditDate: "2026-12-22",
+	}, result)
+	require.NoError(t, err)
+	require.InDelta(t, 0.4, result.DailyCreditCost, 1e-9)
+	require.NotNil(t, result.NewBalance)
+	require.InDelta(t, 99.4, *result.NewBalance, 1e-9)
+	require.NoError(t, tx.Commit())
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestApplyUsageBillingEffects_SkipsRedemptionWhenNoCreditCovered(t *testing.T) {
+	ctx := context.Background()
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectBegin()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	mock.ExpectQuery(testDeductDailyCreditSQL).
+		WithArgs(int64(42), "2026-12-22", 1.0).
+		WillReturnRows(sqlmock.NewRows([]string{"covered"}).AddRow(0.0))
+	// 没有抵扣就不写流水，全额走余额扣款
+	mock.ExpectQuery(conditionalBalanceDeductSQL).
+		WithArgs(1.0, int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(99.0))
+	mock.ExpectCommit()
+
+	result := &service.UsageBillingApplyResult{Applied: true}
+	err = (&usageBillingRepository{}).applyUsageBillingEffects(ctx, tx, &service.UsageBillingCommand{
+		RequestID:       "req-daily-2",
+		UserID:          42,
+		BalanceCost:     1.0,
+		DailyCreditDate: "2026-12-22",
+	}, result)
+	require.NoError(t, err)
+	require.InDelta(t, 0.0, result.DailyCreditCost, 1e-9)
+	require.NoError(t, tx.Commit())
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestApplyUsageBillingEffects_RedemptionInsertFailureRollsBack(t *testing.T) {
+	ctx := context.Background()
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectBegin()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	mock.ExpectQuery(testDeductDailyCreditSQL).
+		WithArgs(int64(42), "2026-12-22", 1.0).
+		WillReturnRows(sqlmock.NewRows([]string{"covered"}).AddRow(0.4))
+	mock.ExpectExec(testInsertDailyCreditRedemptionSQL).
+		WithArgs(int64(42), "2026-12-22", "req-daily-3", 0.4).
+		WillReturnError(sql.ErrConnDone)
+	mock.ExpectRollback()
+
+	result := &service.UsageBillingApplyResult{Applied: true}
+	err = (&usageBillingRepository{}).applyUsageBillingEffects(ctx, tx, &service.UsageBillingCommand{
+		RequestID:       "req-daily-3",
+		UserID:          42,
+		BalanceCost:     1.0,
+		DailyCreditDate: "2026-12-22",
+	}, result)
+	require.ErrorIs(t, err, sql.ErrConnDone)
+	require.NoError(t, tx.Rollback())
+	require.NoError(t, mock.ExpectationsWereMet())
+}

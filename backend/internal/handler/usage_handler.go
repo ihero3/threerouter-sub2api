@@ -53,13 +53,21 @@ type UsageHandler struct {
 	settingService *service.SettingService
 	// billingCacheService 提供每小时赠送额度的使用记录；未注入时该 tab 返回空列表。
 	billingCacheService *service.BillingCacheService
-	dashboardStatsCache *userDashboardStatsCache
+	// promotionDailyCredit 提供每日赠送金额状态与当天抵扣明细（Usage 页「每日赠送」tab）。
+	promotionDailyCredit service.PromotionDailyCreditService
+	dashboardStatsCache  *userDashboardStatsCache
 }
 
 // SetBillingCacheService 注入计费缓存服务（用于每小时赠送额度记录）。
 // 采用 setter 而非构造函数参数，避免波及既有构造函数调用点。
 func (h *UsageHandler) SetBillingCacheService(billingCacheService *service.BillingCacheService) {
 	h.billingCacheService = billingCacheService
+}
+
+// SetPromotionDailyCreditService 注入每日赠送金额服务（Usage 页「每日赠送」tab）。
+// 采用 setter 而非构造函数参数，避免波及既有构造函数调用点与单测。
+func (h *UsageHandler) SetPromotionDailyCreditService(svc service.PromotionDailyCreditService) {
+	h.promotionDailyCredit = svc
 }
 
 // GetMyHourlyTokenUsage 返回当前用户最近 24 小时的赠送额度使用记录与累计封顶概览。
@@ -79,6 +87,78 @@ func (h *UsageHandler) GetMyHourlyTokenUsage(c *gin.Context) {
 	}
 	summary := h.billingCacheService.GetHourlyBonusUsageSummary(c.Request.Context(), subject.UserID, 24)
 	response.Success(c, summary)
+}
+
+// GetMyDailyBonusUsage 返回当前用户当天运营日的每日赠送概览与由赠送金额抵扣过的请求。
+// GET /api/v1/usage/daily-bonus
+//
+// 只返回当天（后台配置时区的运营日）；活动关闭时 enabled=false、列表为空，
+// 前端据此隐藏 tab（不展示「当前无活动」空壳）。
+func (h *UsageHandler) GetMyDailyBonusUsage(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	page, pageSize := response.ParsePagination(c)
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	if h.promotionDailyCredit == nil {
+		cfg := service.DefaultPromotionDailyCreditSettings()
+		response.Success(c, dto.DailyBonusUsageResponse{
+			Global: dto.DailyBonusGlobal{
+				Enabled:   cfg.Enabled,
+				AmountUSD: cfg.AmountUSD,
+				Currency:  service.BalanceCurrencyUSD,
+				Timezone:  cfg.Timezone,
+				GrantDate: service.PromotionDailyCreditToday(cfg),
+			},
+			Records:  []dto.DailyBonusUsageRecord{},
+			Page:     page,
+			PageSize: pageSize,
+		})
+		return
+	}
+	result, err := h.promotionDailyCredit.DailyUsage(c.Request.Context(), subject.UserID, page, pageSize)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if result == nil {
+		result = &service.DailyBonusUsageResult{Records: []service.DailyBonusUsageRecord{}}
+	}
+	// service.UsageLog 是内部结构体（无 json tag），这里转成用户端 DTO 再返回；
+	// 附加字段 covered_amount / balance_charged 直接挂在同一层 JSON 上。
+	out := dto.DailyBonusUsageResponse{
+		Global: dto.DailyBonusGlobal{
+			Enabled:      result.Global.Enabled,
+			AmountUSD:    result.Global.AmountUSD,
+			Currency:     result.Global.Currency,
+			Timezone:     result.Global.Timezone,
+			GrantDate:    result.Global.GrantDate,
+			Claimed:      result.Global.Claimed,
+			RemainingUSD: result.Global.RemainingUSD,
+			RequestCount: result.Global.RequestCount,
+			CoveredTotal: result.Global.CoveredTotal,
+		},
+		Records:  make([]dto.DailyBonusUsageRecord, 0, len(result.Records)),
+		Total:    result.Total,
+		Page:     result.Page,
+		PageSize: result.PageSize,
+		Pages:    result.Pages,
+	}
+	lang := c.GetHeader("Accept-Language")
+	for i := range result.Records {
+		rec := &result.Records[i]
+		dtoLog := dto.UsageLogFromService(&rec.UsageLog).Localized(lang)
+		out.Records = append(out.Records, dto.DailyBonusUsageRecord{
+			UsageLog:       *dtoLog,
+			CoveredAmount:  rec.CoveredAmount,
+			BalanceCharged: rec.BalanceCharged,
+		})
+	}
+	response.Success(c, out)
 }
 
 // NewUsageHandler creates a new UsageHandler

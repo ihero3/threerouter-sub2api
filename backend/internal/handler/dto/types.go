@@ -884,3 +884,36 @@ type PromoCodeUsage struct {
 
 	User *User `json:"user,omitempty"`
 }
+
+// DailyBonusUsageRecord 是「每日赠送」列表里的一行：复用普通用户当前用量记录的
+// 全部字段（与 Usage tab 同款列），再补两个赠送相关字段：
+//   - CoveredAmount：本次请求由每日赠送金额抵扣的金额（= usage_logs.daily_credit_cost）
+//   - BalanceCharged：本次请求真正从余额扣掉的金额（= actual_cost - covered_amount）
+type DailyBonusUsageRecord struct {
+	UsageLog
+	CoveredAmount  float64 `json:"covered_amount"`
+	BalanceCharged float64 `json:"balance_charged"`
+}
+
+// DailyBonusGlobal 是「每日赠送」tab 顶部的当天概览。
+type DailyBonusGlobal struct {
+	Enabled      bool    `json:"enabled"`
+	AmountUSD    float64 `json:"amount_usd"`
+	Currency     string  `json:"currency"`
+	Timezone     string  `json:"timezone"`
+	GrantDate    string  `json:"grant_date"`
+	Claimed      bool    `json:"claimed"`
+	RemainingUSD float64 `json:"remaining_usd"`
+	RequestCount int64   `json:"request_count"`
+	CoveredTotal float64 `json:"covered_total"`
+}
+
+// DailyBonusUsageResponse 是 GET /api/v1/usage/daily-bonus 的返回结构。
+type DailyBonusUsageResponse struct {
+	Global   DailyBonusGlobal        `json:"global"`
+	Records  []DailyBonusUsageRecord `json:"records"`
+	Total    int64                   `json:"total"`
+	Page     int                     `json:"page"`
+	PageSize int                     `json:"page_size"`
+	Pages    int                     `json:"pages"`
+}

@@ -231,9 +231,17 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// 将唯一的 *OpsService 注入 GatewayService 的进程级单例，使 failover 期间命中上游 5xx
 	//（含账号被自动停用 / relay 中转站账号临时冷却）时能把错误写入后台「错误日志」。
 	gatewayService.SetOpsErrorRecorder(opsService)
+	// 每日赠送明细（Usage 页「每日赠送」tab）需要读当天被抵扣的 usage_logs。
+	if dailyCreditService, ok := promotionDailyCreditService.(interface {
+		SetUsageService(*service.UsageService)
+	}); ok {
+		dailyCreditService.SetUsageService(usageService)
+	}
 	usageHandler := handler.NewUsageHandler(usageService, apiKeyService, opsService, settingService)
 	// Usage 页「赠送额度」tab：读取每小时赠送额度与用量记录。
 	usageHandler.SetBillingCacheService(billingCacheService)
+	// Usage 页「每日赠送」tab：当天赠送概览 + 由赠送金额抵扣过的请求。
+	usageHandler.SetPromotionDailyCreditService(promotionDailyCreditService)
 	redeemHandler := handler.NewRedeemHandler(redeemService)
 	subscriptionHandler := handler.NewSubscriptionHandler(subscriptionService)
 	announcementRepository := repository.NewAnnouncementRepository(client)

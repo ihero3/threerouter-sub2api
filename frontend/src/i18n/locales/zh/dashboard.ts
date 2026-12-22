@@ -499,7 +499,7 @@ export default {
       detailAccuracy: '定位精度',
       detailCoordinates: '坐标',
     },
-    tabs: { usage: '用量明细', errors: '错误请求', bonus: '赠送额度', ranking: '用户排行', ipRanking: 'IP 排行' },
+    tabs: { usage: '用量明细', errors: '错误请求', bonus: '每日赠送', ranking: '用户排行', ipRanking: 'IP 排行' },
     hourlyBonus: {
       currentHour: '本小时赠送额度',
       currentHourHint: '充值用户每小时自动获得一份免费 token 额度，先用赠送额度、用完再扣余额',
@@ -526,6 +526,22 @@ export default {
       cumulativeExhausted: '赠送额度已达上限，充值后可继续赠送',
       cumulativeUncapped: '未按充值额封顶，每小时额度内不限总量',
       rechargedAmount: '累计充值 ${amount}'
+    },
+    dailyBonus: {
+      title: '每日赠送',
+      statusClaimed: '已领取',
+      statusNotClaimed: '未领取',
+      summaryHint: '每日赠送金额优先于账户余额扣除，当日未用完的部分随运营日结束作废。',
+      grantDate: '运营日 {date}',
+      amountLabel: '每日赠送',
+      remainingLabel: '剩余',
+      coveredLabel: '今日已抵扣',
+      requestsLabel: '抵扣请求数',
+      notClaimed: '今天还没领取赠送金额，请到 Dashboard 领取后请求才会开始抵扣。',
+      unclaimedRequests: '今天尚未领取，以下请求已由赠送金额抵扣。',
+      listTitle: '今日由赠送金额抵扣的请求',
+      empty: '今天还没有请求使用每日赠送金额。',
+      loadFailed: '加载每日赠送记录失败。',
     },
     errors: {
       time: '时间', model: '模型', endpoint: '端点', status: '状态码',

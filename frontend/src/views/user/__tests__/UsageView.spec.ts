@@ -12,6 +12,7 @@ const {
   getDashboardModels,
   getDashboardSnapshotV2,
   listMyErrorRequests,
+  getDailyBonusUsage,
   list,
   getAvailable,
   showError,
@@ -24,6 +25,7 @@ const {
   getDashboardModels: vi.fn(),
   getDashboardSnapshotV2: vi.fn(),
   listMyErrorRequests: vi.fn(),
+  getDailyBonusUsage: vi.fn(),
   list: vi.fn(),
   getAvailable: vi.fn(),
   showError: vi.fn(),
@@ -55,6 +57,22 @@ const messages: Record<string, string> = {
   'usage.errors.allKeys': 'All API Keys',
   'usage.tabs.usage': 'Usage records',
   'usage.tabs.errors': 'Error records',
+  'usage.tabs.bonus': 'Daily Bonus',
+  'usage.dailyBonus.title': 'Today’s Bonus',
+  'usage.dailyBonus.summaryHint': 'Daily bonus hint',
+  'usage.dailyBonus.grantDate': 'Bonus day {date}',
+  'usage.dailyBonus.statusClaimed': 'Claimed',
+  'usage.dailyBonus.statusNotClaimed': 'Not claimed yet',
+  'usage.dailyBonus.amountLabel': 'Daily amount',
+  'usage.dailyBonus.remainingLabel': 'Remaining',
+  'usage.dailyBonus.coveredLabel': 'Bonus used today',
+  'usage.dailyBonus.requestsLabel': 'Requests covered',
+  'usage.dailyBonus.listTitle': 'Requests covered by today’s bonus',
+  'usage.dailyBonus.notClaimed': 'Claim today’s bonus on the Dashboard',
+  'usage.dailyBonus.unclaimedRequests': 'Not claimed yet — listed below',
+  'usage.dailyBonus.empty': 'No requests have used today’s bonus yet.',
+  'usage.dailyBonus.loadFailed': 'Failed to load daily bonus records.',
+  'common.loading': 'Loading',
   'usage.apiKeyFilter': 'API Key',
   'usage.model': 'Model',
   'usage.type': 'Type',
@@ -83,6 +101,7 @@ vi.mock('@/api', () => ({
     getDashboardModels,
     getDashboardSnapshotV2,
     listMyErrorRequests,
+    getDailyBonusUsage,
   },
   keysAPI: {
     list,
@@ -185,6 +204,7 @@ describe('user UsageView', () => {
     getDashboardModels.mockReset()
     getDashboardSnapshotV2.mockReset()
     listMyErrorRequests.mockReset()
+    getDailyBonusUsage.mockReset()
     list.mockReset()
     getAvailable.mockReset()
     showError.mockReset()
@@ -220,6 +240,13 @@ describe('user UsageView', () => {
       groups: [],
     })
     listMyErrorRequests.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
+    getDailyBonusUsage.mockResolvedValue({
+      global: {
+        enabled: false, amount_usd: 0, currency: 'USD', timezone: 'America/Los_Angeles',
+        grant_date: '2026-12-21', claimed: false, remaining_usd: 0, request_count: 0, covered_total: 0,
+      },
+      records: [], total: 0, page: 1, page_size: 20, pages: 0,
+    })
     list.mockResolvedValue({ items: [{ id: 1, name: 'demo-key' }], total: 1, page: 1, page_size: 100, pages: 1 })
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
   })
@@ -671,6 +698,115 @@ describe('user UsageView', () => {
     window.URL.revokeObjectURL = originalRevokeObjectURL
     vi.unstubAllGlobals()
     clickSpy.mockRestore()
+  })
+})
+
+describe('UsageView daily bonus tab', () => {
+  const dailyBonusResponse = (overrides: Record<string, unknown> = {}) => ({
+    global: {
+      enabled: true,
+      amount_usd: 1,
+      currency: 'USD',
+      timezone: 'America/Los_Angeles',
+      grant_date: '2026-12-21',
+      claimed: true,
+      remaining_usd: 0.7,
+      request_count: 2,
+      covered_total: 0.3,
+    },
+    records: [
+      { ...usageLog, request_id: 'covered-1', actual_cost: 0.2, daily_credit_cost: 0.2, created_at: '2026-12-21T08:00:00Z' },
+      { ...usageLog, request_id: 'covered-2', actual_cost: 0.1, daily_credit_cost: 0.1, created_at: '2026-12-21T07:00:00Z' },
+    ],
+    total: 2,
+    page: 1,
+    page_size: 20,
+    pages: 1,
+    ...overrides,
+  })
+
+  it('hides the tab button when the daily bonus activity is disabled', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    expect(wrapper.findAll('button').find((b) => b.text() === 'Daily Bonus')).toBeUndefined()
+    expect(getDailyBonusUsage).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows today overview and covered requests using the shared Usage columns when enabled', async () => {
+    getDailyBonusUsage.mockResolvedValue(dailyBonusResponse())
+
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    const tab = wrapper.findAll('button').find((b) => b.text() === 'Daily Bonus')!
+    expect(tab).toBeDefined()
+    await tab.trigger('click')
+    await flushPromises()
+
+    expect(getDailyBonusUsage).toHaveBeenCalledWith({ page: 1, page_size: 20 }, expect.objectContaining({ signal: expect.anything() }))
+    expect(wrapper.text()).toContain('Claimed')
+    expect(wrapper.text()).toContain('Bonus day {date}')
+    expect(wrapper.text()).toContain('$1.00')
+    expect(wrapper.text()).toContain('$0.70')
+
+    const tables = wrapper.findAllComponents(UsageTable)
+    // Usage tab 的表格仍在（v-if 分支），每日赠送 tab 渲染的是第二个表格
+    const bonusTable = tables[tables.length - 1]
+    const rows = bonusTable.props('data') as Array<{ request_id: string; balance_after_derived: number; covered_amount: number }>
+    expect(rows.map((r) => r.request_id)).toEqual(['covered-1', 'covered-2'])
+    // 最新一行余额 = 当前总余额 217.23；两行都被赠送全额抵扣，更早一行不再回推增加余额
+    expect(rows[0].balance_after_derived).toBeCloseTo(217.23, 8)
+    expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
+    // 与 Usage 同款列，且成本列开启「余额/成本」展示
+    expect(bonusTable.props('columns').map((c: { key: string }) => c.key)).toContain('cost')
+    expect(bonusTable.props('showBalanceInCost')).toBe(true)
+
+    wrapper.unmount()
+  })
+
+  it('shows the unclaimed hint and empty state when no requests used the bonus', async () => {
+    getDailyBonusUsage.mockResolvedValue(dailyBonusResponse({
+      global: {
+        enabled: true, amount_usd: 1, currency: 'USD', timezone: 'America/Los_Angeles',
+        grant_date: '2026-12-21', claimed: false, remaining_usd: 0, request_count: 0, covered_total: 0,
+      },
+      records: [],
+      total: 0,
+      pages: 0,
+    }))
+
+    const wrapper = mountUsageView()
+    await flushPromises()
+    await wrapper.findAll('button').find((b) => b.text() === 'Daily Bonus')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Claim today’s bonus on the Dashboard')
+    expect(wrapper.text()).toContain('No requests have used today’s bonus yet.')
+    expect(wrapper.findAllComponents(UsageTable)).toHaveLength(0) // 空态不渲染表格
+    wrapper.unmount()
+  })
+
+  it('switches back to the usage tab when the activity is turned off while viewing it', async () => {
+    getDailyBonusUsage.mockResolvedValueOnce(dailyBonusResponse())
+    const wrapper = mountUsageView()
+    await flushPromises()
+    await wrapper.findAll('button').find((b) => b.text() === 'Daily Bonus')!.trigger('click')
+    await flushPromises()
+    expect((wrapper.vm as any).activeTab).toBe('bonus')
+
+    // 第二次请求（刷新时）活动已关闭
+    getDailyBonusUsage.mockResolvedValueOnce(dailyBonusResponse({
+      global: { enabled: false, amount_usd: 1, currency: 'USD', timezone: 'America/Los_Angeles', grant_date: '2026-12-21', claimed: false, remaining_usd: 0, request_count: 0, covered_total: 0 },
+      records: [], total: 0, pages: 0,
+    }))
+    ;(wrapper.vm as any).refreshData()
+    await flushPromises()
+
+    expect((wrapper.vm as any).activeTab).toBe('usage')
+    expect(wrapper.findAll('button').find((b) => b.text() === 'Daily Bonus')).toBeUndefined()
+    wrapper.unmount()
   })
 })
 

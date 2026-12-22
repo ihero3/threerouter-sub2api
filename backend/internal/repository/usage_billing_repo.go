@@ -186,6 +186,13 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		if err != nil {
 			return err
 		}
+		if covered > 0 {
+			// 逐请求抵扣流水：与扣减赠送金额同事务，失败即整体回滚，不会出现
+			// 「额度扣了但流水丢了」导致用量页对不上账的情况。
+			if err := insertDailyCreditRedemption(ctx, tx, cmd.UserID, cmd.DailyCreditDate, cmd.RequestID, covered); err != nil {
+				return err
+			}
+		}
 		result.DailyCreditCost = covered
 		balanceCost -= covered
 	}
@@ -292,6 +299,23 @@ func deductDailyCreditGrant(ctx context.Context, tx *sql.Tx, userID int64, grant
 		return 0, err
 	}
 	return covered, nil
+}
+
+// insertDailyCreditRedemptionSQL 写入一条「本次请求由每日赠送金额抵扣了多少」的流水。
+// 不写 user_daily_credit_redemptions.usage_log_id：usage_log 在事务提交后才落库，
+// 关联时用 user_id + request_id 回查 usage_logs。
+// 幂等由调用方保证：同一 request_id 的重放会在 claimUsageBillingRequest 处提前返回。
+const insertDailyCreditRedemptionSQL = `
+	INSERT INTO user_daily_credit_redemptions (user_id, grant_date, request_id, covered_amount)
+	VALUES ($1, $2, $3, $4)
+`
+
+func insertDailyCreditRedemption(ctx context.Context, tx *sql.Tx, userID int64, grantDate, requestID string, covered float64) error {
+	if covered <= 0 || userID <= 0 || grantDate == "" || strings.TrimSpace(requestID) == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, insertDailyCreditRedemptionSQL, userID, grantDate, strings.TrimSpace(requestID), covered)
+	return err
 }
 
 func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount float64) (float64, bool, error) {

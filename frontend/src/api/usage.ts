@@ -16,7 +16,8 @@ import type {
   UserErrorRequest,
   UserErrorRequestDetail,
   UserErrorListParams,
-  HourlyBonusUsageResponse
+  HourlyBonusUsageResponse,
+  DailyBonusUsageResponse,
 } from '@/types'
 
 // ==================== Dashboard Types ====================
@@ -192,6 +193,21 @@ export async function getStats(
  */
 export async function getHourlyBonusUsage(): Promise<HourlyBonusUsageResponse> {
   const { data } = await apiClient.get<HourlyBonusUsageResponse>('/usage/hourly-bonus')
+  return data
+}
+
+/**
+ * 每日赠送金额（运营推广）当天概览 + 当天由赠送金额抵扣过的请求。
+ * 只返回当天（后台配置时区的运营日）；活动关闭时 global.enabled=false。
+ */
+export async function getDailyBonusUsage(
+  params: { page?: number; page_size?: number } = {},
+  config: { signal?: AbortSignal } = {}
+): Promise<DailyBonusUsageResponse> {
+  const { data } = await apiClient.get<DailyBonusUsageResponse>('/usage/daily-bonus', {
+    ...config,
+    params,
+  })
   return data
 }
 
@@ -398,7 +414,9 @@ export const usageAPI = {
   listMyErrorRequests,
   getMyErrorDetail,
   // Hourly bonus (free token allowance for funded users)
-  getHourlyBonusUsage
+  getHourlyBonusUsage,
+  // Daily bonus (promotion daily credit)
+  getDailyBonusUsage
 }
 
 export default usageAPI

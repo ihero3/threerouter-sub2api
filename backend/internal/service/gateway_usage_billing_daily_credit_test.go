@@ -90,3 +90,26 @@ func TestApplyUsageBillingRecordsDailyCreditCostOnUsageLog(t *testing.T) {
 	require.True(t, applied)
 	require.InDelta(t, 0.4, log.DailyCreditCost, 1e-9, "usage_log 必须记下赠送金额抵扣额，余额倒推才能排除")
 }
+
+// --- 每日赠送抵扣流水（逐请求） ---
+
+func TestBuildUsageBillingCommandCarriesUsageLogID(t *testing.T) {
+	log := &UsageLog{ID: 123, Model: "gpt-5", RequestID: "req-1"}
+	p := &postUsageBillingParams{
+		Cost:    &CostBreakdown{ActualCost: 0.5, TotalCost: 0.5},
+		User:    &User{ID: 7},
+		APIKey:  &APIKey{ID: 3},
+		Account: &Account{ID: 11},
+	}
+	cmd := buildUsageBillingCommand("req-1", log, p)
+	require.NotNil(t, cmd)
+	require.Equal(t, int64(123), cmd.UsageLogID, "usage log 主键要带进计费命令，方便流水对账")
+}
+
+func TestBuildUsageBillingFingerprintIgnoresUsageLogID(t *testing.T) {
+	base := &UsageBillingCommand{UserID: 1, APIKeyID: 2, AccountID: 3, BalanceCost: 1}
+	withID := *base
+	withID.UsageLogID = 999
+	require.Equal(t, buildUsageBillingFingerprint(base), buildUsageBillingFingerprint(&withID),
+		"usage_log_id 不参与幂等指纹，避免升级前后同 request_id 被判 fingerprint conflict")
+}
