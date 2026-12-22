@@ -388,7 +388,15 @@ type UsageLogWithBalance = UsageLog & { balance_after_derived: number }
 const currentTotalBalance = computed(() =>
   Number(authStore?.user?.balance || 0) + Number(authStore?.user?.frozen_balance || 0)
 )
-const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() => deriveBalances(usageLogs.value ?? []))
+// 倒推锚点：当前页「最新一行」应显示的余额。null = 用当前总余额（第 1 页口径）。
+// 向后翻页时设为「上一页最旧一行」的余额，让相邻页余额连续、不重复；
+// 筛选 / 排序 / 改 pageSize / 向前翻页时重置为 null，回到第 1 页口径。
+// Usage 与每日赠送两个 tab 各自分页，锚点互不干扰。
+const balanceAnchor = ref<number | null>(null)
+const dailyBonusAnchor = ref<number | null>(null)
+const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() =>
+  deriveBalances(usageLogs.value ?? [], balanceAnchor.value)
+)
 
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
@@ -595,15 +603,16 @@ const dailyBonusGrantDateLabel = computed(() => {
 const formatDailyBonusMoney = (amount: number | null | undefined): string =>
   formatMoney(Number(amount || 0), 2)
 
-// 余额倒推按服务端返回顺序：最新一行 = 当前总余额，更早每行 = 后一行余额 + 该行真正扣余额的金额。
+// 余额倒推按服务端返回顺序：最新一行 = 锚点（第 1 页为当前总余额，后续页为上一页最旧行余额），
+// 更早每行 = 后一行余额 + 该行真正扣余额的金额。
 // 与 Usage tab 同口径：真正扣余额 = actual_cost - daily_credit_cost（每日赠送已抵扣的部分
 // 不进余额变化），金额按 8 位小数收敛避免 217.23 + 0.02 显示成 217.24。
-function deriveBalances(rows: UsageLog[]): Array<UsageLog & { balance_after_derived: number }> {
+function deriveBalances(rows: UsageLog[], anchor: number | null = null): Array<UsageLog & { balance_after_derived: number }> {
   const balances = new Array<number>(rows.length)
   const order = rows
     .map((row, index) => ({ index, time: Date.parse(row.created_at) || 0 }))
     .sort((a, b) => b.time - a.time)
-  let running = Math.round(currentTotalBalance.value * 1e8) / 1e8
+  let running = Math.round((anchor ?? currentTotalBalance.value) * 1e8) / 1e8
   for (const { index } of order) {
     balances[index] = running
     const row = rows[index]
@@ -612,7 +621,19 @@ function deriveBalances(rows: UsageLog[]): Array<UsageLog & { balance_after_deri
   }
   return rows.map((row, index) => ({ ...row, balance_after_derived: balances[index] }))
 }
-const dailyBonusRecordsWithBalance = computed(() => deriveBalances(dailyBonusRecords.value))
+
+// 取当前页「最旧一行」的倒推余额，作为向后翻页时的新锚点。
+// 倒推从最新加到最旧，最旧一行的余额就是再往前一页的起点，翻页后余额连续。
+// 空页返回 null（退回当前总余额），避免把错误锚点带到下一页。
+function oldestDerivedBalance(rows: Array<UsageLog & { balance_after_derived: number }>): number | null {
+  if (rows.length === 0) return null
+  let oldest = rows[0]
+  for (const row of rows) {
+    if ((Date.parse(row.created_at) || 0) < (Date.parse(oldest.created_at) || 0)) oldest = row
+  }
+  return oldest.balance_after_derived
+}
+const dailyBonusRecordsWithBalance = computed(() => deriveBalances(dailyBonusRecords.value, dailyBonusAnchor.value))
 
 const loadDailyBonus = async (page = dailyBonusPage.value) => {
   const seq = ++dailyBonusRequestSeq.value
@@ -644,6 +665,8 @@ const loadDailyBonus = async (page = dailyBonusPage.value) => {
 }
 
 const handleDailyBonusPageChange = (page: number) => {
+  // 与 Usage tab 同口径：向后翻页用上一页最旧行余额续接，向前翻页重置。
+  dailyBonusAnchor.value = page > dailyBonusPage.value ? oldestDerivedBalance(dailyBonusRecordsWithBalance.value) : null
   dailyBonusPage.value = page
   void loadDailyBonus(page)
 }
@@ -651,12 +674,14 @@ const handleDailyBonusPageChange = (page: number) => {
 const handleDailyBonusPageSizeChange = (pageSize: number) => {
   dailyBonusPageSize.value = pageSize
   dailyBonusPage.value = 1
+  dailyBonusAnchor.value = null
   void loadDailyBonus(1)
 }
 
 const switchToBonus = () => {
   activeTab.value = 'bonus'
   // 每次进入都刷新：当天剩余额度与已抵扣列表需随请求实时变化。
+  dailyBonusAnchor.value = null
   void loadDailyBonus(1)
 }
 
@@ -758,6 +783,8 @@ const refreshModelOptions = (models: ModelStat[]) => {
 }
 
 const applyFilters = () => {
+  // 筛选变化回到第 1 页：锚点重置为当前总余额，否则会沿用上一批筛选的余额基准。
+  balanceAnchor.value = null
   pagination.page = 1
   void loadLogs()
   void loadStats()
@@ -806,6 +833,9 @@ const onDateRangeChange = (range: { startDate: string; endDate: string; preset: 
 }
 
 const handlePageChange = (page: number) => {
+  // 向后翻页：把当前页最旧行的余额作为新锚点，让余额跨页连续；
+  // 向前翻页 / 跳页：重置为当前总余额（跳页时无中间页数据，无法精确续接）。
+  balanceAnchor.value = page > pagination.page ? oldestDerivedBalance(usageLogsWithBalance.value) : null
   pagination.page = page
   void loadLogs()
 }
@@ -813,6 +843,7 @@ const handlePageChange = (page: number) => {
 const handlePageSizeChange = (pageSize: number) => {
   pagination.page_size = pageSize
   pagination.page = 1
+  balanceAnchor.value = null
   void loadLogs()
 }
 
@@ -820,6 +851,7 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_by = key
   sortState.sort_order = order
   pagination.page = 1
+  balanceAnchor.value = null
   void loadLogs()
 }
 

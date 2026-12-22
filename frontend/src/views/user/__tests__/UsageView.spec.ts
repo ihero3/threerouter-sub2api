@@ -267,6 +267,64 @@ describe('user UsageView', () => {
     expect(table.props('showBalanceInCost')).toBe(true)
   })
 
+  it('carries the balance anchor across pages so page 2 continues from page 1', async () => {
+    const page1 = [
+      { ...usageLog, request_id: 'p1-older', created_at: '2026-03-07T00:00:00Z', actual_cost: 0.02 },
+      { ...usageLog, request_id: 'p1-newer', created_at: '2026-03-08T00:00:00Z', actual_cost: 0.01 },
+    ]
+    const page2 = [
+      { ...usageLog, request_id: 'p2-older', created_at: '2026-03-05T00:00:00Z', actual_cost: 0.04 },
+      { ...usageLog, request_id: 'p2-newer', created_at: '2026-03-06T00:00:00Z', actual_cost: 0.03 },
+    ]
+    query.mockImplementation((params: any) => Promise.resolve({
+      items: params.page === 2 ? page2 : page1,
+      total: 4,
+      pages: 2,
+    }))
+
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    // 第 1 页：最新行 = 当前总余额 217.23，较旧行 = 217.23 + 更新行扣费 0.01 = 217.24
+    let rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
+    expect(rows.find((r) => r.request_id === 'p1-newer')!.balance_after_derived).toBeCloseTo(217.23, 8)
+    expect(rows.find((r) => r.request_id === 'p1-older')!.balance_after_derived).toBeCloseTo(217.24, 8)
+
+    // 翻到第 2 页：最新行应接上第 1 页最旧行的 217.24，而不是重新从 217.23 起算
+    ;(wrapper.vm as any).handlePageChange(2)
+    await flushPromises()
+    rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
+    expect(rows.find((r) => r.request_id === 'p2-newer')!.balance_after_derived).toBeCloseTo(217.24, 8)
+    expect(rows.find((r) => r.request_id === 'p2-older')!.balance_after_derived).toBeCloseTo(217.27, 8)
+
+    // 向前翻回第 1 页：锚点重置，最新行回到当前总余额
+    ;(wrapper.vm as any).handlePageChange(1)
+    await flushPromises()
+    rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
+    expect(rows.find((r) => r.request_id === 'p1-newer')!.balance_after_derived).toBeCloseTo(217.23, 8)
+    wrapper.unmount()
+  })
+
+  it('resets the balance anchor when filters change', async () => {
+    query.mockImplementation((params: any) => Promise.resolve({
+      items: [{ ...usageLog, request_id: `p${params.page}`, actual_cost: 0.01 }],
+      total: 3,
+      pages: 3,
+    }))
+
+    const wrapper = mountUsageView()
+    await flushPromises()
+    ;(wrapper.vm as any).handlePageChange(2)
+    await flushPromises()
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }), expect.anything())
+
+    // 筛选变化会回到第 1 页并清空锚点，下一页请求从当前总余额重新起算
+    ;(wrapper.vm as any).applyFilters()
+    await flushPromises()
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }), expect.anything())
+    wrapper.unmount()
+  })
+
   it('excludes daily-credit-covered amount from derived balances', async () => {
     const newer = {
       ...usageLog,
