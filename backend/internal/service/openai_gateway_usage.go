@@ -218,7 +218,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if result.BillingModel != "" {
 		billingModel = strings.TrimSpace(result.BillingModel)
 	}
-	if input.BillingModelSource == BillingModelSourceChannelMapped && input.ChannelMappedModel != "" && input.ChannelMappedModel != input.OriginalModel {
+	// channel_mapped 口径：计费基准一律取渠道映射名，渠道未映射时即原始请求模型名。
+	// 账号级 model_mapping 只是上游路由细节，不得经 result.BillingModel 带偏计费基准：
+	// 否则账号把 kimi-k3 映射成 deepseek-flash 后，会绕过渠道价卡落到 DeepSeek 官方价。
+	// 与 Anthropic 主干 recordUsageBillingModel 保持同口径。
+	if input.BillingModelSource == BillingModelSourceChannelMapped && input.ChannelMappedModel != "" {
 		billingModel = input.ChannelMappedModel
 	}
 	if input.BillingModelSource == BillingModelSourceRequested && input.OriginalModel != "" {
