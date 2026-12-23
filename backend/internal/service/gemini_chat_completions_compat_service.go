@@ -312,6 +312,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		ReasoningEffort:  reasoningEffort,
 		ImageEndpoint:    imageCount > 0,
 		ImageCount:       imageCount,
+		InputImageCount:  CountInputImagesFromJSON(claudeBody),
 		ImageSize:        imageSize,
 		ImageInputSize:   imageInputSize,
 		ClientDisconnect: clientDisconnect,

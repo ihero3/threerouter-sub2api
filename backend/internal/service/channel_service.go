@@ -594,13 +594,15 @@ func (s *ChannelService) GetModelPricingFromAllChannels(model string) *ChannelMo
 // PublicModelPricing 是给模型广场展示用的渠道聚合价。
 // 价格直接来自渠道配置，不读计费目录的硬编码兜底价；同一模型多渠道时取最低价。
 type PublicModelPricing struct {
-	BillingMode     BillingMode `json:"billing_mode"`
-	Platform        string      `json:"platform"`
-	InputPrice      *float64    `json:"input_price"`
-	OutputPrice     *float64    `json:"output_price"`
-	CacheWritePrice *float64    `json:"cache_write_price"`
-	CacheReadPrice  *float64    `json:"cache_read_price"`
-	PerRequestPrice *float64    `json:"per_request_price"`
+	BillingMode           BillingMode `json:"billing_mode"`
+	Platform              string      `json:"platform"`
+	InputPrice            *float64    `json:"input_price"`
+	OutputPrice           *float64    `json:"output_price"`
+	CacheWritePrice       *float64    `json:"cache_write_price"`
+	CacheReadPrice        *float64    `json:"cache_read_price"`
+	PerRequestPrice       *float64    `json:"per_request_price"`
+	PerRequestInputPrice  *float64    `json:"per_request_input_price"`
+	PerRequestOutputPrice *float64    `json:"per_request_output_price"`
 }
 
 // AggregatePublicModelPricing 聚合所有启用渠道的模型定价，按模型名取最低价。
@@ -652,13 +654,15 @@ func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPri
 				cur, exists := result[name]
 				if !exists {
 					result[name] = PublicModelPricing{
-						BillingMode:     pricing.BillingMode,
-						Platform:        pricing.Platform,
-						InputPrice:      lower(pricing.InputPrice),
-						OutputPrice:     lower(pricing.OutputPrice),
-						CacheWritePrice: lower(pricing.CacheWritePrice),
-						CacheReadPrice:  lower(pricing.CacheReadPrice),
-						PerRequestPrice: lower(pricing.PerRequestPrice),
+						BillingMode:           pricing.BillingMode,
+						Platform:              pricing.Platform,
+						InputPrice:            lower(pricing.InputPrice),
+						OutputPrice:           lower(pricing.OutputPrice),
+						CacheWritePrice:       lower(pricing.CacheWritePrice),
+						CacheReadPrice:        lower(pricing.CacheReadPrice),
+						PerRequestPrice:       lower(pricing.PerRequestPrice),
+						PerRequestInputPrice:  lower(pricing.PerRequestInputPrice),
+						PerRequestOutputPrice: lower(pricing.PerRequestOutputPrice),
 					}
 					continue
 				}
@@ -667,6 +671,8 @@ func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPri
 				cur.CacheWritePrice = minPtr(cur.CacheWritePrice, pricing.CacheWritePrice)
 				cur.CacheReadPrice = minPtr(cur.CacheReadPrice, pricing.CacheReadPrice)
 				cur.PerRequestPrice = minPtr(cur.PerRequestPrice, pricing.PerRequestPrice)
+				cur.PerRequestInputPrice = minPtr(cur.PerRequestInputPrice, pricing.PerRequestInputPrice)
+				cur.PerRequestOutputPrice = minPtr(cur.PerRequestOutputPrice, pricing.PerRequestOutputPrice)
 				result[name] = cur
 			}
 		}
@@ -879,7 +885,7 @@ func validatePricingBillingMode(pricing []ChannelModelPricing) error {
 
 func checkBillingModeRequirements(p ChannelModelPricing) error {
 	if p.BillingMode == BillingModePerRequest || p.BillingMode == BillingModeImage || p.BillingMode == BillingModeVideo {
-		if p.PerRequestPrice == nil && len(p.Intervals) == 0 {
+		if p.PerRequestPrice == nil && p.PerRequestInputPrice == nil && p.PerRequestOutputPrice == nil && len(p.Intervals) == 0 {
 			return infraerrors.BadRequest(
 				"BILLING_MODE_MISSING_PRICE",
 				"per-request price or intervals required for per_request/image billing mode",
@@ -902,6 +908,8 @@ func checkPricesNotNegative(p ChannelModelPricing) error {
 		{"image_input_price", p.ImageInputPrice},
 		{"image_output_price", p.ImageOutputPrice},
 		{"per_request_price", p.PerRequestPrice},
+		{"per_request_input_price", p.PerRequestInputPrice},
+		{"per_request_output_price", p.PerRequestOutputPrice},
 	}
 	for _, c := range checks {
 		if c.val != nil && *c.val < 0 {
@@ -926,7 +934,7 @@ func checkIntervalsHavePrices(p ChannelModelPricing) error {
 	for _, iv := range p.Intervals {
 		if iv.InputPrice == nil && iv.OutputPrice == nil &&
 			iv.CacheWritePrice == nil && iv.CacheWrite1hPrice == nil && iv.CacheReadPrice == nil &&
-			iv.PerRequestPrice == nil && iv.InputMultiplier == nil &&
+			iv.PerRequestPrice == nil && iv.PerRequestInputPrice == nil && iv.PerRequestOutputPrice == nil && iv.InputMultiplier == nil &&
 			iv.OutputMultiplier == nil && iv.CacheWriteMultiplier == nil &&
 			iv.CacheReadMultiplier == nil {
 			return infraerrors.BadRequest(

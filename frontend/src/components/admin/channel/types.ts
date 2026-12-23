@@ -17,6 +17,8 @@ export interface IntervalFormEntry {
   cache_write_multiplier: number | string | null
   cache_read_multiplier: number | string | null
   per_request_price: number | string | null
+  per_request_input_price?: number | string | null
+  per_request_output_price?: number | string | null
   sort_order: number
 }
 
@@ -34,6 +36,8 @@ export interface PricingFormEntry {
   image_input_price: number | string | null
   image_output_price: number | string | null
   per_request_price: number | string | null
+  per_request_input_price?: number | string | null
+  per_request_output_price?: number | string | null
   intervals: IntervalFormEntry[]
   time_pricing: TimePricingFormEntry
 }
@@ -235,6 +239,8 @@ export function apiIntervalsToForm(intervals: PricingInterval[]): IntervalFormEn
     cache_write_multiplier: iv.cache_write_multiplier,
     cache_read_multiplier: iv.cache_read_multiplier,
     per_request_price: iv.per_request_price,
+    per_request_input_price: iv.per_request_input_price ?? null,
+    per_request_output_price: iv.per_request_output_price ?? null,
     sort_order: iv.sort_order
   }))
 }
@@ -254,6 +260,8 @@ export function formIntervalsToAPI(intervals: IntervalFormEntry[]): PricingInter
     cache_write_multiplier: toNullableNumber(iv.cache_write_multiplier),
     cache_read_multiplier: toNullableNumber(iv.cache_read_multiplier),
     per_request_price: toNullableNumber(iv.per_request_price),
+    per_request_input_price: toNullableNumber(iv.per_request_input_price),
+    per_request_output_price: toNullableNumber(iv.per_request_output_price),
     sort_order: iv.sort_order
   }))
 }
@@ -375,6 +383,8 @@ function validateIntervalPrices(iv: IntervalFormEntry, idx: number, t: Translate
     ['cacheWrite1hPrice', iv.cache_write_1h_price ?? null],
     ['cacheReadPrice', iv.cache_read_price],
     ['perRequestPrice', iv.per_request_price],
+    ['perRequestInputPrice', iv.per_request_input_price ?? null],
+    ['perRequestOutputPrice', iv.per_request_output_price ?? null],
   ]
   for (const [key, val] of prices) {
     if (val != null && val !== '' && Number(val) < 0) {

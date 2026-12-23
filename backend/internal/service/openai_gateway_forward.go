@@ -1330,6 +1330,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 		if imageCount > 0 {
 			forwardResult.ImageCount = imageCount
+			forwardResult.InputImageCount = CountInputImagesFromJSON(body)
 			forwardResult.ImageSize = imageSizeTier
 			forwardResult.ImageInputSize = imageInputSize
 			forwardResult.ImageOutputSizes = imageOutputSizes

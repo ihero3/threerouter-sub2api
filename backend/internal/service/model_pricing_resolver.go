@@ -31,6 +31,10 @@ type ResolvedPricing struct {
 
 	// 按次/图片模式：默认价格（未命中层级时使用）
 	DefaultPerRequestPrice float64
+	// 按次/图片/视频模式：默认输入参考图单价与输出单价（按张 / 按秒）。
+	// 输出价优先于 DefaultPerRequestPrice；输入价缺省按 0，保证存量渠道扣费不变。
+	DefaultPerRequestInputPrice  float64
+	DefaultPerRequestOutputPrice float64
 
 	// 来源标识
 	Source string // "channel", "litellm", "fallback"
@@ -282,6 +286,12 @@ func (r *ModelPricingResolver) applyRequestTierOverrides(chPricing *ChannelModel
 	if chPricing.PerRequestPrice != nil {
 		resolved.DefaultPerRequestPrice = *chPricing.PerRequestPrice
 	}
+	if chPricing.PerRequestInputPrice != nil {
+		resolved.DefaultPerRequestInputPrice = *chPricing.PerRequestInputPrice
+	}
+	if chPricing.PerRequestOutputPrice != nil {
+		resolved.DefaultPerRequestOutputPrice = *chPricing.PerRequestOutputPrice
+	}
 }
 
 // filterValidIntervals 过滤掉所有价格字段都为空的无效 interval。
@@ -291,7 +301,7 @@ func filterValidIntervals(intervals []PricingInterval) []PricingInterval {
 	for _, iv := range intervals {
 		if iv.InputPrice != nil || iv.OutputPrice != nil ||
 			iv.CacheWritePrice != nil || iv.CacheWrite1hPrice != nil || iv.CacheReadPrice != nil ||
-			iv.PerRequestPrice != nil || iv.InputMultiplier != nil ||
+			iv.PerRequestPrice != nil || iv.PerRequestInputPrice != nil || iv.PerRequestOutputPrice != nil || iv.InputMultiplier != nil ||
 			iv.OutputMultiplier != nil || iv.CacheWriteMultiplier != nil ||
 			iv.CacheReadMultiplier != nil {
 			valid = append(valid, iv)
@@ -377,19 +387,55 @@ func intervalToModelPricing(iv *PricingInterval, base *ModelPricing, chPricing *
 
 // GetRequestTierPrice 根据层级标签获取按次价格
 func (r *ModelPricingResolver) GetRequestTierPrice(resolved *ResolvedPricing, tierLabel string) float64 {
+	_, output := r.GetRequestTierPrices(resolved, tierLabel)
+	return output
+}
+
+// GetRequestTierPrices 根据层级标签获取「输入参考图单价 / 输出单价」。
+// 输出价为空时回退该层级的旧 per_request_price，保证存量分层价格不变。
+func (r *ModelPricingResolver) GetRequestTierPrices(resolved *ResolvedPricing, tierLabel string) (float64, float64) {
+	if resolved == nil {
+		return 0, 0
+	}
 	for _, tier := range resolved.RequestTiers {
-		if tier.TierLabel == tierLabel && tier.PerRequestPrice != nil {
-			return *tier.PerRequestPrice
+		if tier.TierLabel == tierLabel {
+			return floatPtrValue(tier.PerRequestInputPrice), requestTierOutputPrice(&tier)
 		}
 	}
-	return 0
+	return 0, 0
 }
 
 // GetRequestTierPriceByContext 根据 context token 数获取按次价格
 func (r *ModelPricingResolver) GetRequestTierPriceByContext(resolved *ResolvedPricing, totalContextTokens int) float64 {
-	iv := FindMatchingInterval(resolved.RequestTiers, totalContextTokens)
-	if iv != nil && iv.PerRequestPrice != nil {
-		return *iv.PerRequestPrice
+	_, output := r.GetRequestTierPricesByContext(resolved, totalContextTokens)
+	return output
+}
+
+// GetRequestTierPricesByContext 根据 context token 数获取「输入参考图单价 / 输出单价」。
+func (r *ModelPricingResolver) GetRequestTierPricesByContext(resolved *ResolvedPricing, totalContextTokens int) (float64, float64) {
+	if resolved == nil {
+		return 0, 0
 	}
-	return 0
+	iv := FindMatchingInterval(resolved.RequestTiers, totalContextTokens)
+	if iv == nil {
+		return 0, 0
+	}
+	return floatPtrValue(iv.PerRequestInputPrice), requestTierOutputPrice(iv)
+}
+
+func floatPtrValue(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func requestTierOutputPrice(iv *PricingInterval) float64 {
+	if iv == nil {
+		return 0
+	}
+	if iv.PerRequestOutputPrice != nil {
+		return *iv.PerRequestOutputPrice
+	}
+	return floatPtrValue(iv.PerRequestPrice)
 }

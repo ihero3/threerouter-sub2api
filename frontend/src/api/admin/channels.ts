@@ -23,6 +23,8 @@ export interface PricingInterval {
   cache_write_multiplier: number | null
   cache_read_multiplier: number | null
   per_request_price: number | null
+  per_request_input_price?: number | null
+  per_request_output_price?: number | null
   sort_order: number
 }
 
@@ -54,6 +56,8 @@ export interface ChannelModelPricing {
   image_input_price: number | null
   image_output_price: number | null
   per_request_price: number | null
+  per_request_input_price?: number | null
+  per_request_output_price?: number | null
   intervals: PricingInterval[]
   time_pricing: ChannelTimePricing | null
 }

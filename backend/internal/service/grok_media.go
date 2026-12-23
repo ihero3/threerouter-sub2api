@@ -790,6 +790,7 @@ func (s *OpenAIGatewayService) ForwardGrokMedia(
 		Duration:             time.Since(startTime),
 		ImageEndpoint:        usage.ImageCount > 0,
 		ImageCount:           usage.ImageCount,
+		InputImageCount:      usage.InputImageCount,
 		ImageSize:            usage.ImageSize,
 		ImageInputSize:       usage.ImageInputSize,
 		ImageOutputSizes:     usage.ImageOutputSizes,
@@ -1224,6 +1225,7 @@ type grokMediaUsageMetadata struct {
 	Model                string
 	BillingModel         string
 	ImageCount           int
+	InputImageCount      int
 	ImageSize            string
 	ImageInputSize       string
 	ImageOutputSizes     []string
@@ -1234,7 +1236,7 @@ type grokMediaUsageMetadata struct {
 
 func grokMediaUsageFromResponse(endpoint GrokMediaEndpoint, requestInfo GrokMediaRequestInfo, responseBody []byte) grokMediaUsageMetadata {
 	usage, _ := extractOpenAIUsageFromJSONBytes(responseBody)
-	meta := grokMediaUsageMetadata{Usage: usage}
+	meta := grokMediaUsageMetadata{Usage: usage, InputImageCount: len(requestInfo.InputImageURLs) + len(requestInfo.Uploads)}
 	switch endpoint {
 	case GrokMediaEndpointImagesGenerations, GrokMediaEndpointImagesEdits:
 		meta.ImageCount = countOpenAIResponseImageOutputsFromJSONBytes(responseBody)

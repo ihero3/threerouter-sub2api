@@ -380,7 +380,7 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 		} else if record.Status == "processing" || record.Status == "succeeded" {
 			if kind == MediaKindVideo {
 				// 创建时上游真实时长未知（0），用用户请求时长预估。
-				if cost, costErr := estimateVideoTaskCost(persistCtx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec); costErr == nil && cost > 0 {
+				if cost, costErr := estimateVideoTaskCost(persistCtx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, req.InputImageCount); costErr == nil && cost > 0 {
 					reserved, qErr := reserveAndTrackQuota(s.apiKeyService, persistCtx, apiKeyID, cost)
 					if qErr != nil {
 						s.logger.Warn("media_task_service: reserve quota used failed",
@@ -628,7 +628,7 @@ func (s *MediaTaskService) refreshTaskStatus(ctx context.Context, record *MediaT
 
 		actual := 0.0
 		if record.MediaKind == MediaKindVideo {
-			if est, estErr := estimateVideoTaskCost(ctx, s.billingDeps(), record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec); estErr == nil {
+			if est, estErr := estimateVideoTaskCost(ctx, s.billingDeps(), record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, CountInputImagesFromMap(record.RequestBody)); estErr == nil {
 				actual = est
 			} else {
 				s.logger.Warn("media_task_service: estimate video cost failed",
@@ -1070,7 +1070,8 @@ func (s *MediaTaskService) calculateMediaCost(ctx context.Context, kind MediaKin
 // parseMediaCreateRequest 从请求 body 解析统一参数。
 func parseMediaCreateRequest(kind MediaKind, model string, body map[string]any) (*MediaCreateRequest, error) {
 	req := &MediaCreateRequest{
-		PublicModel: model,
+		PublicModel:     model,
+		InputImageCount: CountInputImagesFromMap(body),
 	}
 
 	if v, ok := body["prompt"].(string); ok {

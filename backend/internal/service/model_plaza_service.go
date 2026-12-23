@@ -293,6 +293,8 @@ func plazaPricingFromSchedule(raw *ChannelModelPricing, sched *ContextPricingSch
 		out.ImageInputPrice = raw.ImageInputPrice
 		out.ImageOutputPrice = raw.ImageOutputPrice
 		out.PerRequestPrice = raw.PerRequestPrice
+		out.PerRequestInputPrice = raw.PerRequestInputPrice
+		out.PerRequestOutputPrice = raw.PerRequestOutputPrice
 		out.ReasoningEffortMultipliers = reasoningEffortMultipliersFromPricing(raw)
 	}
 	first := sched.Tiers[0]
@@ -336,13 +338,13 @@ func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPri
 	if g.ImagePrice1K == nil && g.ImagePrice2K == nil && g.ImagePrice4K == nil {
 		return p
 	}
-	channelTierPrice := func(label string) *float64 {
+	channelTierPrices := func(label string) (*float64, *float64) {
 		for i := range p.Intervals {
-			if p.Intervals[i].TierLabel == label && p.Intervals[i].PerRequestPrice != nil {
-				return p.Intervals[i].PerRequestPrice
+			if p.Intervals[i].TierLabel == label {
+				return p.Intervals[i].PerRequestInputPrice, p.Intervals[i].PerRequestOutputPrice
 			}
 		}
-		return p.PerRequestPrice
+		return p.PerRequestInputPrice, p.PerRequestOutputPrice
 	}
 	tiers := []struct {
 		label      string
@@ -355,19 +357,28 @@ func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPri
 	clone := *p
 	clone.Intervals = make([]PricingInterval, 0, len(tiers))
 	for i, t := range tiers {
+		channelInput, channelOutput := channelTierPrices(t.label)
 		price := t.groupPrice
 		if price == nil {
-			price = channelTierPrice(t.label)
+			price = channelOutput
+			if price == nil {
+				price = p.PerRequestPrice
+			}
 		}
-		if price == nil {
+		if price == nil && channelInput == nil {
 			continue
 		}
-		v := *price
-		clone.Intervals = append(clone.Intervals, PricingInterval{
-			TierLabel:       t.label,
-			PerRequestPrice: &v,
-			SortOrder:       i,
-		})
+		interval := PricingInterval{
+			TierLabel:            t.label,
+			PerRequestInputPrice: channelInput,
+			SortOrder:            i,
+		}
+		if price != nil {
+			v := *price
+			interval.PerRequestPrice = &v
+			interval.PerRequestOutputPrice = &v
+		}
+		clone.Intervals = append(clone.Intervals, interval)
 	}
 	return &clone
 }

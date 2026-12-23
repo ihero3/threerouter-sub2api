@@ -527,10 +527,17 @@ func maxPerRequestPrice(resolved *ResolvedPricing) float64 {
 	if resolved == nil {
 		return 0
 	}
+	// 预扣取「输入价 + 输出价」的最大档位作为上界；
+	// 存量渠道输入价为 0，结果与此前 max(per_request_price) 完全一致。
 	p := resolved.DefaultPerRequestPrice
+	if resolved.DefaultPerRequestOutputPrice > p {
+		p = resolved.DefaultPerRequestOutputPrice
+	}
+	p += resolved.DefaultPerRequestInputPrice
 	for _, tier := range resolved.RequestTiers {
-		if tier.PerRequestPrice != nil && *tier.PerRequestPrice > p {
-			p = *tier.PerRequestPrice
+		candidate := requestTierOutputPrice(&tier) + floatPtrValue(tier.PerRequestInputPrice)
+		if candidate > p {
+			p = candidate
 		}
 	}
 	return p

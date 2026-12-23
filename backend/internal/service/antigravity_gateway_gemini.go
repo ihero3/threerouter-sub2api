@@ -472,6 +472,7 @@ handleSuccess:
 		ClientDisconnect:              clientDisconnect,
 		ImageEndpoint:                 imageCount > 0,
 		ImageCount:                    imageCount,
+		InputImageCount:               CountInputImagesFromJSON(injectedBody),
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
 	}, nil

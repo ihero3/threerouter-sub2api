@@ -1266,7 +1266,8 @@ func (s *GatewayService) calculateImageCost(
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
 			Ctx: ctx, Model: billingModel, GroupID: &gid, Group: apiKey.Group,
 			RequestCount: result.ImageCount, SizeTier: sizeTier,
-			RateMultiplier: multiplier, Resolver: s.resolver, Resolved: resolved,
+			InputImageCount: result.InputImageCount,
+			RateMultiplier:  multiplier, Resolver: s.resolver, Resolved: resolved,
 			ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 		})
 		if err == nil {
@@ -1295,6 +1296,7 @@ func (s *GatewayService) calculateImageCost(
 				Group:           apiKey.Group,
 				Tokens:          tokens,
 				RequestCount:    result.ImageCount,
+				InputImageCount: result.InputImageCount,
 				SizeTier:        sizeTier,
 				ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 				RateMultiplier:  multiplier,

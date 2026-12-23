@@ -816,7 +816,8 @@ func (s *OpenAIGatewayService) calculateOpenAIImageCost(
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
 			Ctx: ctx, Model: billingModel, GroupID: &gid, Group: apiKey.Group,
 			RequestCount: result.ImageCount, SizeTier: sizeTier,
-			RateMultiplier: multiplier, Resolver: s.resolver, Resolved: resolved,
+			InputImageCount: result.InputImageCount,
+			RateMultiplier:  multiplier, Resolver: s.resolver, Resolved: resolved,
 			ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 		})
 		if err == nil {
@@ -843,6 +844,7 @@ func (s *OpenAIGatewayService) calculateOpenAIImageCost(
 			GroupID:         &gid,
 			Group:           apiKey.Group,
 			RequestCount:    result.ImageCount,
+			InputImageCount: result.InputImageCount,
 			SizeTier:        sizeTier,
 			ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 			RateMultiplier:  multiplier,
@@ -880,7 +882,8 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
 			Ctx: ctx, Model: billingModel, GroupID: &gid, Group: apiKey.Group,
 			UsageUnits: float64(videoCount * durationSeconds), SizeTier: resolution,
-			RateMultiplier: multiplier, Resolver: s.resolver, Resolved: resolved,
+			InputImageCount: result.InputImageCount,
+			RateMultiplier:  multiplier, Resolver: s.resolver, Resolved: resolved,
 			ReasoningEffort: optionalStringValue(result.ReasoningEffort),
 		})
 		if err == nil {
@@ -912,6 +915,7 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 			GroupID:         &gid,
 			Group:           apiKey.Group,
 			RequestCount:    videoCount,
+			InputImageCount: result.InputImageCount,
 			UsageUnits:      units,
 			SizeTier:        resolution,
 			ReasoningEffort: optionalStringValue(result.ReasoningEffort),

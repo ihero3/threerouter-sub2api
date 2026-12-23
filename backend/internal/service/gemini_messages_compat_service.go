@@ -1079,6 +1079,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		ClientDisconnect:              clientDisconnect,
 		ImageEndpoint:                 imageCount > 0,
 		ImageCount:                    imageCount,
+		InputImageCount:               CountInputImagesFromJSON(body),
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
 	}, nil
@@ -1616,6 +1617,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		ClientDisconnect:              clientDisconnect,
 		ImageEndpoint:                 imageCount > 0,
 		ImageCount:                    imageCount,
+		InputImageCount:               CountInputImagesFromJSON(body),
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
 	}, nil
@@ -2361,19 +2363,19 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 							"index": openBlockIndex,
 						})
 					}
-				openBlockType = "text"
-				openBlockIndex = nextBlockIndex
-				nextBlockIndex++
-				writeSSE(c.Writer, "content_block_start", map[string]any{
-					"type":  "content_block_start",
-					"index": openBlockIndex,
-					"content_block": map[string]any{
-						"type": "text",
-						"text": "",
-					},
-				})
-				sawContent = true
-			}
+					openBlockType = "text"
+					openBlockIndex = nextBlockIndex
+					nextBlockIndex++
+					writeSSE(c.Writer, "content_block_start", map[string]any{
+						"type":  "content_block_start",
+						"index": openBlockIndex,
+						"content_block": map[string]any{
+							"type": "text",
+							"text": "",
+						},
+					})
+					sawContent = true
+				}
 
 				if firstTokenMs == nil {
 					ms := int(time.Since(startTime).Milliseconds())

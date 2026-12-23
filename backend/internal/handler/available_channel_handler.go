@@ -79,24 +79,28 @@ type userSupportedModelPricing struct {
 	ImageInputPrice            *float64                 `json:"image_input_price"`
 	ImageOutputPrice           *float64                 `json:"image_output_price"`
 	PerRequestPrice            *float64                 `json:"per_request_price"`
+	PerRequestInputPrice       *float64                 `json:"per_request_input_price"`
+	PerRequestOutputPrice      *float64                 `json:"per_request_output_price"`
 	Intervals                  []userPricingIntervalDTO `json:"intervals"`
 }
 
 // userPricingIntervalDTO 定价区间白名单（去掉内部 ID、SortOrder 等前端不渲染的字段）。
 type userPricingIntervalDTO struct {
-	MinTokens            int      `json:"min_tokens"`
-	MaxTokens            *int     `json:"max_tokens"`
-	TierLabel            string   `json:"tier_label,omitempty"`
-	InputPrice           *float64 `json:"input_price"`
-	OutputPrice          *float64 `json:"output_price"`
-	CacheWritePrice      *float64 `json:"cache_write_price"`
-	CacheWrite1hPrice    *float64 `json:"cache_write_1h_price"`
-	CacheReadPrice       *float64 `json:"cache_read_price"`
-	InputMultiplier      *float64 `json:"input_multiplier"`
-	OutputMultiplier     *float64 `json:"output_multiplier"`
-	CacheWriteMultiplier *float64 `json:"cache_write_multiplier"`
-	CacheReadMultiplier  *float64 `json:"cache_read_multiplier"`
-	PerRequestPrice      *float64 `json:"per_request_price"`
+	MinTokens             int      `json:"min_tokens"`
+	MaxTokens             *int     `json:"max_tokens"`
+	TierLabel             string   `json:"tier_label,omitempty"`
+	InputPrice            *float64 `json:"input_price"`
+	OutputPrice           *float64 `json:"output_price"`
+	CacheWritePrice       *float64 `json:"cache_write_price"`
+	CacheWrite1hPrice     *float64 `json:"cache_write_1h_price"`
+	CacheReadPrice        *float64 `json:"cache_read_price"`
+	InputMultiplier       *float64 `json:"input_multiplier"`
+	OutputMultiplier      *float64 `json:"output_multiplier"`
+	CacheWriteMultiplier  *float64 `json:"cache_write_multiplier"`
+	CacheReadMultiplier   *float64 `json:"cache_read_multiplier"`
+	PerRequestPrice       *float64 `json:"per_request_price"`
+	PerRequestInputPrice  *float64 `json:"per_request_input_price"`
+	PerRequestOutputPrice *float64 `json:"per_request_output_price"`
 }
 
 // userSupportedModel 用户可见的支持模型条目。
@@ -312,19 +316,21 @@ func toUserPricingIntervals(src []service.PricingInterval) []userPricingInterval
 	intervals := make([]userPricingIntervalDTO, 0, len(src))
 	for _, iv := range src {
 		intervals = append(intervals, userPricingIntervalDTO{
-			MinTokens:            iv.MinTokens,
-			MaxTokens:            iv.MaxTokens,
-			TierLabel:            iv.TierLabel,
-			InputPrice:           iv.InputPrice,
-			OutputPrice:          iv.OutputPrice,
-			CacheWritePrice:      iv.CacheWritePrice,
-			CacheWrite1hPrice:    iv.CacheWrite1hPrice,
-			CacheReadPrice:       iv.CacheReadPrice,
-			InputMultiplier:      iv.InputMultiplier,
-			OutputMultiplier:     iv.OutputMultiplier,
-			CacheWriteMultiplier: iv.CacheWriteMultiplier,
-			CacheReadMultiplier:  iv.CacheReadMultiplier,
-			PerRequestPrice:      iv.PerRequestPrice,
+			MinTokens:             iv.MinTokens,
+			MaxTokens:             iv.MaxTokens,
+			TierLabel:             iv.TierLabel,
+			InputPrice:            iv.InputPrice,
+			OutputPrice:           iv.OutputPrice,
+			CacheWritePrice:       iv.CacheWritePrice,
+			CacheWrite1hPrice:     iv.CacheWrite1hPrice,
+			CacheReadPrice:        iv.CacheReadPrice,
+			InputMultiplier:       iv.InputMultiplier,
+			OutputMultiplier:      iv.OutputMultiplier,
+			CacheWriteMultiplier:  iv.CacheWriteMultiplier,
+			CacheReadMultiplier:   iv.CacheReadMultiplier,
+			PerRequestPrice:       iv.PerRequestPrice,
+			PerRequestInputPrice:  iv.PerRequestInputPrice,
+			PerRequestOutputPrice: iv.PerRequestOutputPrice,
 		})
 	}
 	return intervals
@@ -355,6 +361,8 @@ func toUserPricing(p *service.ChannelModelPricing) *userSupportedModelPricing {
 		ImageInputPrice:            p.ImageInputPrice,
 		ImageOutputPrice:           p.ImageOutputPrice,
 		PerRequestPrice:            p.PerRequestPrice,
+		PerRequestInputPrice:       p.PerRequestInputPrice,
+		PerRequestOutputPrice:      p.PerRequestOutputPrice,
 		Intervals:                  intervals,
 	}
 }

@@ -886,6 +886,8 @@ function addPricingEntry(sectionIdx: number) {
     image_input_price: null,
     image_output_price: null,
     per_request_price: null,
+    per_request_input_price: null,
+    per_request_output_price: null,
     intervals: [],
     time_pricing: createDefaultTimePricingForm()
   })
@@ -925,6 +927,8 @@ async function syncLatestModels(sectionIdx: number) {
       image_input_price: null,
       image_output_price: null,
       per_request_price: null,
+      per_request_input_price: null,
+      per_request_output_price: null,
       intervals: [],
       time_pricing: createDefaultTimePricingForm()
     })
@@ -992,6 +996,8 @@ function addRulePricingEntry(sectionIdx: number, ruleIndex: number) {
     image_input_price: null,
     image_output_price: null,
     per_request_price: null,
+    per_request_input_price: null,
+    per_request_output_price: null,
     intervals: [],
     time_pricing: createDefaultTimePricingForm()
   })
@@ -1111,6 +1117,8 @@ function accountStatsRulesToAPI(): AccountStatsPricingRule[] {
             image_input_price: mTokToPerToken(p.image_input_price),
             image_output_price: mTokToPerToken(p.image_output_price),
             per_request_price: p.per_request_price != null && p.per_request_price !== '' ? Number(p.per_request_price) : null,
+            per_request_input_price: p.per_request_input_price != null && p.per_request_input_price !== '' ? Number(p.per_request_input_price) : null,
+            per_request_output_price: p.per_request_output_price != null && p.per_request_output_price !== '' ? Number(p.per_request_output_price) : null,
             intervals: formIntervalsToAPI(p.intervals || []),
             time_pricing: null
           }))
@@ -1157,6 +1165,8 @@ function formToAPI(): { group_ids: number[], model_pricing: ChannelModelPricing[
         image_input_price: mTokToPerToken(entry.image_input_price),
         image_output_price: mTokToPerToken(entry.image_output_price),
         per_request_price: entry.per_request_price != null && entry.per_request_price !== '' ? Number(entry.per_request_price) : null,
+        per_request_input_price: entry.per_request_input_price != null && entry.per_request_input_price !== '' ? Number(entry.per_request_input_price) : null,
+        per_request_output_price: entry.per_request_output_price != null && entry.per_request_output_price !== '' ? Number(entry.per_request_output_price) : null,
         intervals: formIntervalsToAPI(entry.intervals || []),
         time_pricing: formTimePricingToAPI(entry.time_pricing)
       })
@@ -1258,6 +1268,8 @@ function apiToForm(channel: Channel): PlatformSection[] {
         image_input_price: perTokenToMTok(p.image_input_price),
         image_output_price: perTokenToMTok(p.image_output_price),
         per_request_price: p.per_request_price,
+        per_request_input_price: p.per_request_input_price ?? null,
+        per_request_output_price: p.per_request_output_price ?? null,
         intervals: apiIntervalsToForm(p.intervals || []),
         time_pricing: apiTimePricingToForm(p.time_pricing)
       } as PricingFormEntry))
@@ -1450,6 +1462,8 @@ function distributeRulesToPlatforms(apiRules: AccountStatsPricingRule[]) {
         image_input_price: perTokenToMTok(p.image_input_price),
         image_output_price: perTokenToMTok(p.image_output_price),
         per_request_price: p.per_request_price,
+        per_request_input_price: p.per_request_input_price ?? null,
+        per_request_output_price: p.per_request_output_price ?? null,
         intervals: apiIntervalsToForm(p.intervals || []),
         time_pricing: createDefaultTimePricingForm()
       } as PricingFormEntry))
@@ -1550,8 +1564,10 @@ async function handleSubmit() {
   for (const section of form.platforms.filter(s => s.enabled)) {
     for (const entry of section.model_pricing) {
       if (entry.models.length === 0) continue
-      if ((entry.billing_mode === 'per_request' || entry.billing_mode === 'image') &&
+      if ((entry.billing_mode === 'per_request' || entry.billing_mode === 'image' || entry.billing_mode === 'video') &&
           (entry.per_request_price == null || entry.per_request_price === '') &&
+          (entry.per_request_input_price == null || entry.per_request_input_price === '') &&
+          (entry.per_request_output_price == null || entry.per_request_output_price === '') &&
           (!entry.intervals || entry.intervals.length === 0)) {
         appStore.showError(t('admin.channels.form.perRequestPriceRequired'))
         return

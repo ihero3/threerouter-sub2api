@@ -60,7 +60,7 @@ type updateChannelRequest struct {
 type channelModelPricingRequest struct {
 	Platform                   string                     `json:"platform" binding:"omitempty,max=50"`
 	Models                     []string                   `json:"models" binding:"required,min=1,max=100"`
-	BillingMode                string                     `json:"billing_mode" binding:"omitempty,oneof=token per_request image"`
+	BillingMode                string                     `json:"billing_mode" binding:"omitempty,oneof=token per_request image video"`
 	InputPrice                 *float64                   `json:"input_price" binding:"omitempty,min=0"`
 	OutputPrice                *float64                   `json:"output_price" binding:"omitempty,min=0"`
 	CacheWritePrice            *float64                   `json:"cache_write_price" binding:"omitempty,min=0"`
@@ -72,6 +72,8 @@ type channelModelPricingRequest struct {
 	ImageInputPrice            *float64                   `json:"image_input_price" binding:"omitempty,min=0"`
 	ImageOutputPrice           *float64                   `json:"image_output_price" binding:"omitempty,min=0"`
 	PerRequestPrice            *float64                   `json:"per_request_price" binding:"omitempty,min=0"`
+	PerRequestInputPrice       *float64                   `json:"per_request_input_price" binding:"omitempty,min=0"`
+	PerRequestOutputPrice      *float64                   `json:"per_request_output_price" binding:"omitempty,min=0"`
 	Intervals                  []pricingIntervalRequest   `json:"intervals"`
 	TimePricing                *channelTimePricingRequest `json:"time_pricing"`
 }
@@ -89,20 +91,22 @@ type channelTimePricingPeriodRequest struct {
 }
 
 type pricingIntervalRequest struct {
-	MinTokens            int      `json:"min_tokens"`
-	MaxTokens            *int     `json:"max_tokens"`
-	TierLabel            string   `json:"tier_label"`
-	InputPrice           *float64 `json:"input_price"`
-	OutputPrice          *float64 `json:"output_price"`
-	CacheWritePrice      *float64 `json:"cache_write_price"`
-	CacheWrite1hPrice    *float64 `json:"cache_write_1h_price"`
-	CacheReadPrice       *float64 `json:"cache_read_price"`
-	InputMultiplier      *float64 `json:"input_multiplier" binding:"omitempty,gt=0"`
-	OutputMultiplier     *float64 `json:"output_multiplier" binding:"omitempty,gt=0"`
-	CacheWriteMultiplier *float64 `json:"cache_write_multiplier" binding:"omitempty,gt=0"`
-	CacheReadMultiplier  *float64 `json:"cache_read_multiplier" binding:"omitempty,gt=0"`
-	PerRequestPrice      *float64 `json:"per_request_price"`
-	SortOrder            int      `json:"sort_order"`
+	MinTokens             int      `json:"min_tokens"`
+	MaxTokens             *int     `json:"max_tokens"`
+	TierLabel             string   `json:"tier_label"`
+	InputPrice            *float64 `json:"input_price"`
+	OutputPrice           *float64 `json:"output_price"`
+	CacheWritePrice       *float64 `json:"cache_write_price"`
+	CacheWrite1hPrice     *float64 `json:"cache_write_1h_price"`
+	CacheReadPrice        *float64 `json:"cache_read_price"`
+	InputMultiplier       *float64 `json:"input_multiplier" binding:"omitempty,gt=0"`
+	OutputMultiplier      *float64 `json:"output_multiplier" binding:"omitempty,gt=0"`
+	CacheWriteMultiplier  *float64 `json:"cache_write_multiplier" binding:"omitempty,gt=0"`
+	CacheReadMultiplier   *float64 `json:"cache_read_multiplier" binding:"omitempty,gt=0"`
+	PerRequestPrice       *float64 `json:"per_request_price"`
+	PerRequestInputPrice  *float64 `json:"per_request_input_price"`
+	PerRequestOutputPrice *float64 `json:"per_request_output_price"`
+	SortOrder             int      `json:"sort_order"`
 }
 
 type accountStatsPricingRuleRequest struct {
@@ -146,6 +150,8 @@ type channelModelPricingResponse struct {
 	ImageInputPrice            *float64                    `json:"image_input_price"`
 	ImageOutputPrice           *float64                    `json:"image_output_price"`
 	PerRequestPrice            *float64                    `json:"per_request_price"`
+	PerRequestInputPrice       *float64                    `json:"per_request_input_price"`
+	PerRequestOutputPrice      *float64                    `json:"per_request_output_price"`
 	Intervals                  []pricingIntervalResponse   `json:"intervals"`
 	TimePricing                *channelTimePricingResponse `json:"time_pricing"`
 }
@@ -163,21 +169,23 @@ type channelTimePricingPeriodResponse struct {
 }
 
 type pricingIntervalResponse struct {
-	ID                   int64    `json:"id"`
-	MinTokens            int      `json:"min_tokens"`
-	MaxTokens            *int     `json:"max_tokens"`
-	TierLabel            string   `json:"tier_label,omitempty"`
-	InputPrice           *float64 `json:"input_price"`
-	OutputPrice          *float64 `json:"output_price"`
-	CacheWritePrice      *float64 `json:"cache_write_price"`
-	CacheWrite1hPrice    *float64 `json:"cache_write_1h_price"`
-	CacheReadPrice       *float64 `json:"cache_read_price"`
-	InputMultiplier      *float64 `json:"input_multiplier"`
-	OutputMultiplier     *float64 `json:"output_multiplier"`
-	CacheWriteMultiplier *float64 `json:"cache_write_multiplier"`
-	CacheReadMultiplier  *float64 `json:"cache_read_multiplier"`
-	PerRequestPrice      *float64 `json:"per_request_price"`
-	SortOrder            int      `json:"sort_order"`
+	ID                    int64    `json:"id"`
+	MinTokens             int      `json:"min_tokens"`
+	MaxTokens             *int     `json:"max_tokens"`
+	TierLabel             string   `json:"tier_label,omitempty"`
+	InputPrice            *float64 `json:"input_price"`
+	OutputPrice           *float64 `json:"output_price"`
+	CacheWritePrice       *float64 `json:"cache_write_price"`
+	CacheWrite1hPrice     *float64 `json:"cache_write_1h_price"`
+	CacheReadPrice        *float64 `json:"cache_read_price"`
+	InputMultiplier       *float64 `json:"input_multiplier"`
+	OutputMultiplier      *float64 `json:"output_multiplier"`
+	CacheWriteMultiplier  *float64 `json:"cache_write_multiplier"`
+	CacheReadMultiplier   *float64 `json:"cache_read_multiplier"`
+	PerRequestPrice       *float64 `json:"per_request_price"`
+	PerRequestInputPrice  *float64 `json:"per_request_input_price"`
+	PerRequestOutputPrice *float64 `json:"per_request_output_price"`
+	SortOrder             int      `json:"sort_order"`
 }
 
 type accountStatsPricingRuleResponse struct {
@@ -276,6 +284,8 @@ func pricingToResponse(p *service.ChannelModelPricing) channelModelPricingRespon
 		ImageInputPrice:            p.ImageInputPrice,
 		ImageOutputPrice:           p.ImageOutputPrice,
 		PerRequestPrice:            p.PerRequestPrice,
+		PerRequestInputPrice:       p.PerRequestInputPrice,
+		PerRequestOutputPrice:      p.PerRequestOutputPrice,
 		Intervals:                  intervals,
 		TimePricing:                timePricingToResponse(p.TimePricing),
 	}
@@ -302,21 +312,23 @@ func timePricingToResponse(value *service.ChannelTimePricing) *channelTimePricin
 
 func intervalToResponse(iv service.PricingInterval) pricingIntervalResponse {
 	return pricingIntervalResponse{
-		ID:                   iv.ID,
-		MinTokens:            iv.MinTokens,
-		MaxTokens:            iv.MaxTokens,
-		TierLabel:            iv.TierLabel,
-		InputPrice:           iv.InputPrice,
-		OutputPrice:          iv.OutputPrice,
-		CacheWritePrice:      iv.CacheWritePrice,
-		CacheWrite1hPrice:    iv.CacheWrite1hPrice,
-		CacheReadPrice:       iv.CacheReadPrice,
-		InputMultiplier:      iv.InputMultiplier,
-		OutputMultiplier:     iv.OutputMultiplier,
-		CacheWriteMultiplier: iv.CacheWriteMultiplier,
-		CacheReadMultiplier:  iv.CacheReadMultiplier,
-		PerRequestPrice:      iv.PerRequestPrice,
-		SortOrder:            iv.SortOrder,
+		ID:                    iv.ID,
+		MinTokens:             iv.MinTokens,
+		MaxTokens:             iv.MaxTokens,
+		TierLabel:             iv.TierLabel,
+		InputPrice:            iv.InputPrice,
+		OutputPrice:           iv.OutputPrice,
+		CacheWritePrice:       iv.CacheWritePrice,
+		CacheWrite1hPrice:     iv.CacheWrite1hPrice,
+		CacheReadPrice:        iv.CacheReadPrice,
+		InputMultiplier:       iv.InputMultiplier,
+		OutputMultiplier:      iv.OutputMultiplier,
+		CacheWriteMultiplier:  iv.CacheWriteMultiplier,
+		CacheReadMultiplier:   iv.CacheReadMultiplier,
+		PerRequestPrice:       iv.PerRequestPrice,
+		PerRequestInputPrice:  iv.PerRequestInputPrice,
+		PerRequestOutputPrice: iv.PerRequestOutputPrice,
+		SortOrder:             iv.SortOrder,
 	}
 }
 
@@ -338,20 +350,22 @@ func pricingRequestToService(reqs []channelModelPricingRequest, allowChannelMult
 				cacheReadMultiplier = iv.CacheReadMultiplier
 			}
 			intervals = append(intervals, service.PricingInterval{
-				MinTokens:            iv.MinTokens,
-				MaxTokens:            iv.MaxTokens,
-				TierLabel:            iv.TierLabel,
-				InputPrice:           iv.InputPrice,
-				OutputPrice:          iv.OutputPrice,
-				CacheWritePrice:      iv.CacheWritePrice,
-				CacheWrite1hPrice:    iv.CacheWrite1hPrice,
-				CacheReadPrice:       iv.CacheReadPrice,
-				InputMultiplier:      inputMultiplier,
-				OutputMultiplier:     outputMultiplier,
-				CacheWriteMultiplier: cacheWriteMultiplier,
-				CacheReadMultiplier:  cacheReadMultiplier,
-				PerRequestPrice:      iv.PerRequestPrice,
-				SortOrder:            iv.SortOrder,
+				MinTokens:             iv.MinTokens,
+				MaxTokens:             iv.MaxTokens,
+				TierLabel:             iv.TierLabel,
+				InputPrice:            iv.InputPrice,
+				OutputPrice:           iv.OutputPrice,
+				CacheWritePrice:       iv.CacheWritePrice,
+				CacheWrite1hPrice:     iv.CacheWrite1hPrice,
+				CacheReadPrice:        iv.CacheReadPrice,
+				InputMultiplier:       inputMultiplier,
+				OutputMultiplier:      outputMultiplier,
+				CacheWriteMultiplier:  cacheWriteMultiplier,
+				CacheReadMultiplier:   cacheReadMultiplier,
+				PerRequestPrice:       iv.PerRequestPrice,
+				PerRequestInputPrice:  iv.PerRequestInputPrice,
+				PerRequestOutputPrice: iv.PerRequestOutputPrice,
+				SortOrder:             iv.SortOrder,
 			})
 		}
 		var fastMultiplier, flexMultiplier *float64
@@ -374,6 +388,8 @@ func pricingRequestToService(reqs []channelModelPricingRequest, allowChannelMult
 			ImageInputPrice:            r.ImageInputPrice,
 			ImageOutputPrice:           r.ImageOutputPrice,
 			PerRequestPrice:            r.PerRequestPrice,
+			PerRequestInputPrice:       r.PerRequestInputPrice,
+			PerRequestOutputPrice:      r.PerRequestOutputPrice,
 			Intervals:                  intervals,
 			TimePricing:                timePricingRequestToService(r.TimePricing),
 		})

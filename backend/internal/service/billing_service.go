@@ -1537,14 +1537,17 @@ func applyChannelTokenPriceOverrides(pricing *ModelPricing, channelPricing *Chan
 
 // CostInput 统一计费输入
 type CostInput struct {
-	Ctx                       context.Context
-	Model                     string
-	GroupID                   *int64 // 用于渠道定价查找
-	Group                     *Group
-	Tokens                    UsageTokens
-	RequestCount              int     // 按次计费时使用
-	UsageUnits                float64 // 音频等连续计量单位（分钟/小时/百万字符）
-	SizeTier                  string  // 按次/图片模式的层级标签（"1K","2K","4K","HD" 等）
+	Ctx          context.Context
+	Model        string
+	GroupID      *int64 // 用于渠道定价查找
+	Group        *Group
+	Tokens       UsageTokens
+	RequestCount int     // 按次计费时使用
+	UsageUnits   float64 // 音频等连续计量单位（分钟/小时/百万字符）
+	// InputImageCount 是本次请求中传入的输入参考图片张数，仅用于 image/video 模式的
+	// 单次输入图片价计费；token / per_request 模式忽略，默认 0 保持存量口径不变。
+	InputImageCount           int
+	SizeTier                  string // 按次/图片模式的层级标签（"1K","2K","4K","HD" 等）
 	RateMultiplier            float64
 	PricingAt                 time.Time             // 渠道分时定价使用的计费时刻
 	ServiceTier               string                // "priority","flex","" 等
@@ -1832,23 +1835,36 @@ func (s *BillingService) calculatePerRequestCost(resolved *ResolvedPricing, inpu
 		units = float64(count)
 	}
 
-	var unitPrice float64
+	var inputPrice, outputPrice float64
 
 	if input.SizeTier != "" {
-		unitPrice = input.Resolver.GetRequestTierPrice(resolved, input.SizeTier)
+		inputPrice, outputPrice = input.Resolver.GetRequestTierPrices(resolved, input.SizeTier)
 	}
 
-	if unitPrice == 0 {
+	if outputPrice == 0 {
 		totalContext := input.Tokens.InputTokens + input.Tokens.CacheCreationTokens + input.Tokens.CacheReadTokens
-		unitPrice = input.Resolver.GetRequestTierPriceByContext(resolved, totalContext)
+		ci, co := input.Resolver.GetRequestTierPricesByContext(resolved, totalContext)
+		if ci > inputPrice {
+			inputPrice = ci
+		}
+		if co > outputPrice {
+			outputPrice = co
+		}
 	}
 
-	// 回退到默认按次价格
-	if unitPrice == 0 {
-		unitPrice = resolved.DefaultPerRequestPrice
+	// 回退到默认输入/输出价；输出价最后回退到旧 per_request_price，存量口径不变。
+	if inputPrice == 0 {
+		inputPrice = resolved.DefaultPerRequestInputPrice
+	}
+	if outputPrice == 0 {
+		outputPrice = resolved.DefaultPerRequestOutputPrice
+	}
+	if outputPrice == 0 {
+		outputPrice = resolved.DefaultPerRequestPrice
 	}
 
-	totalCost := unitPrice * units
+	// 输入参考图按张计费，输出按输出单位（图片张数 / 视频秒数 / 请求次数）计费。
+	totalCost := float64(input.InputImageCount)*inputPrice + units*outputPrice
 	actualCost := totalCost * input.RateMultiplier
 
 	return &CostBreakdown{

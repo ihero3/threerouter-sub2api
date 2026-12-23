@@ -85,7 +85,9 @@ export default {
           cacheWritePrice: 'cache write price',
           cacheWrite1hPrice: '1h cache write price',
           cacheReadPrice: 'cache read price',
-          perRequestPrice: 'per-request price'
+          perRequestPrice: 'per-request price',
+          perRequestInputPrice: 'per-request input image price',
+          perRequestOutputPrice: 'per-request output image price'
         }
       },
       timePricingValidation: {
@@ -177,6 +179,9 @@ export default {
         noTiersYet: 'No tiers yet. Click add to configure per-request pricing.',
         noPricingRules: 'No pricing rules yet. Click "Add" to create one.',
         perRequestPrice: 'Price per Request',
+        perRequestInputPrice: 'Input Image Price per Request',
+        perRequestOutputPrice: 'Output Image Price per Request',
+        perRequestVideoOutputPrice: 'Output Video Price per Second',
         perRequestPriceRequired: 'Per-request price or billing tiers required for per-request/image billing mode',
         tierLabel: 'Tier',
         resolution: 'Resolution',
@@ -199,6 +204,9 @@ export default {
         defaultPerRequestPrice: 'Default per-request price (fallback when no tier matches)',
         defaultImagePrice: 'Default image price (fallback when no tier matches)',
         defaultVideoPrice: 'Default video price per second (fallback when no tier matches)',
+        defaultPerRequestInputPrice: 'Default input image price (fallback when no tier matches)',
+        defaultPerRequestOutputPrice: 'Default output image price (fallback when no tier matches)',
+        defaultVideoOutputPrice: 'Default output video price per second (fallback when no tier matches)',
         platformConfig: 'Platform Configuration',
         webSearchEmulation: 'Web Search Emulation',
         webSearchEmulationHint: '⚠️ When enabled, accounts of the matching platforms in this channel will intercept web_search requests. Use with caution.',

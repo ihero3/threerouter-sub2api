@@ -244,3 +244,26 @@ describe('time pricing', () => {
     expect(formTimePricingToAPI(form)?.timezone).toBe('')
   })
 })
+
+describe('per-request input/output prices', () => {
+  const baseInterval: IntervalFormEntry = {
+    min_tokens: 0, max_tokens: null, tier_label: '1K', sort_order: 0,
+    input_price: null, output_price: null, cache_write_price: null, cache_read_price: null,
+    input_multiplier: null, output_multiplier: null, cache_write_multiplier: null,
+    cache_read_multiplier: null, per_request_price: null,
+    per_request_input_price: '0.02', per_request_output_price: '0.05',
+  }
+
+  it('converts input/output prices between form and API', () => {
+    const api = formIntervalsToAPI([baseInterval])
+    expect(api[0]).toMatchObject({ per_request_input_price: 0.02, per_request_output_price: 0.05 })
+    expect(apiIntervalsToForm(api)[0]).toMatchObject({ per_request_input_price: 0.02, per_request_output_price: 0.05 })
+  })
+
+  it('rejects negative input or output price', () => {
+    expect(validateIntervals([{ ...baseInterval, per_request_input_price: '-1' }], 'image', t))
+      .toContain('perRequestInputPrice')
+    expect(validateIntervals([{ ...baseInterval, per_request_output_price: '-1' }], 'image', t))
+      .toContain('perRequestOutputPrice')
+  })
+})

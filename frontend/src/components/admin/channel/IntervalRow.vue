@@ -83,7 +83,19 @@
         <input :value="interval.max_tokens ?? ''" @input="emitField('max_tokens', toIntOrNull(($event.target as HTMLInputElement).value))"
           type="number" min="0" class="input mt-0.5 text-xs" :placeholder="'∞'" />
       </div>
-      <div class="flex-1">
+      <template v-if="mode === 'image' || mode === 'video'">
+        <div class="flex-1">
+          <label class="text-xs text-gray-400">{{ t('admin.channels.form.perRequestInputPrice') }} <span v-if="isEmpty" class="text-red-500">*</span> <span class="text-gray-300">$</span></label>
+          <input :value="interval.per_request_input_price" @input="emitField('per_request_input_price', ($event.target as HTMLInputElement).value)"
+            type="number" step="any" min="0" class="input mt-0.5 text-xs" />
+        </div>
+        <div class="flex-1">
+          <label class="text-xs text-gray-400">{{ mode === 'video' ? t('admin.channels.form.perRequestVideoOutputPrice') : t('admin.channels.form.perRequestOutputPrice') }} <span v-if="isEmpty" class="text-red-500">*</span> <span class="text-gray-300">$</span></label>
+          <input :value="interval.per_request_output_price" @input="emitField('per_request_output_price', ($event.target as HTMLInputElement).value)"
+            type="number" step="any" min="0" class="input mt-0.5 text-xs" />
+        </div>
+      </template>
+      <div v-else class="flex-1">
         <label class="text-xs text-gray-400">{{ t('admin.channels.form.perRequestPrice') }} <span v-if="isEmpty" class="text-red-500">*</span> <span class="text-gray-300">$</span></label>
         <input :value="interval.per_request_price" @input="emitField('per_request_price', ($event.target as HTMLInputElement).value)"
           type="number" step="any" min="0" class="input mt-0.5 text-xs" />
@@ -128,7 +140,9 @@ const isEmpty = computed(() => {
     (iv.output_multiplier == null || iv.output_multiplier === '') &&
     (iv.cache_write_multiplier == null || iv.cache_write_multiplier === '') &&
     (iv.cache_read_multiplier == null || iv.cache_read_multiplier === '') &&
-    (iv.per_request_price == null || iv.per_request_price === '')
+    (iv.per_request_price == null || iv.per_request_price === '') &&
+    (iv.per_request_input_price == null || iv.per_request_input_price === '') &&
+    (iv.per_request_output_price == null || iv.per_request_output_price === '')
 })
 
 function emitField(field: keyof IntervalFormEntry, value: string | number | null) {

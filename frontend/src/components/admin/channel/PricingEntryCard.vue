@@ -226,14 +226,28 @@
 
         <!-- Image/video mode -->
         <div v-else-if="entry.billing_mode === 'image' || entry.billing_mode === 'video'">
-          <!-- Default image price (per-request, same as per_request mode) -->
-          <label class="mt-3 block text-xs font-medium text-gray-500 dark:text-gray-400">
-            {{ entry.billing_mode === 'video' ? t('admin.channels.form.defaultVideoPrice') : t('admin.channels.form.defaultImagePrice') }}
-            <span class="ml-1 font-normal text-gray-400">$</span>
-          </label>
-          <div class="mt-1 w-48">
-            <input :value="entry.per_request_price" @input="emitField('per_request_price', ($event.target as HTMLInputElement).value)"
-              type="number" step="any" min="0" class="input text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
+          <!-- Default input/output prices for image & video modes -->
+          <div class="mt-3 flex flex-wrap gap-4">
+            <div>
+              <label class="block text-xs font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.channels.form.defaultPerRequestInputPrice') }}
+                <span class="ml-1 font-normal text-gray-400">$</span>
+              </label>
+              <div class="mt-1 w-48">
+                <input :value="entry.per_request_input_price" @input="emitField('per_request_input_price', ($event.target as HTMLInputElement).value)"
+                  type="number" step="any" min="0" class="input text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-500 dark:text-gray-400">
+                {{ entry.billing_mode === 'video' ? t('admin.channels.form.defaultVideoOutputPrice') : t('admin.channels.form.defaultPerRequestOutputPrice') }}
+                <span class="ml-1 font-normal text-gray-400">$</span>
+              </label>
+              <div class="mt-1 w-48">
+                <input :value="entry.per_request_output_price" @input="emitField('per_request_output_price', ($event.target as HTMLInputElement).value)"
+                  type="number" step="any" min="0" class="input text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
+              </div>
+            </div>
           </div>
 
           <!-- Image tiers -->
@@ -370,7 +384,7 @@ function addInterval() {
     min_tokens: 0, max_tokens: null, tier_label: '',
     input_price: null, output_price: null, cache_write_price: null,
     cache_write_1h_price: null,
-    cache_read_price: null, per_request_price: null,
+    cache_read_price: null, per_request_price: null, per_request_input_price: null, per_request_output_price: null,
     input_multiplier: null, output_multiplier: null,
     cache_write_multiplier: null, cache_read_multiplier: null,
     sort_order: intervals.length
@@ -387,7 +401,7 @@ function addMediaTier() {
     min_tokens: 0, max_tokens: null, tier_label: labels[intervals.length] || '',
     input_price: null, output_price: null, cache_write_price: null,
     cache_write_1h_price: null,
-    cache_read_price: null, per_request_price: null,
+    cache_read_price: null, per_request_price: null, per_request_input_price: null, per_request_output_price: null,
     input_multiplier: null, output_multiplier: null,
     cache_write_multiplier: null, cache_read_multiplier: null,
     sort_order: intervals.length

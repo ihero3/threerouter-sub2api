@@ -85,7 +85,9 @@ export default {
           cacheWritePrice: '缓存写入价格',
           cacheWrite1hPrice: '1h 缓存写入价格',
           cacheReadPrice: '缓存读取价格',
-          perRequestPrice: '单次价格'
+          perRequestPrice: '单次价格',
+          perRequestInputPrice: '单次输入图片价格',
+          perRequestOutputPrice: '单次输出图片价格'
         }
       },
       timePricingValidation: {
@@ -177,6 +179,9 @@ export default {
         noTiersYet: '暂无层级，点击添加配置按次计费价格',
         noPricingRules: '暂无定价规则，点击"添加"创建',
         perRequestPrice: '单次价格',
+        perRequestInputPrice: '单次输入图片价格',
+        perRequestOutputPrice: '单次输出图片价格',
+        perRequestVideoOutputPrice: '单次输出视频每秒价格',
         perRequestPriceRequired: '按次/图片计费模式必须设置默认价格或至少一个计费层级',
         tierLabel: '层级',
         resolution: '分辨率',
@@ -199,6 +204,9 @@ export default {
         defaultPerRequestPrice: '默认单次价格（未命中层级时使用）',
         defaultImagePrice: '默认图片价格（未命中层级时使用）',
         defaultVideoPrice: '默认视频每秒价格（未命中层级时使用）',
+        defaultPerRequestInputPrice: '默认输入图片价格（未命中层级时使用）',
+        defaultPerRequestOutputPrice: '默认输出图片价格（未命中层级时使用）',
+        defaultVideoOutputPrice: '默认输出视频每秒价格（未命中层级时使用）',
         platformConfig: '平台配置',
         webSearchEmulation: 'Web Search 模拟',
         webSearchEmulationHint: '⚠️ 开启后该渠道下对应平台的账号将自动拦截 web_search 请求，请谨慎操作',

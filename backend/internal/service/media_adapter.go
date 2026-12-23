@@ -40,20 +40,21 @@ const (
 // 字段与 VideoCreateRequest 对齐以便视频 adapter 复用；图片/音频 adapter
 // 只消费各自关心的字段，其余经 Extra 透传。
 type MediaCreateRequest struct {
-	PublicModel    string            // 用户暴露的统一模型名
-	UpstreamModel  string            // 上游实际模型名
-	Prompt         string            // 文本提示词
-	NegativePrompt string            // 负面提示词
-	ImageRefURLs   []string          // 参考图 URL（图生图 / 图生视频）
-	VideoRefURLs   []string          // 参考视频 URL
-	AudioRefURLs   []string          // 参考音频 URL
-	Media          []VideoMediaInput // 官方多模态素材列表（优先于扁平字段）
-	Resolution     string            // 分辨率档位
-	Ratio          string            // 宽高比
-	DurationSec    int               // 时长（秒）
-	ImageCount     int               // 单次生成的图片张数（图片按张计费，视频忽略）
-	Seed           *int64            // 随机种子
-	Extra          map[string]any    // 其他上游专有参数
+	PublicModel     string            // 用户暴露的统一模型名
+	UpstreamModel   string            // 上游实际模型名
+	Prompt          string            // 文本提示词
+	NegativePrompt  string            // 负面提示词
+	ImageRefURLs    []string          // 参考图 URL（图生图 / 图生视频）
+	VideoRefURLs    []string          // 参考视频 URL
+	AudioRefURLs    []string          // 参考音频 URL
+	Media           []VideoMediaInput // 官方多模态素材列表（优先于扁平字段）
+	Resolution      string            // 分辨率档位
+	Ratio           string            // 宽高比
+	DurationSec     int               // 时长（秒）
+	ImageCount      int               // 单次生成的图片张数（图片按张计费，视频忽略）
+	InputImageCount int               // 输入参考图片张数（按次输入图片价计费）
+	Seed            *int64            // 随机种子
+	Extra           map[string]any    // 其他上游专有参数
 }
 
 // MediaCreateResult 是创建任务后上游的即时响应。

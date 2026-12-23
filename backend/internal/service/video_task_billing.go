@@ -52,6 +52,8 @@ type videoTaskBillingInput struct {
 	// 避免一律按默认 8 秒计价。
 	RequestedDurationSec int
 	ReservedCost         *float64
+	// InputImageCount 是请求中传入的输入参考图片张数，按渠道输入图片价计费。
+	InputImageCount int
 	// Meta 创建阶段采集的明细元数据（入站/上游端点、UA、IP、起始时间）。
 	// 视频几乎都是异步结算，创建时按 LocalID 存缓存，轮询终态取回。
 	Meta *mediaUsageMeta
@@ -141,6 +143,7 @@ func calculateVideoTaskUnifiedCost(
 	units float64,
 	videoMultiplier float64,
 	resolved *ResolvedPricing,
+	inputImageCount ...int,
 ) *CostBreakdown {
 	gw := deps.openAIGatewayService
 	if gw == nil || gw.resolver == nil || apiKey.GroupID == nil || resolved == nil {
@@ -148,16 +151,17 @@ func calculateVideoTaskUnifiedCost(
 	}
 	gid := *apiKey.GroupID
 	cost, err := deps.billingService.CalculateCostUnified(CostInput{
-		Ctx:            ctx,
-		Model:          model,
-		GroupID:        &gid,
-		Group:          apiKey.Group,
-		RequestCount:   1,
-		UsageUnits:     units,
-		SizeTier:       resolution,
-		RateMultiplier: videoMultiplier,
-		Resolver:       gw.resolver,
-		Resolved:       resolved,
+		Ctx:             ctx,
+		Model:           model,
+		GroupID:         &gid,
+		Group:           apiKey.Group,
+		RequestCount:    1,
+		UsageUnits:      units,
+		InputImageCount: firstOptionalInt(inputImageCount),
+		SizeTier:        resolution,
+		RateMultiplier:  videoMultiplier,
+		Resolver:        gw.resolver,
+		Resolved:        resolved,
 	})
 	if err != nil || cost == nil {
 		if err != nil {
@@ -182,7 +186,7 @@ func calculateVideoTaskUnifiedCost(
 //  4. 兜底：CalculateVideoCost 走代码默认价
 //
 // 这样管理员既可以用分组媒体价，也可以在渠道上单独配视频价格。
-func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, apiKey *APIKey, model, resolution string, actualSec, requestedSec int) (*CostBreakdown, float64) {
+func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, apiKey *APIKey, model, resolution string, actualSec, requestedSec int, inputImageCount ...int) (*CostBreakdown, float64) {
 	baseMultiplier := apiKey.Group.RateMultiplier
 	if gw := deps.openAIGatewayService; gw != nil {
 		baseMultiplier = gw.ResolveUserGroupRateMultiplier(ctx, apiKey.UserID, *apiKey.GroupID, apiKey.Group.RateMultiplier)
@@ -196,7 +200,7 @@ func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, api
 	if resolved := resolveVideoTaskPricing(ctx, deps, apiKey, model); resolved != nil &&
 		resolved.Source == PricingSourceGroup && resolved.Mode == BillingModeVideo {
 		tier := resolveVideoTaskBillingTier(deps.openAIGatewayService.resolver, resolved, billingResolution)
-		if cost := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, float64(durationSec), videoMultiplier, resolved); cost != nil {
+		if cost := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, float64(durationSec), videoMultiplier, resolved, inputImageCount...); cost != nil {
 			return cost, videoMultiplier
 		}
 	}
@@ -216,7 +220,7 @@ func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, api
 			units = float64(durationSec)
 		}
 		tier := resolveVideoTaskBillingTier(deps.openAIGatewayService.resolver, resolved, billingResolution)
-		if cost := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, units, videoMultiplier, resolved); cost != nil {
+		if cost := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, units, videoMultiplier, resolved, inputImageCount...); cost != nil {
 			return cost, videoMultiplier
 		}
 	}
@@ -227,7 +231,7 @@ func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, api
 
 // estimateVideoTaskCost 预估实际费用：创建时预扣与结果落库算价共用，保证两处口径一致。
 // actualSec 为上游回传的真实时长（创建时未知传 0），requestedSec 为用户请求时长。
-func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiKeyID int64, model, resolution string, actualSec, requestedSec int) (float64, error) {
+func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiKeyID int64, model, resolution string, actualSec, requestedSec int, inputImageCount ...int) (float64, error) {
 	if deps == nil || deps.billingService == nil {
 		return 0, fmt.Errorf("video billing: billing dependencies are not wired")
 	}
@@ -235,7 +239,7 @@ func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiK
 	if err != nil {
 		return 0, err
 	}
-	cost, _ := videoTaskCostBreakdown(ctx, deps, apiKey, model, resolution, actualSec, requestedSec)
+	cost, _ := videoTaskCostBreakdown(ctx, deps, apiKey, model, resolution, actualSec, requestedSec, inputImageCount...)
 	return cost.ActualCost, nil
 }
 
@@ -278,7 +282,7 @@ func settleVideoTaskSuccess(ctx context.Context, deps *videoTaskBillingDeps, in 
 		return 0
 	}
 
-	cost, videoMultiplier := videoTaskCostBreakdown(ctx, deps, apiKey, in.Model, in.Resolution, in.DurationSec, in.RequestedDurationSec)
+	cost, videoMultiplier := videoTaskCostBreakdown(ctx, deps, apiKey, in.Model, in.Resolution, in.DurationSec, in.RequestedDurationSec, in.InputImageCount)
 
 	// 订阅分组且存在有效订阅 → 走订阅计费，否则走余额
 	var subscription *UserSubscription
@@ -409,4 +413,11 @@ func reservedCostOf(reserved *float64) float64 {
 		return 0
 	}
 	return *reserved
+}
+
+func firstOptionalInt(values []int) int {
+	if len(values) > 0 {
+		return values[0]
+	}
+	return 0
 }

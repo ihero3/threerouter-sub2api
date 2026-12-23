@@ -104,6 +104,14 @@ type OpenAIImagesRequest struct {
 	bodyHash           string
 }
 
+// InputImageCount 返回图片编辑/图生图请求携带的输入参考图片张数（不含 mask）。
+func (r *OpenAIImagesRequest) InputImageCount() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.InputImageURLs) + len(r.Uploads)
+}
+
 func (r *OpenAIImagesRequest) ModerationBody() []byte {
 	if r == nil {
 		return nil
@@ -774,6 +782,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 					FirstTokenMs:     ttft,
 					ImageEndpoint:    true,
 					ImageCount:       streamCount,
+					InputImageCount:  parsed.InputImageCount(),
 					ImageSize:        parsed.SizeTier,
 					ImageInputSize:   parsed.Size,
 					ImageOutputSizes: streamSizes,
@@ -797,6 +806,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 			FirstTokenMs:     firstTokenMs,
 			ImageEndpoint:    true,
 			ImageCount:       imageCount,
+			InputImageCount:  parsed.InputImageCount(),
 			ImageSize:        parsed.SizeTier,
 			ImageInputSize:   parsed.Size,
 			ImageOutputSizes: imageOutputSizes,
@@ -820,6 +830,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 			FirstTokenMs:     firstTokenMs,
 			ImageEndpoint:    true,
 			ImageCount:       imageCount,
+			InputImageCount:  parsed.InputImageCount(),
 			ImageSize:        parsed.SizeTier,
 			ImageInputSize:   parsed.Size,
 			ImageOutputSizes: nonStreamSizes,
