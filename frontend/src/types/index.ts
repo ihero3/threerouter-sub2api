@@ -2029,6 +2029,7 @@ export interface UsageLog {
   total_cost: number
   actual_cost: number
   daily_credit_cost: number
+  balance_after?: number | null
   rate_multiplier: number
   long_context_billing_applied: boolean
   billing_type: number

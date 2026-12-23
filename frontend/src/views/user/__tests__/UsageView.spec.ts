@@ -251,30 +251,30 @@ describe('user UsageView', () => {
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
   })
 
-  it('derives descending balances from current total balance for usage rows', async () => {
-    const newer = { ...usageLog, request_id: 'newer', created_at: '2026-03-08T00:00:00Z', actual_cost: 0.01 }
-    const older = { ...usageLog, request_id: 'older', created_at: '2026-03-07T00:00:00Z', actual_cost: 0.02 }
+  it('passes through the true balance_after snapshot for usage rows', async () => {
+    const newer = { ...usageLog, request_id: 'newer', created_at: '2026-03-08T00:00:00Z', actual_cost: 0.01, balance_after: 217.23 }
+    const older = { ...usageLog, request_id: 'older', created_at: '2026-03-07T00:00:00Z', actual_cost: 0.02, balance_after: 217.24 }
     query.mockResolvedValue({ items: [older, newer], total: 2, pages: 1 })
 
     const wrapper = mountUsageView()
     await flushPromises()
 
     const table = wrapper.findComponent(UsageTable)
-    const rows = table.props('data') as Array<{ request_id: string; balance_after_derived: number }>
+    const rows = table.props('data') as Array<{ request_id: string; balance_after: number | null }>
     expect(rows.map((row) => row.request_id)).toEqual(['older', 'newer'])
-    expect(rows[0].balance_after_derived).toBeCloseTo(217.24, 8)
-    expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
+    expect(rows[0].balance_after).toBe(217.24)
+    expect(rows[1].balance_after).toBe(217.23)
     expect(table.props('showBalanceInCost')).toBe(true)
   })
 
-  it('carries the balance anchor across pages so page 2 continues from page 1', async () => {
+  it('keeps the true balance snapshots across pages without deriving from current balance', async () => {
     const page1 = [
-      { ...usageLog, request_id: 'p1-older', created_at: '2026-03-07T00:00:00Z', actual_cost: 0.02 },
-      { ...usageLog, request_id: 'p1-newer', created_at: '2026-03-08T00:00:00Z', actual_cost: 0.01 },
+      { ...usageLog, request_id: 'p1-older', created_at: '2026-03-07T00:00:00Z', actual_cost: 0.02, balance_after: 217.24 },
+      { ...usageLog, request_id: 'p1-newer', created_at: '2026-03-08T00:00:00Z', actual_cost: 0.01, balance_after: 217.23 },
     ]
     const page2 = [
-      { ...usageLog, request_id: 'p2-older', created_at: '2026-03-05T00:00:00Z', actual_cost: 0.04 },
-      { ...usageLog, request_id: 'p2-newer', created_at: '2026-03-06T00:00:00Z', actual_cost: 0.03 },
+      { ...usageLog, request_id: 'p2-older', created_at: '2026-03-05T00:00:00Z', actual_cost: 0.04, balance_after: 217.31 },
+      { ...usageLog, request_id: 'p2-newer', created_at: '2026-03-06T00:00:00Z', actual_cost: 0.03, balance_after: 217.27 },
     ]
     query.mockImplementation((params: any) => Promise.resolve({
       items: params.page === 2 ? page2 : page1,
@@ -285,29 +285,26 @@ describe('user UsageView', () => {
     const wrapper = mountUsageView()
     await flushPromises()
 
-    // 第 1 页：最新行 = 当前总余额 217.23，较旧行 = 217.23 + 更新行扣费 0.01 = 217.24
-    let rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
-    expect(rows.find((r) => r.request_id === 'p1-newer')!.balance_after_derived).toBeCloseTo(217.23, 8)
-    expect(rows.find((r) => r.request_id === 'p1-older')!.balance_after_derived).toBeCloseTo(217.24, 8)
+    let rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after: number | null }>
+    expect(rows.find((r) => r.request_id === 'p1-newer')!.balance_after).toBe(217.23)
+    expect(rows.find((r) => r.request_id === 'p1-older')!.balance_after).toBe(217.24)
 
-    // 翻到第 2 页：最新行应接上第 1 页最旧行的 217.24，而不是重新从 217.23 起算
     ;(wrapper.vm as any).handlePageChange(2)
     await flushPromises()
-    rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
-    expect(rows.find((r) => r.request_id === 'p2-newer')!.balance_after_derived).toBeCloseTo(217.24, 8)
-    expect(rows.find((r) => r.request_id === 'p2-older')!.balance_after_derived).toBeCloseTo(217.27, 8)
+    rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after: number | null }>
+    expect(rows.find((r) => r.request_id === 'p2-newer')!.balance_after).toBe(217.27)
+    expect(rows.find((r) => r.request_id === 'p2-older')!.balance_after).toBe(217.31)
 
-    // 向前翻回第 1 页：锚点重置，最新行回到当前总余额
     ;(wrapper.vm as any).handlePageChange(1)
     await flushPromises()
-    rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
-    expect(rows.find((r) => r.request_id === 'p1-newer')!.balance_after_derived).toBeCloseTo(217.23, 8)
+    rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after: number | null }>
+    expect(rows.find((r) => r.request_id === 'p1-newer')!.balance_after).toBe(217.23)
     wrapper.unmount()
   })
 
-  it('resets the balance anchor when filters change', async () => {
+  it('returns to page 1 when filters change', async () => {
     query.mockImplementation((params: any) => Promise.resolve({
-      items: [{ ...usageLog, request_id: `p${params.page}`, actual_cost: 0.01 }],
+      items: [{ ...usageLog, request_id: `p${params.page}`, actual_cost: 0.01, balance_after: 217.23 - (params.page - 1) * 0.01 }],
       total: 3,
       pages: 3,
     }))
@@ -318,20 +315,20 @@ describe('user UsageView', () => {
     await flushPromises()
     expect(query).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }), expect.anything())
 
-    // 筛选变化会回到第 1 页并清空锚点，下一页请求从当前总余额重新起算
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
     expect(query).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }), expect.anything())
     wrapper.unmount()
   })
 
-  it('excludes daily-credit-covered amount from derived balances', async () => {
+  it('preserves null balance_after for historical rows without estimating', async () => {
     const newer = {
       ...usageLog,
       request_id: 'newer',
       created_at: '2026-03-08T00:00:00Z',
       actual_cost: 0.01,
       daily_credit_cost: 0.004,
+      balance_after: 217.23,
     }
     const older = {
       ...usageLog,
@@ -339,16 +336,16 @@ describe('user UsageView', () => {
       created_at: '2026-03-07T00:00:00Z',
       actual_cost: 0.02,
       daily_credit_cost: 0.02,
+      balance_after: null,
     }
     query.mockResolvedValue({ items: [older, newer], total: 2, pages: 1 })
 
     const wrapper = mountUsageView()
     await flushPromises()
 
-    const rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after_derived: number }>
-    expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
-    // 更老的一行只加真正扣余额的 0.006（0.01-0.004），而不是整笔 0.01。
-    expect(rows[0].balance_after_derived).toBeCloseTo(217.236, 8)
+    const rows = wrapper.findComponent(UsageTable).props('data') as Array<{ request_id: string; balance_after: number | null }>
+    expect(rows[1].balance_after).toBe(217.23)
+    expect(rows[0].balance_after).toBeNull()
   })
 
   it('loads logs, stats, model stats, and snapshot on first render', async () => {
@@ -773,8 +770,8 @@ describe('UsageView daily bonus tab', () => {
       covered_total: 0.3,
     },
     records: [
-      { ...usageLog, request_id: 'covered-1', actual_cost: 0.2, daily_credit_cost: 0.2, created_at: '2026-12-21T08:00:00Z' },
-      { ...usageLog, request_id: 'covered-2', actual_cost: 0.1, daily_credit_cost: 0.1, created_at: '2026-12-21T07:00:00Z' },
+      { ...usageLog, request_id: 'covered-1', actual_cost: 0.2, daily_credit_cost: 0.2, balance_after: 217.23, created_at: '2026-12-21T08:00:00Z' },
+      { ...usageLog, request_id: 'covered-2', actual_cost: 0.1, daily_credit_cost: 0.1, balance_after: 217.23, created_at: '2026-12-21T07:00:00Z' },
     ],
     total: 2,
     page: 1,
@@ -812,11 +809,11 @@ describe('UsageView daily bonus tab', () => {
     const tables = wrapper.findAllComponents(UsageTable)
     // Usage tab 的表格仍在（v-if 分支），每日赠送 tab 渲染的是第二个表格
     const bonusTable = tables[tables.length - 1]
-    const rows = bonusTable.props('data') as Array<{ request_id: string; balance_after_derived: number; covered_amount: number }>
+    const rows = bonusTable.props('data') as Array<{ request_id: string; balance_after: number | null; covered_amount: number }>
     expect(rows.map((r) => r.request_id)).toEqual(['covered-1', 'covered-2'])
-    // 最新一行余额 = 当前总余额 217.23；两行都被赠送全额抵扣，更早一行不再回推增加余额
-    expect(rows[0].balance_after_derived).toBeCloseTo(217.23, 8)
-    expect(rows[1].balance_after_derived).toBeCloseTo(217.23, 8)
+    // 两行都展示后端计费事务写入的真实总余额快照（全额被赠送抵扣，余额未变）
+    expect(rows[0].balance_after).toBe(217.23)
+    expect(rows[1].balance_after).toBe(217.23)
     // 与 Usage 同款列，且成本列开启「余额/成本」展示
     expect(bonusTable.props('columns').map((c: { key: string }) => c.key)).toContain('cost')
     expect(bonusTable.props('showBalanceInCost')).toBe(true)

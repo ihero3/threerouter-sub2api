@@ -145,11 +145,11 @@ const baseImageRow = {
 }
 
 describe('admin UsageTable tooltip', () => {
-  it('shows derived balance before cost only when showBalanceInCost is enabled', () => {
-    const row = { ...baseImageRow, request_id: 'req-balance-cost', actual_cost: 0.007, balance_after_derived: 217.23 }
-    const mountTable = (showBalanceInCost: boolean) => mount(UsageTable, {
+  it('shows the true balance snapshot before cost only when showBalanceInCost is enabled', () => {
+    const row = { ...baseImageRow, request_id: 'req-balance-cost', actual_cost: 0.007, balance_after: 217.23 }
+    const mountTable = (showBalanceInCost: boolean, data = [row]) => mount(UsageTable, {
       props: {
-        data: [row],
+        data,
         loading: false,
         columns: [{ key: 'cost', label: 'Cost' }],
         showBalanceInCost,
@@ -159,6 +159,9 @@ describe('admin UsageTable tooltip', () => {
 
     expect(mountTable(true).get('[data-request-id="req-balance-cost"]').text()).toMatch(/\$217\.23\/\$0\.007000/)
     expect(mountTable(false).get('[data-request-id="req-balance-cost"]').text()).not.toContain('217.23')
+    // 历史行 / 快照不可用时显示「—」，不回退成 0.00 或前端估算
+    const nullRow = { ...row, request_id: 'req-no-balance', balance_after: null }
+    expect(mountTable(true, [nullRow]).get('[data-request-id="req-no-balance"]').text()).toMatch(/—\/\$0\.007000/)
   })
 
   it('shows output TPS in the latency cell using total duration', () => {

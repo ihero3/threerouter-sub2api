@@ -113,3 +113,24 @@ func TestBuildUsageBillingFingerprintIgnoresUsageLogID(t *testing.T) {
 	require.Equal(t, buildUsageBillingFingerprint(base), buildUsageBillingFingerprint(&withID),
 		"usage_log_id 不参与幂等指纹，避免升级前后同 request_id 被判 fingerprint conflict")
 }
+
+func TestApplyUsageBillingRecordsBalanceAfterOnUsageLog(t *testing.T) {
+	balanceAfter := 208.72
+	repo := &dailyCreditResultBillingRepoStub{
+		result: &UsageBillingApplyResult{Applied: true, DailyCreditCost: 0.3, BalanceAfter: &balanceAfter},
+	}
+	log := &UsageLog{RequestID: "req-balance-after-log", UserID: 7, ActualCost: 0.3}
+	p := &postUsageBillingParams{
+		Cost:    &CostBreakdown{ActualCost: 0.3, TotalCost: 0.3},
+		User:    &User{ID: 7},
+		APIKey:  &APIKey{ID: 3},
+		Account: &Account{ID: 11},
+	}
+	deps := &billingDeps{deferredService: &DeferredService{}}
+
+	applied, err := applyUsageBilling(context.Background(), log.RequestID, log, p, deps, repo)
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.NotNil(t, log.BalanceAfter)
+	require.InDelta(t, 208.72, *log.BalanceAfter, 1e-9, "usage_log 必须落库当时真实总余额快照")
+}

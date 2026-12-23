@@ -182,7 +182,7 @@
 
       <template v-if="activeTab === 'usage'">
         <UsageTable
-          :data="usageLogsWithBalance"
+          :data="usageLogs"
           :loading="loading"
           :columns="visibleColumns"
           :server-side-sort="true"
@@ -293,12 +293,12 @@
             <div v-if="dailyBonusLoading" class="px-4 py-10 text-center text-sm text-gray-500">
               {{ t('common.loading') }}
             </div>
-            <div v-else-if="dailyBonusRecordsWithBalance.length === 0" class="px-4 py-10 text-center text-sm text-gray-500">
+            <div v-else-if="dailyBonusRecords.length === 0" class="px-4 py-10 text-center text-sm text-gray-500">
               {{ t('usage.dailyBonus.empty') }}
             </div>
             <UsageTable
               v-else
-              :data="dailyBonusRecordsWithBalance"
+              :data="dailyBonusRecords"
               :loading="false"
               :columns="visibleColumns"
               :show-account-billing="false"
@@ -326,7 +326,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
-import { useAuthStore } from '@/stores/auth'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -365,38 +364,15 @@ import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 const { t } = useI18n()
 const { format: formatMoney } = useMoney()
 const appStore = useAppStore()
-// 与 useMoney 一致：无 Pinia 的集成测试里安全降级，余额显示 0 但不炸组件。
-let authStore: ReturnType<typeof useAuthStore> | null = null
-try {
-  authStore = useAuthStore()
-} catch {
-  authStore = null
-}
-
 type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
 
 const usageStats = ref<UsageStatsResponse | null>(null)
 const usageLogs = ref<UsageLog[]>([])
 
-// 成本列按「余额/成本」展示。后端 usage_logs 没有余额快照字段，这里用当前总余额
-// 按时间倒序逐行回推：最新一行 = 当前余额，更早每行 = 后一行余额 + 该行真正扣余额的金额。
-// 真正扣余额的金额 = actual_cost - daily_credit_cost：每日赠送金额在计费事务里先抵扣，
-// 余额没有被扣，不能把这部分算进余额变化。历史行没有 daily_credit_cost 字段，按 0 处理。
-// 充值、退款、手动调额或只查部分记录会让历史行偏离真实余额，仅作逐笔扣费参考。
-type UsageLogWithBalance = UsageLog & { balance_after_derived: number }
-const currentTotalBalance = computed(() =>
-  Number(authStore?.user?.balance || 0) + Number(authStore?.user?.frozen_balance || 0)
-)
-// 倒推锚点：当前页「最新一行」应显示的余额。null = 用当前总余额（第 1 页口径）。
-// 向后翻页时设为「上一页最旧一行」的余额，让相邻页余额连续、不重复；
-// 筛选 / 排序 / 改 pageSize / 向前翻页时重置为 null，回到第 1 页口径。
-// Usage 与每日赠送两个 tab 各自分页，锚点互不干扰。
-const balanceAnchor = ref<number | null>(null)
-const dailyBonusAnchor = ref<number | null>(null)
-const usageLogsWithBalance = computed<UsageLogWithBalance[]>(() =>
-  deriveBalances(usageLogs.value ?? [], balanceAnchor.value)
-)
+// 成本列按「余额/成本」展示，余额直接取后端计费事务内写入的 usage_logs.balance_after
+// （请求完成时的真实总余额 balance + frozen_balance）。历史行或快照读取失败时为 null，显示「—」，
+// 不做前端倒推估算。
 
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
@@ -581,8 +557,7 @@ const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams 
 // ---- 每日赠送（运营推广每日赠送金额）----
 // Usage 页「每日赠送」tab：只展示当天运营日（后台配置时区）由赠送金额抵扣过的请求。
 // - dailyBonusGlobal.enabled=false 时标签页按钮隐藏（活动关闭不显示空壳）；
-// - 列表复用 Usage 同款列与倒推余额逻辑：cost 列展示「余额/成本」，赠送抵扣部分
-//   已计入 daily_credit_cost，不重复算进余额变化（见 deriveBalances）。
+// - 列表复用 Usage 同款列：cost 列展示「余额/成本」，余额为后端真实快照 balance_after。
 const dailyBonusState = ref<DailyBonusUsageResponse | null>(null)
 const dailyBonusEnabled = computed(() => dailyBonusState.value?.global.enabled === true)
 const dailyBonusGlobal = computed(() => dailyBonusState.value?.global ?? null)
@@ -602,38 +577,6 @@ const dailyBonusGrantDateLabel = computed(() => {
 
 const formatDailyBonusMoney = (amount: number | null | undefined): string =>
   formatMoney(Number(amount || 0), 2)
-
-// 余额倒推按服务端返回顺序：最新一行 = 锚点（第 1 页为当前总余额，后续页为上一页最旧行余额），
-// 更早每行 = 后一行余额 + 该行真正扣余额的金额。
-// 与 Usage tab 同口径：真正扣余额 = actual_cost - daily_credit_cost（每日赠送已抵扣的部分
-// 不进余额变化），金额按 8 位小数收敛避免 217.23 + 0.02 显示成 217.24。
-function deriveBalances(rows: UsageLog[], anchor: number | null = null): Array<UsageLog & { balance_after_derived: number }> {
-  const balances = new Array<number>(rows.length)
-  const order = rows
-    .map((row, index) => ({ index, time: Date.parse(row.created_at) || 0 }))
-    .sort((a, b) => b.time - a.time)
-  let running = Math.round((anchor ?? currentTotalBalance.value) * 1e8) / 1e8
-  for (const { index } of order) {
-    balances[index] = running
-    const row = rows[index]
-    const balanceCharge = Math.max(0, Number(row.actual_cost || 0) - Number(row.daily_credit_cost || 0))
-    running = Math.round((running + balanceCharge) * 1e8) / 1e8
-  }
-  return rows.map((row, index) => ({ ...row, balance_after_derived: balances[index] }))
-}
-
-// 取当前页「最旧一行」的倒推余额，作为向后翻页时的新锚点。
-// 倒推从最新加到最旧，最旧一行的余额就是再往前一页的起点，翻页后余额连续。
-// 空页返回 null（退回当前总余额），避免把错误锚点带到下一页。
-function oldestDerivedBalance(rows: Array<UsageLog & { balance_after_derived: number }>): number | null {
-  if (rows.length === 0) return null
-  let oldest = rows[0]
-  for (const row of rows) {
-    if ((Date.parse(row.created_at) || 0) < (Date.parse(oldest.created_at) || 0)) oldest = row
-  }
-  return oldest.balance_after_derived
-}
-const dailyBonusRecordsWithBalance = computed(() => deriveBalances(dailyBonusRecords.value, dailyBonusAnchor.value))
 
 const loadDailyBonus = async (page = dailyBonusPage.value) => {
   const seq = ++dailyBonusRequestSeq.value
@@ -665,8 +608,6 @@ const loadDailyBonus = async (page = dailyBonusPage.value) => {
 }
 
 const handleDailyBonusPageChange = (page: number) => {
-  // 与 Usage tab 同口径：向后翻页用上一页最旧行余额续接，向前翻页重置。
-  dailyBonusAnchor.value = page > dailyBonusPage.value ? oldestDerivedBalance(dailyBonusRecordsWithBalance.value) : null
   dailyBonusPage.value = page
   void loadDailyBonus(page)
 }
@@ -674,14 +615,12 @@ const handleDailyBonusPageChange = (page: number) => {
 const handleDailyBonusPageSizeChange = (pageSize: number) => {
   dailyBonusPageSize.value = pageSize
   dailyBonusPage.value = 1
-  dailyBonusAnchor.value = null
   void loadDailyBonus(1)
 }
 
 const switchToBonus = () => {
   activeTab.value = 'bonus'
   // 每次进入都刷新：当天剩余额度与已抵扣列表需随请求实时变化。
-  dailyBonusAnchor.value = null
   void loadDailyBonus(1)
 }
 
@@ -783,8 +722,6 @@ const refreshModelOptions = (models: ModelStat[]) => {
 }
 
 const applyFilters = () => {
-  // 筛选变化回到第 1 页：锚点重置为当前总余额，否则会沿用上一批筛选的余额基准。
-  balanceAnchor.value = null
   pagination.page = 1
   void loadLogs()
   void loadStats()
@@ -833,9 +770,6 @@ const onDateRangeChange = (range: { startDate: string; endDate: string; preset: 
 }
 
 const handlePageChange = (page: number) => {
-  // 向后翻页：把当前页最旧行的余额作为新锚点，让余额跨页连续；
-  // 向前翻页 / 跳页：重置为当前总余额（跳页时无中间页数据，无法精确续接）。
-  balanceAnchor.value = page > pagination.page ? oldestDerivedBalance(usageLogsWithBalance.value) : null
   pagination.page = page
   void loadLogs()
 }
@@ -843,7 +777,6 @@ const handlePageChange = (page: number) => {
 const handlePageSizeChange = (pageSize: number) => {
   pagination.page_size = pageSize
   pagination.page = 1
-  balanceAnchor.value = null
   void loadLogs()
 }
 
@@ -851,7 +784,6 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_by = key
   sortState.sort_order = order
   pagination.page = 1
-  balanceAnchor.value = null
   void loadLogs()
 }
 

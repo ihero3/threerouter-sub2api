@@ -88,6 +88,9 @@ func TestApplyUsageBillingEffects_FlagsBalanceOverdraft(t *testing.T) {
 	mock.ExpectQuery(overdraftBalanceDeductSQL).
 		WithArgs(10.0, int64(42)).
 		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(-5.0))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance", "frozen_balance"}).AddRow(99.4, 0.6))
 	mock.ExpectCommit()
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -121,6 +124,9 @@ func TestApplyUsageBillingEffects_DeletedAPIKeyStillBillsBalance(t *testing.T) {
 	mock.ExpectExec(apiKeyRateLimitIncrementSQL).
 		WithArgs(10.0, int64(7)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance", "frozen_balance"}).AddRow(99.4, 0.6))
 	mock.ExpectCommit()
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -157,6 +163,9 @@ func TestApplyUsageBillingEffects_DeletedAccountStillBillsBalance(t *testing.T) 
 	mock.ExpectQuery(accountQuotaIncrementSQL).
 		WithArgs(4.0, int64(9)).
 		WillReturnRows(sqlmock.NewRows(accountQuotaStateColumns))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance", "frozen_balance"}).AddRow(99.4, 0.6))
 	mock.ExpectCommit()
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -457,6 +466,7 @@ func TestReleaseUsageBillingBatchImageBalance_SkipsWhenHoldNeverReserved(t *test
 // deductDailyCreditGrantSQL 在计费事务内原子抵扣；这里只验证 SQL 结构与流水写入的联动。
 const testDeductDailyCreditSQL = `(?s)WITH locked AS MATERIALIZED .*FOR UPDATE.*UPDATE user_daily_credit_grants AS g.*RETURNING LEAST\(locked.remaining_usd, \$3\) AS covered`
 const testInsertDailyCreditRedemptionSQL = `(?s)INSERT INTO user_daily_credit_redemptions \(user_id, grant_date, request_id, covered_amount\)\s+VALUES \(\$1, \$2, \$3, \$4\)`
+const testReadBalanceAfterSQL = `(?s)SELECT balance, COALESCE\(frozen_balance, 0\)\s+FROM users\s+WHERE id = \$1`
 
 func TestApplyUsageBillingEffects_InsertsDailyCreditRedemption(t *testing.T) {
 	ctx := context.Background()
@@ -477,6 +487,9 @@ func TestApplyUsageBillingEffects_InsertsDailyCreditRedemption(t *testing.T) {
 	mock.ExpectQuery(conditionalBalanceDeductSQL).
 		WithArgs(0.6, int64(42)).
 		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(99.4))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance", "frozen_balance"}).AddRow(99.4, 0.6))
 	mock.ExpectCommit()
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -510,6 +523,9 @@ func TestApplyUsageBillingEffects_SkipsRedemptionWhenNoCreditCovered(t *testing.
 	mock.ExpectQuery(conditionalBalanceDeductSQL).
 		WithArgs(1.0, int64(42)).
 		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(99.0))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance", "frozen_balance"}).AddRow(99.4, 0.6))
 	mock.ExpectCommit()
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -551,5 +567,69 @@ func TestApplyUsageBillingEffects_RedemptionInsertFailureRollsBack(t *testing.T)
 	}, result)
 	require.ErrorIs(t, err, sql.ErrConnDone)
 	require.NoError(t, tx.Rollback())
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestApplyUsageBillingEffects_RecordsTrueBalanceAfterIncludingFrozen(t *testing.T) {
+	ctx := context.Background()
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectBegin()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	// 赠送金额全额抵扣，不走 users.balance 扣款；快照仍须读取当时真实总余额
+	mock.ExpectQuery(testDeductDailyCreditSQL).
+		WithArgs(int64(42), "2026-12-22", 0.3).
+		WillReturnRows(sqlmock.NewRows([]string{"covered"}).AddRow(0.3))
+	mock.ExpectExec(testInsertDailyCreditRedemptionSQL).
+		WithArgs(int64(42), "2026-12-22", "req-balance-snapshot", 0.3).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance", "frozen_balance"}).AddRow(208.12, 0.6))
+	mock.ExpectCommit()
+
+	result := &service.UsageBillingApplyResult{Applied: true}
+	err = (&usageBillingRepository{}).applyUsageBillingEffects(ctx, tx, &service.UsageBillingCommand{
+		RequestID:       "req-balance-snapshot",
+		UserID:          42,
+		BalanceCost:     0.3,
+		DailyCreditDate: "2026-12-22",
+	}, result)
+	require.NoError(t, err)
+	require.Nil(t, result.NewBalance, "balance was fully covered by daily credit")
+	require.NotNil(t, result.BalanceAfter)
+	require.InDelta(t, 208.72, *result.BalanceAfter, 1e-9)
+	require.NoError(t, tx.Commit())
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestApplyUsageBillingEffects_BalanceAfterReadFailureDoesNotRollbackBilling(t *testing.T) {
+	ctx := context.Background()
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectBegin()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	mock.ExpectQuery(conditionalBalanceDeductSQL).
+		WithArgs(1.0, int64(42)).
+		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(99.0))
+	mock.ExpectQuery(testReadBalanceAfterSQL).
+		WithArgs(int64(42)).
+		WillReturnError(sql.ErrConnDone)
+	mock.ExpectCommit()
+
+	result := &service.UsageBillingApplyResult{Applied: true}
+	err = (&usageBillingRepository{}).applyUsageBillingEffects(ctx, tx, &service.UsageBillingCommand{
+		UserID:      42,
+		BalanceCost: 1.0,
+	}, result)
+	require.NoError(t, err, "snapshot failure must never break billing")
+	require.Nil(t, result.BalanceAfter)
+	require.NoError(t, tx.Commit())
 	require.NoError(t, mock.ExpectationsWereMet())
 }

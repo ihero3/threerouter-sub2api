@@ -230,8 +230,30 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		result.QuotaState = quotaState
 	}
 
+	// 在计费事务内读取该请求完成时的用户真实总余额快照（balance + frozen_balance）。
+	// 无论是否扣了 balance（赠送全额抵扣 / 订阅计费 / 零费用），都记录当时真实余额。
+	// 快照读取失败绝不能让原本成功的计费回滚，故只记日志、保留 nil（前端显示「—」）。
+	if cmd.UserID > 0 {
+		var balance, frozen float64
+		err := tx.QueryRowContext(ctx, readUserBalanceAfterSQL, cmd.UserID).Scan(&balance, &frozen)
+		if err != nil {
+			logger.LegacyPrintf("repository.usage_billing", "[BalanceAfter] read failed: user=%d err=%v", cmd.UserID, err)
+		} else {
+			total := balance + frozen
+			result.BalanceAfter = &total
+		}
+	}
+
 	return nil
 }
+
+// readUserBalanceAfterSQL 在计费事务内读取该请求完成后的用户总余额快照。
+// 不带 deleted_at 条件：用户软删时仍能读到余额，不因快照失败回滚计费。
+const readUserBalanceAfterSQL = `
+	SELECT balance, COALESCE(frozen_balance, 0)
+	FROM users
+	WHERE id = $1
+`
 
 func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscriptionID int64, costUSD float64) error {
 	const updateSQL = `

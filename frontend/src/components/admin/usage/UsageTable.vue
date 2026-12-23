@@ -230,7 +230,7 @@
         <template #cell-cost="{ row }">
           <div class="text-sm">
             <div class="flex items-center gap-1.5">
-              <span v-if="showBalanceInCost" class="font-medium text-gray-500 dark:text-gray-400">{{ moneySymbol }}{{ (row.balance_after_derived ?? 0).toFixed(2) }}/</span>
+              <span v-if="showBalanceInCost" class="font-medium text-gray-500 dark:text-gray-400">{{ row.balance_after == null ? '—/' : moneySymbol + Number(row.balance_after).toFixed(2) + '/' }}</span>
               <span class="font-medium text-green-600 dark:text-green-400">{{ moneySymbol }}{{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
               <span
                 v-if="row.long_context_billing_applied"

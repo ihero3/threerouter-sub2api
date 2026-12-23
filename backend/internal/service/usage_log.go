@@ -160,13 +160,16 @@ type UsageLog struct {
 	ImageOutputTokens int
 	ImageOutputCost   float64
 
-	InputCost                 float64
-	OutputCost                float64
-	CacheCreationCost         float64
-	CacheReadCost             float64
-	TotalCost                 float64
-	ActualCost                float64
-	DailyCreditCost           float64 // 本次被每日赠送金额抵扣的部分；历史行按 0 处理，不改变 ActualCost 口径
+	InputCost         float64
+	OutputCost        float64
+	CacheCreationCost float64
+	CacheReadCost     float64
+	TotalCost         float64
+	ActualCost        float64
+	DailyCreditCost   float64 // 本次被每日赠送金额抵扣的部分；历史行按 0 处理，不改变 ActualCost 口径
+	// BalanceAfter 是计费事务内记录的用户当时总余额（balance + frozen_balance）。
+	// nil 表示历史行或快照不可用，前端显示「—」，不做倒推估算。
+	BalanceAfter              *float64
 	RateMultiplier            float64
 	LongContextBillingApplied bool
 	// AccountRateMultiplier 账号计费倍率快照（nil 表示历史数据，按 1.0 处理）

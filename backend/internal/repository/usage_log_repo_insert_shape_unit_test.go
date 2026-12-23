@@ -149,6 +149,10 @@ func TestUsageLogGeneratedInsertColumnListsMatchArgTypes(t *testing.T) {
 		RequestID:       "req-generated-columns",
 		Model:           "gpt-5",
 		DailyCreditCost: 0.4,
+		BalanceAfter: func() *float64 {
+			value := 217.23
+			return &value
+		}(),
 		AccountStatsCost: func() *float64 {
 			value := 0.1
 			return &value
@@ -162,8 +166,16 @@ func TestUsageLogGeneratedInsertColumnListsMatchArgTypes(t *testing.T) {
 			require.Equal(t, 0.4, prepared.args[i], "daily_credit_cost must be persisted in the insert args")
 			require.Equal(t, "numeric", usageLogInsertArgTypes[i])
 		}
+		if column == "balance_after" {
+			balanceAfter, ok := prepared.args[i].(*float64)
+			require.True(t, ok, "balance_after must be persisted as a nullable numeric arg")
+			require.NotNil(t, balanceAfter)
+			require.Equal(t, 217.23, *balanceAfter, "balance_after must be persisted in the insert args")
+			require.Equal(t, "numeric", usageLogInsertArgTypes[i])
+		}
 	}
 	require.Contains(t, usageLogSelectColumns, "daily_credit_cost")
+	require.Contains(t, usageLogSelectColumns, "balance_after")
 
 	queries := []string{
 		usageLogNoResultInsertSQL,

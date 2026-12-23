@@ -187,6 +187,9 @@ type UsageBillingApplyResult struct {
 	// DailyCreditCost 是本次由每日赠送金额抵扣的金额（可能为 0）。
 	// 调用方据此只同步真实从 users.balance 扣掉的部分到余额缓存。
 	DailyCreditCost float64
+	// BalanceAfter 是计费事务内读取到的用户当时总余额（balance + frozen_balance）。
+	// nil 表示快照不可用（读取失败 / 用户不存在），调用方不得据此推算或回填假余额。
+	BalanceAfter *float64
 }
 
 // BatchImageBalanceHoldCommand describes an idempotent balance hold operation.
