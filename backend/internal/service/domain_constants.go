@@ -415,6 +415,10 @@ const (
 	// 时段内跳过未充值 token 小时限额、用户级 RPM 与用户级并发；仍正常计费与记账。
 	SettingKeyPromotionFreeAccessWindow = "promotion_free_access_window_settings"
 
+	// 每日美西 16:00 未充值用户充值引导邮件开关（"true"/"false"，默认关闭）。
+	// 收件人 = 当天用过 API 且从未真实付费的用户，每用户每运营日最多一封。
+	SettingKeyTopupReminderEmail = "promotion_topup_reminder_email"
+
 	// 全站 IP 黑名单设置（JSON：SecurityIPBlacklistSettings）。
 	// 对注册/登录面板与模型网关统一生效，命中即 403；
 	// 管理端 API 与支付 webhook 回调豁免（防止管理员自锁、支付回调被误杀）。

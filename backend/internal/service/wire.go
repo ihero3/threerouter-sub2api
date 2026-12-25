@@ -729,6 +729,20 @@ func ProvideOpsScheduledReportService(
 	return svc
 }
 
+// ProvideTopupReminderEmailService creates and starts TopupReminderEmailService
+// （每日美西 16:00 给当天用过 API 且未充值的用户发充值引导邮件）。
+func ProvideTopupReminderEmailService(
+	usageRepo UsageLogRepository,
+	emailService *EmailService,
+	settingService *SettingService,
+	redisClient *redis.Client,
+	cfg *config.Config,
+) *TopupReminderEmailService {
+	svc := NewTopupReminderEmailService(usageRepo, emailService, settingService, redisClient, cfg)
+	svc.Start()
+	return svc
+}
+
 // ProvideAPIKeyAuthCacheInvalidator 提供 API Key 认证缓存失效能力
 func ProvideAPIKeyAuthCacheInvalidator(apiKeyService *APIKeyService) APIKeyAuthCacheInvalidator {
 	// Start Pub/Sub subscriber for L1 cache invalidation across instances
@@ -1014,6 +1028,7 @@ var ProviderSet = wire.NewSet(
 	ProvideOpsAlertEvaluatorService,
 	ProvideOpsCleanupService,
 	ProvideOpsScheduledReportService,
+	ProvideTopupReminderEmailService,
 	NewEmailService,
 	NewNotificationEmailService,
 	ProvideEmailQueueService,

@@ -456,6 +456,43 @@ func (h *SettingHandler) UpdatePromotionFreeAccessWindowSettings(c *gin.Context)
 	response.Success(c, updated)
 }
 
+// GetTopupReminderEmailSettings 获取每日美西 16:00 充值引导邮件开关。
+// GET /api/v1/admin/settings/promotion-topup-reminder-email
+func (h *SettingHandler) GetTopupReminderEmailSettings(c *gin.Context) {
+	settings, err := h.settingService.GetTopupReminderEmailSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, settings)
+}
+
+// UpdateTopupReminderEmailSettingsRequest 更新充值引导邮件开关请求。
+type UpdateTopupReminderEmailSettingsRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+// UpdateTopupReminderEmailSettings 更新每日美西 16:00 充值引导邮件开关。
+// PUT /api/v1/admin/settings/promotion-topup-reminder-email
+func (h *SettingHandler) UpdateTopupReminderEmailSettings(c *gin.Context) {
+	var req UpdateTopupReminderEmailSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	settings := &service.TopupReminderEmailSettings{Enabled: req.Enabled}
+	if err := h.settingService.SetTopupReminderEmailSettings(c.Request.Context(), settings); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	updated, err := h.settingService.GetTopupReminderEmailSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, updated)
+}
+
 // GetSecurityIPBlacklist 获取全站 IP 黑名单配置
 // GET /api/v1/admin/settings/security-ip-blacklist
 func (h *SettingHandler) GetSecurityIPBlacklist(c *gin.Context) {

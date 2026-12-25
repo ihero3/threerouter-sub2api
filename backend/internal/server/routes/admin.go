@@ -784,6 +784,9 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 运营推广免限时段配置（token 小时限额 / 用户 RPM / 用户并发）
 		adminSettings.GET("/promotion-free-access-window", h.Admin.Setting.GetPromotionFreeAccessWindowSettings)
 		adminSettings.PUT("/promotion-free-access-window", h.Admin.Setting.UpdatePromotionFreeAccessWindowSettings)
+		// 每日美西 16:00 未充值用户充值引导邮件开关
+		adminSettings.GET("/promotion-topup-reminder-email", h.Admin.Setting.GetTopupReminderEmailSettings)
+		adminSettings.PUT("/promotion-topup-reminder-email", h.Admin.Setting.UpdateTopupReminderEmailSettings)
 		// 全站 IP 黑名单配置（注册/登录/网关统一生效）
 		adminSettings.GET("/security-ip-blacklist", h.Admin.Setting.GetSecurityIPBlacklist)
 		adminSettings.PUT("/security-ip-blacklist", h.Admin.Setting.UpdateSecurityIPBlacklist)
