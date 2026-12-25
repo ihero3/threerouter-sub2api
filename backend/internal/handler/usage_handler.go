@@ -55,7 +55,16 @@ type UsageHandler struct {
 	billingCacheService *service.BillingCacheService
 	// promotionDailyCredit 提供每日赠送金额状态与当天抵扣明细（Usage 页「每日赠送」tab）。
 	promotionDailyCredit service.PromotionDailyCreditService
-	dashboardStatsCache  *userDashboardStatsCache
+	// mediaTaskService 提供当前用户自己的图片/视频产物 URL 列表（Usage 页「URL（12小时有效）」tab）；
+	// 未注入时该接口返回空列表。
+	mediaTaskService    *service.MediaTaskService
+	dashboardStatsCache *userDashboardStatsCache
+}
+
+// SetMediaTaskService 注入媒体任务服务（Usage 页「URL（12小时有效）」tab）。
+// 采用 setter 而非构造函数参数，避免波及既有构造函数调用点与单测。
+func (h *UsageHandler) SetMediaTaskService(svc *service.MediaTaskService) {
+	h.mediaTaskService = svc
 }
 
 // SetBillingCacheService 注入计费缓存服务（用于每小时赠送额度记录）。
@@ -159,6 +168,131 @@ func (h *UsageHandler) GetMyDailyBonusUsage(c *gin.Context) {
 		})
 	}
 	response.Success(c, out)
+}
+
+// userMediaURLItem 用户端媒体产物 URL 列表项（只暴露用户可见字段，不下发上游账号/错误详情）。
+type userMediaURLItem struct {
+	ID          int64    `json:"id"`
+	LocalID     string   `json:"local_id"`
+	MediaKind   string   `json:"media_kind"`
+	PublicModel string   `json:"public_model"`
+	Status      string   `json:"status"`
+	Resolution  string   `json:"resolution"`
+	DurationSec int      `json:"duration_sec"`
+	MediaURL    string   `json:"media_url"`
+	MediaURLs   []string `json:"media_urls,omitempty"`
+	CreatedAt   string   `json:"created_at"`
+}
+
+// GetMyMediaURLs 返回当前用户自己的图片/视频产物 URL 列表（Usage 页「URL（12小时有效）」tab）。
+// GET /api/v1/usage/media-urls
+//
+// 只返回库里已存的 media_url / media_urls（任务完成时落库的公开直链或预签名链接），
+// 不重新签发；预签名链接过期后打开会失败，故 tab 标注有效期。
+// 用户维度由鉴权上下文强制填充，忽略任何外部传入的 user_id。
+func (h *UsageHandler) GetMyMediaURLs(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	page, pageSize := response.ParsePagination(c)
+	if pageSize > 100 {
+		pageSize = 100
+	}
+
+	if h.mediaTaskService == nil {
+		response.Paginated(c, []userMediaURLItem{}, 0, page, pageSize)
+		return
+	}
+
+	filter := service.MediaTaskListFilter{
+		UserID:      subject.UserID,
+		OnlyWithURL: true,
+		Model:       strings.TrimSpace(c.Query("model")),
+	}
+	if rawKind := strings.TrimSpace(c.Query("media_kind")); rawKind != "" {
+		kinds := splitCSVValues(rawKind)
+		if len(kinds) == 1 {
+			filter.MediaKind = kinds[0]
+		} else if len(kinds) > 1 {
+			filter.MediaKinds = kinds
+		}
+	}
+	if rawOnly := strings.TrimSpace(c.Query("only_with_url")); rawOnly != "" {
+		v, err := strconv.ParseBool(rawOnly)
+		if err != nil {
+			response.BadRequest(c, "Invalid only_with_url value, use true or false")
+			return
+		}
+		filter.OnlyWithURL = v
+	}
+	userTZ := c.Query("timezone")
+	if startDateStr := strings.TrimSpace(c.Query("start_date")); startDateStr != "" {
+		t, err := timezone.ParseInUserLocation("2006-01-02", startDateStr, userTZ)
+		if err != nil {
+			response.BadRequest(c, "Invalid start_date format, use YYYY-MM-DD")
+			return
+		}
+		filter.StartTime = &t
+	}
+	if endDateStr := strings.TrimSpace(c.Query("end_date")); endDateStr != "" {
+		t, err := timezone.ParseInUserLocation("2006-01-02", endDateStr, userTZ)
+		if err != nil {
+			response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD")
+			return
+		}
+		// 半开区间 [start, end)，end 取次日零点（DST 安全）。
+		t = t.AddDate(0, 0, 1)
+		filter.EndTime = &t
+	}
+
+	records, total, err := h.mediaTaskService.ListFiltered(
+		c.Request.Context(), filter, pageSize, (page-1)*pageSize,
+	)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	out := make([]userMediaURLItem, 0, len(records))
+	for _, r := range records {
+		if r == nil {
+			continue
+		}
+		out = append(out, userMediaURLItem{
+			ID:          r.ID,
+			LocalID:     r.LocalID,
+			MediaKind:   string(r.MediaKind),
+			PublicModel: r.PublicModel,
+			Status:      r.Status,
+			Resolution:  r.Resolution,
+			DurationSec: r.DurationSec,
+			MediaURL:    r.MediaURL,
+			MediaURLs:   r.MediaURLs,
+			CreatedAt:   r.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	response.Paginated(c, out, int64(total), page, pageSize)
+}
+
+// splitCSVValues 解析逗号分隔的多值参数（去空、去重保持顺序）。
+func splitCSVValues(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
 }
 
 // NewUsageHandler creates a new UsageHandler

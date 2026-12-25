@@ -27,6 +27,8 @@ export interface MediaTask {
   resolution: string
   duration_sec: number
   media_url: string
+  /** 多图产物的全量 URL（图片 n>1 时后端返回） */
+  media_urls?: string[]
   thumbnail_url: string
   error_message: string
   cost_usd: number
@@ -45,10 +47,17 @@ export interface PaginatedResponse<T> {
 
 export interface ListMediaTasksParams {
   user_id?: number
+  api_key_id?: number
+  account_id?: number
   page?: number
   page_size?: number
   status?: MediaTaskStatus
+  /** 支持逗号分隔多值，如 image,video */
   media_kind?: string
+  model?: string
+  start_date?: string
+  end_date?: string
+  only_with_url?: boolean
   signal?: AbortSignal
 }
 
@@ -61,8 +70,14 @@ export async function list(params: ListMediaTasksParams): Promise<PaginatedRespo
     page_size: params.page_size ?? 20
   }
   if (params.user_id) queryParams.user_id = params.user_id
+  if (params.api_key_id) queryParams.api_key_id = params.api_key_id
+  if (params.account_id) queryParams.account_id = params.account_id
   if (params.status) queryParams.status = params.status
   if (params.media_kind) queryParams.media_kind = params.media_kind
+  if (params.model) queryParams.model = params.model
+  if (params.start_date) queryParams.start_date = params.start_date
+  if (params.end_date) queryParams.end_date = params.end_date
+  if (params.only_with_url) queryParams.only_with_url = true
   const { data } = await apiClient.get<PaginatedResponse<MediaTask>>('/admin/media-tasks', {
     params: queryParams,
     signal: params.signal

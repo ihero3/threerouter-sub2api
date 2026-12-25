@@ -4,7 +4,7 @@ import { defineComponent, ref } from 'vue'
 
 import UsageView from '../UsageView.vue'
 
-const { list, exportList, getStats, getSnapshotV2, getById, getModelStats, listErrorLogs, routeQuery, aoaToSheet, sheetAddAoa, saveAs, xlsxWrite } = vi.hoisted(() => {
+const { list, exportList, getStats, getSnapshotV2, getById, getModelStats, listErrorLogs, mediaTasksList, routeQuery, aoaToSheet, sheetAddAoa, saveAs, xlsxWrite } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -19,6 +19,7 @@ const { list, exportList, getStats, getSnapshotV2, getById, getModelStats, listE
     getById: vi.fn(),
     getModelStats: vi.fn(),
     listErrorLogs: vi.fn(),
+    mediaTasksList: vi.fn(),
     routeQuery: {} as Record<string, string>,
 		aoaToSheet: vi.fn(() => ({})),
 		sheetAddAoa: vi.fn(),
@@ -62,7 +63,14 @@ vi.mock('@/api/admin', () => ({
     users: {
       getById,
     },
+    mediaTasks: {
+      list: mediaTasksList,
+    },
   },
+}))
+
+vi.mock('@/api', () => ({
+  usageAPI: {},
 }))
 
 vi.mock('@/api/admin/usage', () => ({
@@ -98,6 +106,7 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('@/utils/format', () => ({
   formatReasoningEffort: (value: string | null | undefined) => value ?? '-',
+  formatDateTime: (value: string | null | undefined) => value ?? '-',
 }))
 
 vi.mock('vue-i18n', async () => {
@@ -756,7 +765,7 @@ describe('admin UsageView ranking tab', () => {
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(false)
 
     const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
-    expect(tabs).toHaveLength(4)
+    expect(tabs).toHaveLength(5)
     await tabs[2].trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(true)
@@ -835,4 +844,61 @@ describe('admin UsageView model audit export', () => {
 		expect(row.slice(4, 8)).toEqual(['gpt-5.6-sol', 'gpt-5.5', 'gpt-5.4', 'Yes'])
 		expect(saveAs).toHaveBeenCalledTimes(1)
 	})
+})
+
+describe('admin UsageView media URL tab', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
+    getStats.mockReset().mockResolvedValue({
+      total_requests: 0, total_input_tokens: 0, total_output_tokens: 0,
+      total_cache_tokens: 0, total_tokens: 0, total_cost: 0, total_actual_cost: 0, average_duration_ms: 0,
+    })
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+    mediaTasksList.mockReset().mockResolvedValue({
+      items: [{
+        id: 1, local_id: 'img_1', media_kind: 'image', user_id: 7, api_key_id: 1,
+        public_model: 'gpt-image-1', upstream_model: 'gpt-image-1', account_id: 3,
+        upstream_task_id: '', status: 'succeeded', resolution: '1024x1024', duration_sec: 0,
+        media_url: 'https://cdn.example.com/a.png',
+        media_urls: ['https://cdn.example.com/a.png', 'https://cdn.example.com/b.png'],
+        thumbnail_url: '', error_message: '', cost_usd: 0.01,
+        created_at: '2026-12-25T01:00:00Z', updated_at: '2026-12-25T01:00:00Z', finished_at: '',
+      }],
+      total: 1, page: 1, page_size: 20, pages: 1,
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('lazy-mounts the URL tab and requests media-tasks with image,video + date range', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    vi.advanceTimersByTime(120)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="media-urls-tab"]').exists()).toBe(false)
+    const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
+    expect(tabs).toHaveLength(5)
+    expect(tabs[4].text()).toContain('usage.tabs.mediaUrls')
+
+    await tabs[4].trigger('click')
+    await flushPromises()
+
+    expect(mediaTasksList).toHaveBeenCalledWith(expect.objectContaining({
+      media_kind: 'image,video',
+      only_with_url: true,
+      start_date: expect.any(String),
+      end_date: expect.any(String),
+      page: 1,
+    }))
+
+    // 多图全部列出
+    const links = wrapper.findAll('[data-testid="media-url-link"]')
+    expect(links).toHaveLength(2)
+    expect(links[0].attributes('href')).toBe('https://cdn.example.com/a.png')
+    expect(links[1].attributes('href')).toBe('https://cdn.example.com/b.png')
+  })
 })

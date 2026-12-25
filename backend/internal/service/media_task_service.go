@@ -55,7 +55,23 @@ type MediaTaskRepo interface {
 	UpdateUpstreamTaskID(ctx context.Context, id int64, upstreamTaskID string) error
 	ListByUserID(ctx context.Context, userID int64, limit, offset int) ([]*MediaTaskRecord, int, error)
 	ListProcessingTasks(ctx context.Context, before time.Time, limit int) ([]*MediaTaskRecord, error)
-	ListAdmin(ctx context.Context, userID int64, status, mediaKind string, limit, offset int) ([]*MediaTaskRecord, int, error)
+	// ListFiltered 按筛选条件分页查询（管理后台媒体任务页与用量页 URL tab 共用）。
+	ListFiltered(ctx context.Context, filter MediaTaskListFilter, limit, offset int) ([]*MediaTaskRecord, int, error)
+}
+
+// MediaTaskListFilter 媒体任务列表筛选条件。
+// 零值字段不参与过滤；UserID 在用户端由鉴权上下文强制填充，管理端由查询参数填充。
+type MediaTaskListFilter struct {
+	UserID      int64
+	APIKeyID    int64
+	AccountID   int64
+	Status      string
+	MediaKind   string
+	MediaKinds  []string
+	Model       string
+	StartTime   *time.Time
+	EndTime     *time.Time
+	OnlyWithURL bool
 }
 
 // MediaTaskRecord 是 media_tasks 表的 Go 映射。
@@ -748,9 +764,9 @@ func (s *MediaTaskService) settleMediaTaskFailure(
 	return nil
 }
 
-// ListAdmin 管理后台全量列表（条件在 SQL 层过滤）。
-func (s *MediaTaskService) ListAdmin(ctx context.Context, userID int64, status, mediaKind string, limit, offset int) ([]*MediaTaskRecord, int, error) {
-	return s.mediaTaskRepo.ListAdmin(ctx, userID, status, mediaKind, limit, offset)
+// ListFiltered 媒体任务筛选查询（管理后台列表 / 用量页 URL tab）。
+func (s *MediaTaskService) ListFiltered(ctx context.Context, filter MediaTaskListFilter, limit, offset int) ([]*MediaTaskRecord, int, error) {
+	return s.mediaTaskRepo.ListFiltered(ctx, filter, limit, offset)
 }
 
 // maybeStoreMedia 在对象存储可用时把上游媒体 URL 下载并转存为稳定 URL。

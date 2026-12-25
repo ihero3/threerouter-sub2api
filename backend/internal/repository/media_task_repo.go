@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -25,7 +26,7 @@ type MediaTaskRepository interface {
 	UpdateUpstreamTaskID(ctx context.Context, id int64, upstreamTaskID string) error
 	ListByUserID(ctx context.Context, userID int64, limit, offset int) ([]*service.MediaTaskRecord, int, error)
 	ListProcessingTasks(ctx context.Context, before time.Time, limit int) ([]*service.MediaTaskRecord, error)
-	ListAdmin(ctx context.Context, userID int64, status, mediaKind string, limit, offset int) ([]*service.MediaTaskRecord, int, error)
+	ListFiltered(ctx context.Context, filter service.MediaTaskListFilter, limit, offset int) ([]*service.MediaTaskRecord, int, error)
 }
 
 // mediaTaskRepository 实现 MediaTaskRepository 接口。
@@ -185,20 +186,44 @@ func (r *mediaTaskRepository) ListByUserID(ctx context.Context, userID int64, li
 	return records, total, nil
 }
 
-func (r *mediaTaskRepository) ListAdmin(ctx context.Context, userID int64, status, mediaKind string, limit, offset int) ([]*service.MediaTaskRecord, int, error) {
+// ListFiltered 按筛选条件分页查询媒体任务（条件全部在 SQL 层下推）。
+func (r *mediaTaskRepository) ListFiltered(ctx context.Context, filter service.MediaTaskListFilter, limit, offset int) ([]*service.MediaTaskRecord, int, error) {
 	query := r.client.MediaTask.Query()
-	if userID > 0 {
-		query = query.Where(dbmediatask.UserIDEQ(userID))
+	if filter.UserID > 0 {
+		query = query.Where(dbmediatask.UserIDEQ(filter.UserID))
 	}
-	if status != "" {
-		query = query.Where(dbmediatask.StatusEQ(status))
+	if filter.APIKeyID > 0 {
+		query = query.Where(dbmediatask.APIKeyIDEQ(filter.APIKeyID))
 	}
-	if mediaKind != "" {
-		query = query.Where(dbmediatask.MediaKindEQ(mediaKind))
+	if filter.AccountID > 0 {
+		query = query.Where(dbmediatask.AccountIDEQ(filter.AccountID))
+	}
+	if filter.Status != "" {
+		query = query.Where(dbmediatask.StatusEQ(filter.Status))
+	}
+	if filter.MediaKind != "" {
+		query = query.Where(dbmediatask.MediaKindEQ(filter.MediaKind))
+	}
+	if len(filter.MediaKinds) > 0 {
+		query = query.Where(dbmediatask.MediaKindIn(filter.MediaKinds...))
+	}
+	if model := strings.TrimSpace(filter.Model); model != "" {
+		query = query.Where(dbmediatask.PublicModelEQ(model))
+	}
+	if filter.StartTime != nil {
+		query = query.Where(dbmediatask.CreatedAtGTE(*filter.StartTime))
+	}
+	if filter.EndTime != nil {
+		query = query.Where(dbmediatask.CreatedAtLT(*filter.EndTime))
+	}
+	if filter.OnlyWithURL {
+		// succeeded 不变量保证有产物时 media_url 非空（多图首图也写该列），
+		// 因此只需这一条简单谓词，不必对 JSONB media_urls 做存在性判断。
+		query = query.Where(dbmediatask.MediaURLNEQ(""))
 	}
 	total, err := query.Count(ctx)
 	if err != nil {
-		return nil, 0, fmt.Errorf("media_task_repo: count admin: %w", err)
+		return nil, 0, fmt.Errorf("media_task_repo: count filtered: %w", err)
 	}
 	if limit <= 0 {
 		limit = 20
@@ -212,7 +237,7 @@ func (r *mediaTaskRepository) ListAdmin(ctx context.Context, userID int64, statu
 		Offset(offset).
 		All(ctx)
 	if err != nil {
-		return nil, 0, fmt.Errorf("media_task_repo: list admin: %w", err)
+		return nil, 0, fmt.Errorf("media_task_repo: list filtered: %w", err)
 	}
 	records := make([]*service.MediaTaskRecord, len(tasks))
 	for i, mt := range tasks {

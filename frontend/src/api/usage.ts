@@ -391,6 +391,51 @@ export async function listMyErrorRequests(
   return data
 }
 
+// ==================== Media URLs (Usage 页「URL（12小时有效）」tab) ====================
+
+export interface MyMediaURLItem {
+  id: number
+  local_id: string
+  media_kind: string
+  public_model: string
+  status: string
+  resolution: string
+  duration_sec: number
+  media_url: string
+  media_urls?: string[]
+  created_at: string
+}
+
+export interface ListMyMediaURLsParams {
+  page?: number
+  page_size?: number
+  /** 支持逗号分隔多值，如 image,video */
+  media_kind?: string
+  model?: string
+  start_date?: string
+  end_date?: string
+  signal?: AbortSignal
+}
+
+export async function listMyMediaURLs(
+  params: ListMyMediaURLsParams
+): Promise<PaginatedResponse<MyMediaURLItem>> {
+  const queryParams: Record<string, any> = {
+    page: params.page ?? 1,
+    page_size: params.page_size ?? 20,
+    only_with_url: true,
+  }
+  if (params.media_kind) queryParams.media_kind = params.media_kind
+  if (params.model) queryParams.model = params.model
+  if (params.start_date) queryParams.start_date = params.start_date
+  if (params.end_date) queryParams.end_date = params.end_date
+  const { data } = await apiClient.get<PaginatedResponse<MyMediaURLItem>>('/usage/media-urls', {
+    params: queryParams,
+    signal: params.signal,
+  })
+  return data
+}
+
 export async function getMyErrorDetail(id: number): Promise<UserErrorRequestDetail> {
   const { data } = await apiClient.get<UserErrorRequestDetail>(`/usage/errors/${id}`)
   return data
@@ -410,6 +455,8 @@ export const usageAPI = {
   getMyApiKeyDailyUsage,
   getDashboardSnapshotV2,
   getDashboardApiKeysUsage,
+  // Media URLs (Usage 页「URL（12小时有效）」tab)
+  listMyMediaURLs,
   // Error requests
   listMyErrorRequests,
   getMyErrorDetail,

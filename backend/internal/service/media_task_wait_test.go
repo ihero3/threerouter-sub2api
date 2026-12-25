@@ -56,7 +56,7 @@ func (f *fakeMediaTaskRepoForWait) ListProcessingTasks(ctx context.Context, befo
 	return nil, nil
 }
 
-func (f *fakeMediaTaskRepoForWait) ListAdmin(ctx context.Context, userID int64, status, mediaKind string, limit, offset int) ([]*MediaTaskRecord, int, error) {
+func (f *fakeMediaTaskRepoForWait) ListFiltered(ctx context.Context, filter MediaTaskListFilter, limit, offset int) ([]*MediaTaskRecord, int, error) {
 	return nil, 0, nil
 }
 

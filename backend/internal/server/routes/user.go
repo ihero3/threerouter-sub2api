@@ -124,6 +124,8 @@ func RegisterUserRoutes(
 			usage.GET("/hourly-bonus", h.Usage.GetMyHourlyTokenUsage)
 			// 每日赠送金额：当天概览 + 当天由赠送金额抵扣过的请求（Usage 页「每日赠送」tab）
 			usage.GET("/daily-bonus", h.Usage.GetMyDailyBonusUsage)
+			// 当前用户自己的图片/视频产物 URL 列表（Usage 页「URL（12小时有效）」tab）
+			usage.GET("/media-urls", h.Usage.GetMyMediaURLs)
 			usage.GET("/errors/:id", h.Usage.GetErrorDetail)
 			usage.GET("/:id", h.Usage.GetByID)
 			usage.GET("/stats", h.Usage.Stats)

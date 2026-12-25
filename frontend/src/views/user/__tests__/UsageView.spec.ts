@@ -13,6 +13,7 @@ const {
   getDashboardSnapshotV2,
   listMyErrorRequests,
   getDailyBonusUsage,
+  listMyMediaURLs,
   list,
   getAvailable,
   showError,
@@ -26,6 +27,7 @@ const {
   getDashboardSnapshotV2: vi.fn(),
   listMyErrorRequests: vi.fn(),
   getDailyBonusUsage: vi.fn(),
+  listMyMediaURLs: vi.fn(),
   list: vi.fn(),
   getAvailable: vi.fn(),
   showError: vi.fn(),
@@ -58,6 +60,19 @@ const messages: Record<string, string> = {
   'usage.tabs.usage': 'Usage records',
   'usage.tabs.errors': 'Error records',
   'usage.tabs.bonus': 'Daily Bonus',
+  'usage.tabs.mediaUrls': 'URL（12小时有效）',
+  'usage.mediaUrls.hint': 'URL hint',
+  'usage.mediaUrls.kindAll': 'Images & videos',
+  'usage.mediaUrls.kindImage': 'Image',
+  'usage.mediaUrls.kindVideo': 'Video',
+  'usage.mediaUrls.time': 'Time',
+  'usage.mediaUrls.kind': 'Type',
+  'usage.mediaUrls.model': 'Model',
+  'usage.mediaUrls.url': 'URL',
+  'usage.mediaUrls.copy': 'Copy',
+  'usage.mediaUrls.copied': 'Copied',
+  'usage.mediaUrls.empty': 'No URLs',
+  'usage.mediaUrls.loadFailed': 'Load failed',
   'usage.dailyBonus.title': 'Today’s Bonus',
   'usage.dailyBonus.summaryHint': 'Daily bonus hint',
   'usage.dailyBonus.dailyGrantUsNote': 'Daily bonus is granted and expires by US Pacific Time (America/Los_Angeles).',
@@ -103,6 +118,7 @@ vi.mock('@/api', () => ({
     getDashboardSnapshotV2,
     listMyErrorRequests,
     getDailyBonusUsage,
+    listMyMediaURLs,
   },
   keysAPI: {
     list,
@@ -110,6 +126,10 @@ vi.mock('@/api', () => ({
   userGroupsAPI: {
     getAvailable,
   },
+}))
+
+vi.mock('@/api/admin', () => ({
+  adminAPI: {},
 }))
 
 const appStoreState = vi.hoisted(() => ({
@@ -894,6 +914,71 @@ describe('UsageView subscription feature flag', () => {
 
     expect(billingTypeSelect(wrapper)).toBeUndefined()
     expect(wrapper.text()).not.toContain('Billing type')
+    wrapper.unmount()
+  })
+})
+
+describe('UsageView media URL tab', () => {
+  beforeEach(() => {
+    query.mockReset().mockResolvedValue({ items: [usageLog], total: 1, pages: 1 })
+    getStats.mockReset().mockResolvedValue({
+      total_requests: 1, total_input_tokens: 10, total_output_tokens: 20,
+      total_cache_tokens: 0, total_tokens: 30, total_cost: 0.1, total_actual_cost: 0.08,
+      average_duration_ms: 12, endpoints: [], upstream_endpoints: [], endpoint_paths: [],
+    })
+    getDashboardModels.mockReset().mockResolvedValue({ models: [], start_date: '2026-03-08', end_date: '2026-03-08' })
+    getDashboardSnapshotV2.mockReset().mockResolvedValue({
+      generated_at: '2026-03-08T00:00:00Z', start_date: '2026-03-08', end_date: '2026-03-08',
+      granularity: 'hour', trend: [], groups: [],
+    })
+    listMyErrorRequests.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
+    getDailyBonusUsage.mockReset().mockResolvedValue({
+      global: {
+        enabled: false, amount_usd: 0, currency: 'USD', timezone: 'America/Los_Angeles',
+        grant_date: '2026-12-21', claimed: false, remaining_usd: 0, request_count: 0, covered_total: 0,
+      },
+      records: [], total: 0, page: 1, page_size: 20, pages: 0,
+    })
+    listMyMediaURLs.mockReset().mockResolvedValue({
+      items: [{
+        id: 11, local_id: 'img_11', media_kind: 'image', public_model: 'gpt-image-1',
+        status: 'succeeded', resolution: '1024x1024', duration_sec: 0,
+        media_url: 'https://cdn.example.com/u1.png',
+        media_urls: ['https://cdn.example.com/u1.png', 'https://cdn.example.com/u2.png'],
+        created_at: '2026-12-25T02:00:00Z',
+      }],
+      total: 1, page: 1, page_size: 20, pages: 1,
+    })
+    list.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 100, pages: 0 })
+    getAvailable.mockReset().mockResolvedValue([])
+    showError.mockReset()
+    showSuccess.mockReset()
+    showInfo.mockReset()
+  })
+
+  it('shows the URL（12小时有效）tab and loads only the current user media URLs', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    const tab = wrapper.find('[data-testid="usage-tab-media-urls"]')
+    expect(tab.exists()).toBe(true)
+    expect(tab.text()).toBe('URL（12小时有效）')
+
+    await tab.trigger('click')
+    await flushPromises()
+
+    expect((wrapper.vm as any).activeTab).toBe('media-urls')
+    expect(listMyMediaURLs).toHaveBeenCalledWith(expect.objectContaining({
+      media_kind: 'image,video',
+      start_date: expect.any(String),
+      end_date: expect.any(String),
+      page: 1,
+    }))
+    const links = wrapper.findAll('[data-testid="media-url-link"]')
+    expect(links).toHaveLength(2)
+    expect(links[1].attributes('href')).toBe('https://cdn.example.com/u2.png')
+    // 用户端不展示用户列
+    expect(wrapper.find('[data-testid="media-urls-tab"]').text()).not.toContain('usage.mediaUrls.user')
     wrapper.unmount()
   })
 })

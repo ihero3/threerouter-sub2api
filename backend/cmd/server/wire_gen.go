@@ -457,6 +457,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	mediaAdapter := service.ProvideMediaAdapter()
 	miniMaxBindingStore := repository.NewMiniMaxBindingStore(redisClient)
 	mediaTaskService := service.NewMediaTaskService(mediaTaskRepo, accountService, gatewayService, rateLimitService, billingService, apiKeyService, openAIGatewayService, mediaAdapter, imageStorageSettingService, miniMaxBindingStore)
+	// 用户端 Usage 页「URL（12小时有效）」tab 复用媒体任务查询（用法保持 setter 注入，不扩大 NewUsageHandler 签名）。
+	usageHandler.SetMediaTaskService(mediaTaskService)
 	mediaGatewayHandler := handler.NewMediaGatewayHandler(mediaTaskService, billingCacheService)
 	mediaTaskAdminHandler := admin.NewMediaTaskAdminHandler(mediaTaskService)
 	upstreamBillingProbeService := service.ProvideUpstreamBillingProbeService(accountRepository, accountTestService, settingService, leaderLockCache, db)

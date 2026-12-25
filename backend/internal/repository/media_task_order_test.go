@@ -48,7 +48,7 @@ func TestMediaTaskListUsesStableNewestOrder(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	tasks, total, err := repo.ListAdmin(ctx, 0, "", "", 10, 0)
+	tasks, total, err := repo.ListFiltered(ctx, service.MediaTaskListFilter{}, 10, 0)
 	require.NoError(t, err)
 	require.Equal(t, 2, total)
 	require.Len(t, tasks, 2)

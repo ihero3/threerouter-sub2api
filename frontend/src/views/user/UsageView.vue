@@ -66,7 +66,7 @@
         </div>
       </div>
 
-      <div class="card p-6">
+      <div v-if="activeTab !== 'media-urls'" class="card p-6">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div v-if="activeTab === 'errors'" class="flex flex-1 flex-wrap items-end gap-4">
             <div class="w-full sm:w-auto sm:min-w-[220px]">
@@ -177,6 +177,9 @@
         <!-- 每日赠送：活动关闭（global.enabled=false）时整个标签页按钮隐藏 -->
         <button v-if="dailyBonusEnabled" class="tab" :class="{ 'tab-active': activeTab === 'bonus' }" @click="switchToBonus">
           {{ t('usage.tabs.bonus') }}
+        </button>
+        <button class="tab" :class="{ 'tab-active': activeTab === 'media-urls' }" data-testid="usage-tab-media-urls" @click="activeTab = 'media-urls'">
+          {{ t('usage.tabs.mediaUrls') }}
         </button>
       </div>
 
@@ -320,6 +323,14 @@
           />
         </div>
       </template>
+
+      <MediaURLsTab
+        v-else-if="activeTab === 'media-urls'"
+        ref="mediaUrlsRef"
+        mode="user"
+        :start-date="startDate"
+        :end-date="endDate"
+      />
     </div>
   </AppLayout>
 
@@ -343,6 +354,7 @@ import EndpointDistributionChart from '@/components/charts/EndpointDistributionC
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
+import MediaURLsTab from '@/components/usage/MediaURLsTab.vue'
 import type { DailyBonusUsageRecord, DailyBonusUsageResponse } from '@/types'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useMoney } from '@/composables/useMoney'
@@ -469,8 +481,9 @@ const modelDistributionMetric = ref<DistributionMetric>('tokens')
 const groupDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionSource = ref<EndpointSource>('inbound')
-const activeTab = ref<'usage' | 'errors' | 'bonus'>('usage')
+const activeTab = ref<'usage' | 'errors' | 'bonus' | 'media-urls'>('usage')
 const errorViewEnabled = computed(() => appStore.cachedPublicSettings?.allow_user_view_error_requests ?? false)
+const mediaUrlsRef = ref<InstanceType<typeof MediaURLsTab> | null>(null)
 
 const filters = ref<UsageQueryParams>({
   start_date: startDate.value,
@@ -741,6 +754,7 @@ const refreshData = () => {
   if (activeTab.value === 'errors') void loadErrors()
   // 「每日赠送」tab 的刷新只在该 tab 下触发；首次加载由 onMounted 单独拉一次用于按钮显隐。
   if (activeTab.value === 'bonus') void loadDailyBonus()
+  if (activeTab.value === 'media-urls') void mediaUrlsRef.value?.load()
 }
 
 const resetFilters = () => {
