@@ -10,10 +10,12 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -150,6 +152,12 @@ func (h *MediaGatewayHandler) audioFileEndpoint(c *gin.Context, endpoint string)
 		mediaErrorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
 		return
 	}
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		mediaErrorResponse(c, http.StatusUnauthorized, "authentication_error", "User context not found")
+		return
+	}
+	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	// 读 multipart
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
@@ -168,6 +176,30 @@ func (h *MediaGatewayHandler) audioFileEndpoint(c *gin.Context, endpoint string)
 		return
 	}
 
+	// 与 /v1/audio/speech、/v1/media/generations 同一口径：调用上游前先做额度/余额
+	// 校验（含每小时 token 流量控制），避免零余额 Key 白嫖语音接口。
+	if h.billingCacheService != nil {
+		if err := h.billingCacheService.CheckBillingEligibility(
+			c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription,
+			service.QuotaPlatform(c.Request.Context(), apiKey),
+		); err != nil {
+			status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
+			if retryAfter > 0 {
+				c.Header("Retry-After", strconv.Itoa(retryAfter))
+			}
+			mediaErrorResponse(c, status, code, message)
+			return
+		}
+		if _, err := h.billingCacheService.HourlyTokenGate(c.Request.Context(), apiKey.User.ID); err != nil {
+			status, code, message, retryAfter := billingErrorDetails(err, c.GetHeader("Accept-Language"))
+			if retryAfter > 0 {
+				c.Header("Retry-After", strconv.Itoa(retryAfter))
+			}
+			mediaErrorResponse(c, status, code, message)
+			return
+		}
+	}
+
 	extraForm := map[string]string{}
 	for k := range c.Request.MultipartForm.Value {
 		switch k {
@@ -178,15 +210,123 @@ func (h *MediaGatewayHandler) audioFileEndpoint(c *gin.Context, endpoint string)
 		}
 	}
 
-	respBody, err := h.mediaTaskService.ResolveAudioTranscription(
-		c, c.Request.Context(), apiKey.GroupID, model, endpoint, fileBytes, header.Filename, header.Header.Get("Content-Type"), extraForm,
+	// 幂等：同一 Key 重放同一转写请求（网络抖动重试）只扣一次费。
+	// 幂等键优先取 Idempotency-Key 头，其次 request_id / request-id 表单字段；
+	// 都没有时使用 (用户+端点+模型+音频摘要) 派生的稳定键，自动去重。
+	actorScope := "user:" + strconv.FormatInt(subject.UserID, 10)
+	idemKey := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+	if idemKey == "" {
+		idemKey = strings.TrimSpace(extraForm["request_id"])
+	}
+	if idemKey == "" {
+		idemKey = strings.TrimSpace(extraForm["request-id"])
+	}
+
+	var (
+		respBody []byte
+		// 幂等重放时不再调上游与不再扣费，直接回放首次响应。
+		replayed = false
+		execErr  error
 	)
-	if err != nil {
+	coordinator := service.DefaultIdempotencyCoordinator()
+	if coordinator != nil && idemKey != "" {
+		result, err := coordinator.Execute(c.Request.Context(), service.IdempotencyExecuteOptions{
+			Scope:          "audio_file",
+			ActorScope:     actorScope,
+			Method:         c.Request.Method,
+			Route:          endpoint,
+			IdempotencyKey: idemKey,
+			Payload: map[string]any{
+				"model":    model,
+				"endpoint": endpoint,
+				"file_sha": fmt.Sprintf("%x", sha256.Sum256(fileBytes)),
+				"extra":    extraForm,
+			},
+			RequireKey: false,
+		}, func(ctx context.Context) (any, error) {
+			body, callErr := h.callAudioTranscription(c, ctx, apiKey, subject, model, endpoint, fileBytes, header, extraForm)
+			if callErr != nil {
+				return nil, callErr
+			}
+			return body, nil
+		})
+		if result != nil {
+			replayed = result.Replayed
+			if result.Data != nil {
+				if raw, ok := decodeAudioFileIdempotentResponse(result.Data); ok {
+					respBody = raw
+				}
+			}
+		}
+		execErr = err
+	} else {
+		respBody, execErr = h.callAudioTranscription(c, c.Request.Context(), apiKey, subject, model, endpoint, fileBytes, header, extraForm)
+	}
+	if execErr != nil {
 		mediaErrorResponse(c, http.StatusBadGateway, "api_error", "Audio file request failed")
 		return
 	}
+	if replayed {
+		c.Header("X-Idempotency-Replayed", "true")
+	}
 	// 直接原样返回上游 JSON（OpenAI 格式 {"text":"..."}）。
 	c.Data(http.StatusOK, "application/json", respBody)
+}
+
+// callAudioTranscription 调用上游音频文件端点并完成结算。
+// 成功 → 按音频时长计费；整单失败 → 写 0 费用 usage_logs（调用过就有记录）。
+func (h *MediaGatewayHandler) callAudioTranscription(
+	c *gin.Context,
+	ctx context.Context,
+	apiKey *service.APIKey,
+	subject middleware2.AuthSubject,
+	model, endpoint string,
+	fileBytes []byte,
+	header *multipart.FileHeader,
+	extraForm map[string]string,
+) ([]byte, error) {
+	if h.mediaTaskService == nil {
+		return nil, errors.New("media gateway: media task service not configured")
+	}
+	res, err := h.mediaTaskService.ResolveAudioTranscriptionResult(
+		c, ctx, apiKey.GroupID, model, endpoint, fileBytes, header.Filename, header.Header.Get("Content-Type"), extraForm,
+	)
+	if err != nil {
+		// 结算必须脱离客户端取消链：上游已经成功/失败，记录不能因客户端断开丢失。
+		settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		h.mediaTaskService.WriteAudioTranscriptionFailureLog(settleCtx, subject.UserID, apiKey.ID, model, endpoint, fileBytes, extraForm)
+		cancel()
+		return nil, err
+	}
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	h.mediaTaskService.SettleAudioTranscription(settleCtx, subject.UserID, apiKey.ID, model, res.UpstreamModel, endpoint, res.Account, fileBytes, extraForm)
+	cancel()
+	return res.Body, nil
+}
+
+// decodeAudioFileIdempotentResponse 把幂等协调器回放的 Data 还原成响应体字节。
+//
+// 协调器把响应存成 JSON 文本，重放时 json.Unmarshal 成通用 any：
+//   - 上游 JSON 对象（{"text":...}）→ map[string]any
+//   - 上游 JSON 数组或首轮存成 []byte → []any
+//   - 纯字符串 → string（极端情况）
+//
+// 三种形态都要还原成可写的字节。
+func decodeAudioFileIdempotentResponse(data any) ([]byte, bool) {
+	switch v := data.(type) {
+	case nil:
+		return nil, false
+	case []byte:
+		return v, true
+	case string:
+		return []byte(v), true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, false
+		}
+		return raw, true
+	}
 }
 
 // AudioTranscription POST /v1/audio/transcriptions

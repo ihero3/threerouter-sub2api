@@ -7,18 +7,44 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
+// AudioTranscriptionResult 是 /audio/transcriptions、/audio/translations 的成功结果。
+// 除上游响应体外还带回实际命中的上游账号与模型：handler 依赖它们完成计费结算
+// （这是「语音也走同一个 Key」链路里唯一原先没有结算的一段）。
+type AudioTranscriptionResult struct {
+	Body          []byte
+	Account       *Account
+	UpstreamModel string
+}
+
 // ResolveAudioTranscription 转发 multipart 音频文件到上游 /audio/transcriptions。
 // 返回上游响应体（OpenAI 兼容 JSON，通常为 {"text":"..."}）。
+//
+// 旧签名保留给既有调用点；新代码请使用 ResolveAudioTranscriptionResult。
 func (s *MediaTaskService) ResolveAudioTranscription(c *gin.Context, ctx context.Context, groupID *int64, publicModel, endpoint string, fileBytes []byte, filename, contentType string, extraForm map[string]string) ([]byte, error) {
+	res, err := s.ResolveAudioTranscriptionResult(c, ctx, groupID, publicModel, endpoint, fileBytes, filename, contentType, extraForm)
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
+}
+
+// ResolveAudioTranscriptionResult 与 ResolveAudioTranscription 相同，但额外返回
+// 实际命中的账号与上游模型（供 handler 计费）。
+func (s *MediaTaskService) ResolveAudioTranscriptionResult(c *gin.Context, ctx context.Context, groupID *int64, publicModel, endpoint string, fileBytes []byte, filename, contentType string, extraForm map[string]string) (*AudioTranscriptionResult, error) {
 	if len(fileBytes) == 0 {
 		return nil, fmt.Errorf("media_audio_file: empty audio file")
 	}
@@ -27,6 +53,9 @@ func (s *MediaTaskService) ResolveAudioTranscription(c *gin.Context, ctx context
 	const maxAttempts = 100
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if s.gatewayService == nil {
+			return nil, fmt.Errorf("media_audio_file: select account: %w", ErrNoAvailableAccounts)
+		}
 		account, selectErr := s.gatewayService.SelectAccountForModelWithExclusions(ctx, groupID, "", publicModel, excluded)
 		if selectErr != nil || account == nil {
 			if selectErr == nil {
@@ -100,10 +129,128 @@ func (s *MediaTaskService) ResolveAudioTranscription(c *gin.Context, ctx context
 			}
 			return nil, lastUpstreamErr
 		}
-		return respBody, nil
+		return &AudioTranscriptionResult{
+			Body:          respBody,
+			Account:       account,
+			UpstreamModel: upstreamModel,
+		}, nil
 	}
 	if lastUpstreamErr == nil {
 		lastUpstreamErr = fmt.Errorf("media_audio_file: upstream account switches exhausted")
 	}
 	return nil, lastUpstreamErr
+}
+
+// SettleAudioTranscription 成功后为 /audio/transcriptions、/audio/translations 结算。
+//
+// 这两条端点此前完全不扣费（只转发上游），等价于「语音接口免费」；把它纳入
+// 与 /v1/audio/speech 相同的音频计费口径，保证同一个 Key 调用语音能力时
+// 有据可查、按量扣费。
+//
+// 幂等键按 (用户 + 端点 + 模型 + 音频内容摘要 + 关键参数) 派生：
+// 客户端因网络抖动重放同一请求时，usage_logs 的 request_id 相同，
+// ON CONFLICT (request_id, api_key_id) 保证只扣一次费；不同请求不会误合并。
+func (s *MediaTaskService) SettleAudioTranscription(
+	ctx context.Context,
+	userID, apiKeyID int64,
+	publicModel, upstreamModel, endpoint string,
+	account *Account,
+	fileBytes []byte,
+	extraForm map[string]string,
+) float64 {
+	if s == nil || account == nil || len(fileBytes) == 0 {
+		return 0
+	}
+	localID := deriveAudioTranscriptionBillingLocalID(userID, publicModel, endpoint, fileBytes, extraForm)
+	durationSec := estimateAudioDurationSeconds(fileBytes, extraForm)
+	in := &mediaAudioBillingInput{
+		LocalID:              localID,
+		UserID:               userID,
+		APIKeyID:             apiKeyID,
+		AccountID:            account.ID,
+		Account:              account,
+		Model:                publicModel,
+		UpstreamModel:        upstreamModel,
+		DurationSec:          durationSec,
+		RequestedDurationSec: durationSec,
+	}
+	return settleMediaAudioTaskSuccess(ctx, s.billingDeps(), in)
+}
+
+// WriteAudioTranscriptionFailureLog 在整单失败（选号耗尽/上游全失败）时写一条
+// 0 费用 usage_logs，保持「调用过就有一行」的口径，便于排查。
+func (s *MediaTaskService) WriteAudioTranscriptionFailureLog(
+	ctx context.Context,
+	userID, apiKeyID int64,
+	publicModel, endpoint string,
+	fileBytes []byte,
+	extraForm map[string]string,
+) {
+	if s == nil || len(fileBytes) == 0 {
+		return
+	}
+	localID := deriveAudioTranscriptionBillingLocalID(userID, publicModel, endpoint, fileBytes, extraForm)
+	durationSec := estimateAudioDurationSeconds(fileBytes, extraForm)
+	in := &mediaAudioBillingInput{
+		LocalID:              localID,
+		UserID:               userID,
+		APIKeyID:             apiKeyID,
+		Model:                publicModel,
+		UpstreamModel:        publicModel,
+		DurationSec:          durationSec,
+		RequestedDurationSec: durationSec,
+	}
+	writeMediaAudioZeroCostUsageLog(ctx, s.billingDeps(), in, nil, time.Now())
+}
+
+// deriveAudioTranscriptionBillingLocalID 派生音频文件转写的计费幂等键。
+func deriveAudioTranscriptionBillingLocalID(
+	userID int64,
+	publicModel, endpoint string,
+	fileBytes []byte,
+	extraForm map[string]string,
+) string {
+	actorScope := "user:" + strconv.FormatInt(userID, 10)
+	payload := map[string]any{
+		"model":       publicModel,
+		"endpoint":    endpoint,
+		"file_sha256": sha256Hex(fileBytes),
+	}
+	// 关键参数也纳入指纹：同一段音频换语言/换 prompt 是不同请求。
+	for _, k := range []string{"language", "prompt", "response_format", "temperature"} {
+		if v := strings.TrimSpace(extraForm[k]); v != "" {
+			payload[k] = v
+		}
+	}
+	fp, err := BuildIdempotencyFingerprint("POST", endpoint, actorScope, payload)
+	if err != nil || fp == "" {
+		return generateMediaLocalID(MediaKindAudio)
+	}
+	return "audf_" + fp
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// estimateAudioDurationSeconds 粗略估算音频时长（秒）：优先用请求显式传入的值，
+// 否则按常见编码的码率从文件体积估算——仅用于没有时长回传的上游做计费兜底，
+// 真实时长由调用方通过 extraForm["duration"] 覆盖。
+func estimateAudioDurationSeconds(fileBytes []byte, extraForm map[string]string) int {
+	if raw := strings.TrimSpace(extraForm["duration"]); raw != "" {
+		if v, err := strconv.ParseFloat(raw, 64); err == nil && v > 0 {
+			return int(math.Round(v))
+		}
+	}
+	if len(fileBytes) == 0 {
+		return 0
+	}
+	// 常见语音文件码率按 16 kbps（约 2 KB/s）保守估算；小于 1 秒视为 1 秒。
+	const bytesPerSecond = 2000
+	sec := (len(fileBytes) + bytesPerSecond - 1) / bytesPerSecond
+	if sec < 1 {
+		sec = 1
+	}
+	return sec
 }
