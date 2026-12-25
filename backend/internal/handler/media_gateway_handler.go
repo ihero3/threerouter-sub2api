@@ -31,7 +31,16 @@ import (
 type MediaGatewayHandler struct {
 	mediaTaskService    *service.MediaTaskService
 	billingCacheService *service.BillingCacheService
-	logger              *zap.Logger
+	// videoWorstCaseEstimator 估算视频创建端在途预留的最坏情况费用（USD）；nil 时不预留（fail-open）。
+	videoWorstCaseEstimator videoWorstCaseEstimator
+	logger                  *zap.Logger
+}
+
+// SetVideoWorstCaseEstimator 注入视频「最坏情况费用」估算器（创建端余额在途预留用）。
+// 用 setter 而非构造函数参数，避免改动 NewMediaGatewayHandler 的既有调用点与单测；
+// 未注入时视频创建端不做在途预留（结算端 billing.max_balance_overdraft 硬下限仍生效）。
+func (h *MediaGatewayHandler) SetVideoWorstCaseEstimator(est videoWorstCaseEstimator) {
+	h.videoWorstCaseEstimator = est
 }
 
 // NewMediaGatewayHandler 创建 handler 实例。
@@ -437,6 +446,34 @@ func (h *MediaGatewayHandler) createMediaTask(c *gin.Context) mediaCreateOutcome
 		zap.String("kind", string(kind)),
 	)
 
+	// 异步视频创建端余额在途预留（只对视频生效；图片/音频原有链路不变）。
+	// 按「最坏情况费用」预估并登记预留，避免多个并发视频请求在余额缓存里看到同一份
+	// 余额而集体透支；余额不足直接 402，不调用上游、不建任务。
+	// 预留句柄的异步引用交给 MediaTaskService 在任务终态时归还（见 RegisterInflightRelease），
+	// handler 结束时只归还 handler 引用；引擎开关关闭 / 订阅模式 / 估算失败时 fail-open。
+	inflightDone := inflightNoop
+	inflightRelease := inflightNoop
+	hasInflightRelease := false
+	if kind == service.MediaKindVideo {
+		done, release, inflightErr := h.reserveVideoInflight(c, apiKey, subscription, publicModel, body)
+		if inflightErr != nil {
+			reqLog.Info("media_gateway.inflight_reservation_rejected", zap.Error(inflightErr))
+			status, code, message, retryAfter := billingErrorDetails(inflightErr, c.GetHeader("Accept-Language"))
+			if retryAfter > 0 {
+				c.Header("Retry-After", strconv.Itoa(retryAfter))
+			}
+			return fail(status, code, message)
+		}
+		inflightDone = done
+		inflightRelease = release
+		hasInflightRelease = true
+		// 兜底：创建失败（上游创建失败 / 参数校验失败 / 选号失败 / 写库失败）时没有任何任务
+		// 需要跟踪，此刻归还异步引用。成功时下面已把同一个 release 登记到 MediaTaskService
+		// （幂等 sync.Once），这里再调一次是 no-op；没有出现新任务 → 不会重复释放。
+		defer inflightRelease()
+	}
+	defer inflightDone()
+
 	record, replayed, err := h.mediaCreateIdempotent(c, kind, apiKey, subject, publicModel, body)
 	if err != nil {
 		reqLog.Error("media_gateway.create_task_failed", zap.Error(err))
@@ -455,6 +492,15 @@ func (h *MediaGatewayHandler) createMediaTask(c *gin.Context) mediaCreateOutcome
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
 		return fail(status, errType, message)
+	}
+
+	// 任务已落库：把异步引用登记到媒体任务服务，由终态写点（或创建即终态时立刻）归还。
+	// 同步即终态（视频同步返回 URL）必须在登记后立即释放，避免无谓占用余额直到 TTL。
+	if record != nil && hasInflightRelease && h.mediaTaskService != nil {
+		h.mediaTaskService.RegisterInflightRelease(record.LocalID, inflightRelease)
+		if service.IsMediaTaskTerminal(record.Status) {
+			inflightRelease()
+		}
 	}
 
 	reqLog.Info("media_gateway.create_task_succeeded",

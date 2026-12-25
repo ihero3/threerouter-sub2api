@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -119,6 +120,41 @@ type MediaTaskService struct {
 	imageStorageSetting  *ImageStorageSettingService
 	miniMaxBindingStore  MiniMaxBindingStore
 	logger               *zap.Logger
+	// inflightReleases 记录本地任务 local_id → 在途预留的异步引用释放函数。
+	// 创建端（handler.createMediaTask）为异步视频登记在途预留并拿到一个异步引用；
+	// 任务写库成功后由调用方 RegisterInflightRelease 把释放函数挂到这里，之后
+	// 任务命中终态（succeeded/failed/cancelled）或创建落库失败时归还引用、释放预留。
+	inflightReleases sync.Map
+}
+
+// RegisterInflightRelease 登记某个本地任务终态时需要调用的在途预留释放函数。
+// 释放函数必须幂等（sync.Once），多次调用只归还一次引用。localID 为空或 release 为 nil 时忽略。
+// 创建端（handler.createMediaTask）在拿到任务记录后立即登记：同步即终态的任务
+// 必须立刻归还异步引用，未终结的等终态写点调用 ReleaseInflightFor。幂等：重复登记保留
+// 先登记的释放函数，且若释放函数此前已归还（幂等 no-op）也不会多归还一次引用。
+func (s *MediaTaskService) RegisterInflightRelease(localID string, release func()) {
+	if s == nil || localID == "" || release == nil {
+		return
+	}
+	if _, loaded := s.inflightReleases.LoadOrStore(localID, release); loaded {
+		return
+	}
+}
+
+// ReleaseInflightFor 归还并移除某本地任务登记的在途预留异步引用（幂等；未登记时 no-op）。
+// 终态写点（refreshTaskStatus / PollTask / settleMediaTaskFailure / CancelTask）与
+// 创建落库失败分支都必须调用它：终态之后不应继续续期、也不应让用户余额被无谓占用。
+func (s *MediaTaskService) ReleaseInflightFor(localID string) {
+	if s == nil || localID == "" {
+		return
+	}
+	v, ok := s.inflightReleases.LoadAndDelete(localID)
+	if !ok {
+		return
+	}
+	if fn, ok := v.(func()); ok && fn != nil {
+		fn()
+	}
 }
 
 // NewMediaTaskService 创建媒体任务服务实例。
@@ -151,11 +187,16 @@ func NewMediaTaskService(
 
 // billingDeps 提取视频结算管线依赖（见 video_task_billing.go）。
 func (s *MediaTaskService) billingDeps() *videoTaskBillingDeps {
-	return &videoTaskBillingDeps{
+	deps := &videoTaskBillingDeps{
 		billingService:       s.billingService,
 		apiKeyService:        s.apiKeyService,
 		openAIGatewayService: s.openAIGatewayService,
 	}
+	if gw := s.openAIGatewayService; gw != nil && gw.cfg != nil {
+		cfg := gw.cfg
+		deps.worstCaseMultiplier = cfg.GetBillingMediaVideoWorstCaseMultiplier
+	}
+	return deps
 }
 
 // CreateTask 处理用户媒体生成请求。
@@ -416,6 +457,8 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 
 		saved, saveErr := s.mediaTaskRepo.Create(persistCtx, record)
 		if saveErr != nil {
+			// 任务行没建成，终态不会到来：创建端会在 handler 层兜底归还在途预留
+			// 异步引用（media_gateway_handler.go 的 defer inflightRelease()）。
 			// 预扣在上一步已经落到 Key 配额上，而任务行没建成：必须原路退回，
 			// 否则用户为一条不存在的任务付费，用量记录里也没有对应行可对账。
 			// 这里只走错误分支，不动任何成功路径的计费结果。
@@ -557,6 +600,7 @@ func (s *MediaTaskService) PollTask(ctx context.Context, record *MediaTaskRecord
 		if !claimed {
 			return nil
 		}
+		s.ReleaseInflightFor(record.LocalID)
 		// 超时兜底也要带上账号：usage_logs 的 account_rate_multiplier 由它推导，
 		// 缺了会让超时失败的行与成功/失败行口径不一致（对账时看不出倍率）。
 		// 取不到账号不能中断结算——预扣仍要退，0 费用日志仍要写。
@@ -667,6 +711,7 @@ func (s *MediaTaskService) refreshTaskStatus(ctx context.Context, record *MediaT
 			return fmt.Errorf("media_task_service: update result: %w", err)
 		}
 		if claimed {
+			s.ReleaseInflightFor(record.LocalID)
 			if record.MediaKind == MediaKindVideo {
 				// claimed 守卫保证同一任务只结算一次：实际按秒计费（余额/订阅/Key配额）
 				// + usage_logs 幂等落库 + 退还预扣，见 video_task_billing.go。
@@ -732,6 +777,7 @@ func (s *MediaTaskService) settleMediaTaskFailure(
 	if !claimed {
 		return nil
 	}
+	s.ReleaseInflightFor(record.LocalID)
 	if record.MediaKind == MediaKindVideo {
 		settleVideoTaskFailure(ctx, s.billingDeps(), &videoTaskBillingInput{
 			LocalID:              record.LocalID,
@@ -1007,6 +1053,7 @@ func (s *MediaTaskService) CancelTask(ctx context.Context, id int64) error {
 	if !claimed {
 		return nil
 	}
+	s.ReleaseInflightFor(record.LocalID)
 	if record.MediaKind == MediaKindVideo {
 		settleVideoTaskFailure(ctx, s.billingDeps(), &videoTaskBillingInput{
 			LocalID:              record.LocalID,
@@ -1262,6 +1309,18 @@ func validateMediaPromptRequired(kind MediaKind, req *MediaCreateRequest) error 
 		}
 	}
 	return nil
+}
+
+// NormalizeMediaResolution 是 normalizeMediaResolution 的导出形态：供 handler 层在
+// 视频创建端在途预留估算时与计费侧保持同一分辨率归一化口径（空 / "auto" 视为未指定）。
+func NormalizeMediaResolution(resolution string) string {
+	return normalizeMediaResolution(resolution)
+}
+
+// ParseVideoDurationSecondsParam 是 parseVideoDurationSecondsParam 的导出形态：供 handler 层
+// 在视频创建端在途预留估算时与计费侧保持同一「请求时长」解析口径。
+func ParseVideoDurationSecondsParam(body map[string]any) int {
+	return parseVideoDurationSecondsParam(body)
 }
 
 // firstMediaStringValue 返回第一个非空字符串字段值。

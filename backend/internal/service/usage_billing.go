@@ -181,9 +181,12 @@ type AccountQuotaState struct {
 type UsageBillingApplyResult struct {
 	Applied              bool
 	APIKeyQuotaExhausted bool
-	NewBalance           *float64           // post-deduction balance (nil = no balance deduction)
-	BalanceOverdrafted   bool               // true when the sufficient-balance guard missed and debt was still recorded
-	QuotaState           *AccountQuotaState // post-increment quota state (nil = no quota increment)
+	NewBalance           *float64 // post-deduction balance (nil = no balance deduction)
+	BalanceOverdrafted   bool     // true when the sufficient-balance guard missed and debt was still recorded
+	// BalanceWriteOff 是本次扣款因余额硬下限（billing.max_balance_overdraft）而被『减记』
+	// （不再写入 users.balance 的透支超出部分）的金额；0 表示无减记。仅用于审计/告警日志。
+	BalanceWriteOff float64
+	QuotaState      *AccountQuotaState // post-increment quota state (nil = no quota increment)
 	// DailyCreditCost 是本次由每日赠送金额抵扣的金额（可能为 0）。
 	// 调用方据此只同步真实从 users.balance 扣掉的部分到余额缓存。
 	DailyCreditCost float64

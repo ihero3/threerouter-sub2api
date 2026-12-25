@@ -255,12 +255,16 @@ func TestInflightReservation_RenewalKeepsStreamingReservationAlive(t *testing.T)
 
 	res, err := svc.ReserveInflight(ctx, user, nil, nil, 0.8)
 	require.NoError(t, err)
+	// 模拟异步计费任务持有引用：handler 结束时预留不释放，续期协程继续续期。
+	taskDone := res.Acquire()
+	res.HandlerDone()
 	time.Sleep(2500 * time.Millisecond) // streaming well past the 1s TTL
 	_, err = svc.ReserveInflight(ctx, user, nil, nil, 0.8)
 	require.ErrorIs(t, err, service.ErrInsufficientBalance, "renewed reservation must still count")
 	require.Equal(t, int64(1), inflightCount(t, cache, user.ID))
 
-	res.HandlerDone()
+	// 归还异步引用 → 最后一个引用归零，释放预留并停止续期。
+	taskDone()
 	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
 
 	ok, err := cache.RenewInflightBalance(ctx, user.ID, "missing", time.Second)

@@ -46,6 +46,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		return nil, err
 	}
 	userRepository := repository.NewUserRepository(client, db)
+	// 手工同步（不能 go generate）：为 DeductBalance 注入余额硬下限 billing.max_balance_overdraft。
+	repository.SetUserRepositoryBalanceOverdraft(userRepository, configConfig)
 	// 全局自动风控豁免检查器（真实支付 / 人工复核放行，工单不豁免），带进程内 TTL 缓存。
 	// 与 IP 一致性热路径、管理端写路径、共享 IP 扫描共用同一个实例。
 	// IsRiskExemptByID 是 *userRepository 的可选能力，用类型断言取，避免往 UserRepository
@@ -160,6 +162,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	usageService := service.NewUsageService(usageLogRepository, userRepository, client, apiKeyAuthCacheInvalidator)
 	opsRepository := repository.NewOpsRepository(db)
 	usageBillingRepository := repository.NewUsageBillingRepository(client, db)
+	// 手工同步（不能 go generate）：为结算扣款注入余额硬下限 billing.max_balance_overdraft。
+	repository.SetUsageBillingBalanceOverdraft(usageBillingRepository, configConfig)
 	gatewayCache := repository.NewGatewayCache(redisClient)
 	schedulerOutboxRepository := repository.NewSchedulerOutboxRepository(db)
 	schedulerSnapshotService := service.ProvideSchedulerSnapshotService(schedulerCache, schedulerOutboxRepository, accountRepository, groupRepository, configConfig)
@@ -460,6 +464,9 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// 用户端 Usage 页「URL（12小时有效）」tab 复用媒体任务查询（用法保持 setter 注入，不扩大 NewUsageHandler 签名）。
 	usageHandler.SetMediaTaskService(mediaTaskService)
 	mediaGatewayHandler := handler.NewMediaGatewayHandler(mediaTaskService, billingCacheService)
+	// 手工同步（不能 go generate）：视频创建端余额在途预留需要按渠道/分组定价卡估算
+	// 「最坏情况费用」；用 setter 注入，避免改动 NewMediaGatewayHandler 的既有构造签名。
+	mediaGatewayHandler.SetVideoWorstCaseEstimator(handler.NewMediaVideoWorstCaseEstimator(mediaTaskService))
 	mediaTaskAdminHandler := admin.NewMediaTaskAdminHandler(mediaTaskService)
 	upstreamBillingProbeService := service.ProvideUpstreamBillingProbeService(accountRepository, accountTestService, settingService, leaderLockCache, db)
 	openCodeGoUsageService := service.ProvideOpenCodeGoUsageService(accountRepository, httpUpstream, settingService, leaderLockCache, db)
@@ -532,6 +539,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	batchImageCleanupService := service.ProvideBatchImageCleanupService(batchImageRepository, accountRepository, configConfig)
 	batchImageHandler := handler.ProvideBatchImageHandler(batchImagePublicService, batchImageDownloadService, batchImageCleanupService, openAIGatewayHandler)
 	videoGatewayHandler := handler.NewVideoGatewayHandler(videoTaskService)
+	// 手工同步（不能 go generate）：旧视频链路 /v1/video-tasks 创建端余额在途预留
+	// （与 /v1/media 统一链路同一口径；用 setter 注入，不动构造函数签名）。
+	videoGatewayHandler.SetBillingCacheService(billingCacheService)
+	videoGatewayHandler.SetVideoWorstCaseEstimator(handler.NewMediaVideoWorstCaseEstimator(mediaTaskService))
 	idempotencyCleanupService := service.ProvideIdempotencyCleanupService(idempotencyRepository, configConfig)
 	openAIQuotaAutoResetService := service.ProvideOpenAIQuotaAutoResetService(accountRepository, openAIQuotaService, rateLimitService, idempotencyCoordinator, auditLogService, settingService, leaderLockCache)
 	blogUploadHandler := handler.ProvideBlogUploadHandler(configConfig)

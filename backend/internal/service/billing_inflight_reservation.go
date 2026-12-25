@@ -58,12 +58,15 @@ const (
 //   - 创建时持有 1 个「handler」引用，并启动续期协程（每 ttl/3 续期一次）。
 //   - handler 提交计费任务时通过 Acquire 再取一个引用，由计费任务在余额缓存
 //     实际扣减之后归还（任务被丢弃时由提交方立即归还）。
-//   - handler 返回时调用 HandlerDone：停止续期并归还 handler 引用。
+//   - 异步任务（视频等）创建时通过 Acquire 再取一个「异步引用」，由任务写库成功后
+//     由 MediaTaskService 的 inflightReleases 注册的释放函数归还（见 RegisterInflightRelease）。
+//   - handler 返回时调用 HandlerDone：归还 handler 引用；仅在没有任何其它引用
+//     （异步任务 / 计费任务仍持有）时才停止续期。
 //
-// 因此预留会一直保持到「handler 结束 且 所有计费任务已完成扣减」，
-// 从而消除「handler 已返回、异步计费尚未落地」窗口内的透支。handler 结束后
-// 不再续期，所以最长持有时间受 TTL 约束（计费任务卡死时预留自动过期）。
-// 所有方法对 nil 接收者安全。
+// 因此预留会一直保持到「handler 结束 且 所有计费任务/异步任务已完成」，
+// 从而消除「handler 已返回、异步计费尚未落地」窗口内的透支。异步视频任务可能
+// 持续数分钟（上游生成 + 轮询），期间续期协程继续续期；任务写库失败、命中终态
+// 或被取消时归还异步引用并释放预留。所有方法对 nil 接收者安全。
 type InflightReservation struct {
 	// cache 为 nil 表示未登记余额维度的预留。
 	cache     InflightBalanceReservationCache
@@ -110,14 +113,17 @@ func (r *InflightReservation) Acquire() func() {
 	return func() { once.Do(r.decRef) }
 }
 
-// HandlerDone handler 结束：停止续期并归还 handler 引用（幂等）。
+// HandlerDone handler 结束：归还 handler 引用（幂等）。
+// 仅当此时已无其它引用（异步任务 / 计费任务都已结束）时才停止续期；
+// 否则续期协程继续运行，直到最后一个异步引用归还（decRef 归零）释放预留时一并停止。
 func (r *InflightReservation) HandlerDone() {
 	if r == nil {
 		return
 	}
 	r.stopOnce.Do(func() {
-		r.stopRenewal()
-		r.decRef()
+		if r.decRefAndCheckReleased() {
+			r.Release()
+		}
 	})
 }
 
@@ -144,10 +150,16 @@ func (r *InflightReservation) Release() {
 	})
 }
 
+// decRef 归还一个引用；归零时释放预留（Release 内部会停止续期协程）。
 func (r *InflightReservation) decRef() {
-	if r.refs.Add(-1) <= 0 {
+	if r.decRefAndCheckReleased() {
 		r.Release()
 	}
+}
+
+// decRefAndCheckReleased 归还一个引用并返回是否已归零（调用方负责释放 / 停止续期）。
+func (r *InflightReservation) decRefAndCheckReleased() bool {
+	return r.refs.Add(-1) <= 0
 }
 
 func (r *InflightReservation) stopRenewal() {

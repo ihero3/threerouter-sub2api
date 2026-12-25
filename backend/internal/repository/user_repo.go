@@ -34,6 +34,9 @@ import (
 type userRepository struct {
 	client *dbent.Client
 	sql    sqlExecutor
+	// maxBalanceOverdraft 余额透支硬下限（billing.max_balance_overdraft）；>0 生效。
+	// wire_gen.go 手工注入；未注入时为 0（DeductBalance 沿用无下限旧行为）。
+	maxBalanceOverdraft float64
 
 	// sharedIPsCache 缓存近 10 天共享 IP 聚合结果（管理端用户列表每次都会查）。
 	// 该聚合跨全表 usage_logs，短 TTL 足以吸收列表翻页/刷新的重复查询，同时
@@ -1553,6 +1556,9 @@ func (r *userRepository) ApplyRedeemBalanceAdjustment(ctx context.Context, id in
 // DeductBalance 扣除用户余额
 // 透支策略：允许余额变为负数，确保当前请求能够完成
 // 中间件会阻止余额 <= 0 的用户发起后续请求
+//
+// 余额硬下限（billing.max_balance_overdraft，默认 1.0）：透支兜底最多把余额扣到
+// -floor，超出部分不再写入（与 usage_billing 结算口径一致）；floor<=0 沿用无下限旧行为。
 func (r *userRepository) DeductBalance(ctx context.Context, id int64, amount float64) error {
 	client := clientFromContext(ctx, r.client)
 	n, err := client.User.Update().
@@ -1563,6 +1569,26 @@ func (r *userRepository) DeductBalance(ctx context.Context, id int64, amount flo
 		return err
 	}
 	if n > 0 {
+		return nil
+	}
+
+	if floor := r.balanceOverdraftFloor(); floor > 0 {
+		res, err := client.ExecContext(ctx, `
+			UPDATE users
+			SET balance = GREATEST(balance - $1, -$3),
+				updated_at = NOW()
+			WHERE id = $2 AND deleted_at IS NULL
+		`, amount, id, floor)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return service.ErrUserNotFound
+		}
 		return nil
 	}
 
@@ -1577,6 +1603,37 @@ func (r *userRepository) DeductBalance(ctx context.Context, id int64, amount flo
 		return service.ErrUserNotFound
 	}
 	return nil
+}
+
+// balanceOverdraftFloor 返回 DeductBalance 透支兜底允许的最大透支下限（正数）。
+// 由 wire_gen.go 手工同步注入（SetMaxBalanceOverdraft）；未注入时为 0（旧行为）。
+func (r *userRepository) balanceOverdraftFloor() float64 {
+	if r == nil || r.maxBalanceOverdraft <= 0 {
+		return 0
+	}
+	return r.maxBalanceOverdraft
+}
+
+// SetMaxBalanceOverdraft 注入余额透支硬下限（与 usageBillingRepository 同口径，
+// wire_gen.go 手工同步调用）。
+func (r *userRepository) SetMaxBalanceOverdraft(v float64) {
+	if r == nil || v < 0 {
+		return
+	}
+	r.maxBalanceOverdraft = v
+}
+
+// SetUserRepositoryBalanceOverdraft 可选配置注入入口：给实现了 SetMaxBalanceOverdraft
+// 的 UserRepository（当前只有 *userRepository）注入 billing.max_balance_overdraft。
+// 走类型断言而非改 service.UserRepository 大接口，避免牵动所有实现与测试桩。
+func SetUserRepositoryBalanceOverdraft(repo service.UserRepository, cfg interface {
+	GetBillingMaxBalanceOverdraft() float64
+}) {
+	setter, ok := repo.(interface{ SetMaxBalanceOverdraft(float64) })
+	if !ok || cfg == nil {
+		return
+	}
+	setter.SetMaxBalanceOverdraft(cfg.GetBillingMaxBalanceOverdraft())
 }
 
 // DeductAvailableBalance atomically deducts min(amount, max(balance, 0)).

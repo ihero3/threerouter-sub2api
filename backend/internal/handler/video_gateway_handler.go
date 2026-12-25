@@ -24,10 +24,51 @@ import (
 	"go.uber.org/zap"
 )
 
+// reserveVideoCreateInflight 旧视频链路（/v1/video-tasks）创建端余额在途预留。
+// 与 /v1/media 统一链路同一口径：返回 (done, release, hasRelease, err)。
+// 未注入计费缓存 / 估算器、开关关闭、订阅模式、估算为 0、Redis 故障均 fail-open 返回 no-op。
+func (h *VideoGatewayHandler) reserveVideoCreateInflight(
+	c *gin.Context,
+	apiKey *service.APIKey,
+	subscription *service.UserSubscription,
+	publicModel string,
+	body map[string]any,
+) (func(), func(), bool, error) {
+	if h == nil || h.billingCacheService == nil || h.videoEstimator == nil {
+		return inflightNoop, inflightNoop, false, nil
+	}
+	resolution, requestedSec, inputImageCount, hasVideoReference := videoInflightEstimate(body)
+	estimate := h.videoEstimator.EstimateVideoWorstCaseCost(
+		c.Request.Context(), apiKey.ID, publicModel, resolution, requestedSec, inputImageCount, hasVideoReference,
+	)
+	if estimate <= 0 {
+		return inflightNoop, inflightNoop, false, nil
+	}
+	done, release, err := reserveInflightAmount(c, h.billingCacheService, apiKey, subscription, estimate)
+	if err != nil {
+		return inflightNoop, inflightNoop, false, err
+	}
+	return done, release, true, nil
+}
+
 // VideoGatewayHandler 用户侧视频生成网关 handler。
 type VideoGatewayHandler struct {
 	videoTaskService *service.VideoTaskService
-	logger           *zap.Logger
+	// billingCacheService / videoEstimator 供旧视频链路创建端余额在途预留使用；
+	// 未注入时不做预留（fail-open，结算端 billing.max_balance_overdraft 仍生效）。
+	billingCacheService *service.BillingCacheService
+	videoEstimator      videoWorstCaseEstimator
+	logger              *zap.Logger
+}
+
+// SetBillingCacheService 注入计费缓存服务（旧视频链路 /v1/video-tasks 创建端在途预留用）。
+func (h *VideoGatewayHandler) SetBillingCacheService(svc *service.BillingCacheService) {
+	h.billingCacheService = svc
+}
+
+// SetVideoWorstCaseEstimator 注入视频「最坏情况费用」估算器（创建端余额在途预留用）。
+func (h *VideoGatewayHandler) SetVideoWorstCaseEstimator(est videoWorstCaseEstimator) {
+	h.videoEstimator = est
 }
 
 // NewVideoGatewayHandler 创建 handler 实例。
@@ -85,6 +126,24 @@ func (h *VideoGatewayHandler) CreateTask(c *gin.Context) {
 		zap.String("model", publicModel),
 	)
 
+	// 旧视频链路创建端余额在途预留（与 /v1/media 统一链路同一口径）：
+	// 余额不足直接 402，不调用上游；开关关闭 / 估算失败 / Redis 故障 fail-open。
+	subscription, _ := middleware2.GetSubscriptionFromContext(c)
+	inflightDone, inflightRelease, hasInflightRelease, inflightErr := h.reserveVideoCreateInflight(c, apiKey, subscription, publicModel, body)
+	if inflightErr != nil {
+		reqLog.Info("video_gateway.inflight_reservation_rejected", zap.Error(inflightErr))
+		status, code, message, retryAfter := billingErrorDetails(inflightErr, c.GetHeader("Accept-Language"))
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		videoErrorResponse(c, status, code, message)
+		return
+	}
+	defer inflightDone()
+	if hasInflightRelease {
+		defer inflightRelease()
+	}
+
 	// 调用 service 创建任务（套幂等协调器，防客户端网络超时重试造成双创建/双扣费）
 	record, err := h.createVideoTaskIdempotent(c, apiKey, subject, publicModel, body)
 	if err != nil {
@@ -96,6 +155,14 @@ func (h *VideoGatewayHandler) CreateTask(c *gin.Context) {
 		}
 		videoErrorResponse(c, http.StatusBadGateway, "api_error", "Video generation request failed")
 		return
+	}
+
+	// 任务已落库：把异步引用登记到旧视频服务的释放表，由终态写点归还（创建即终态则立即归还）。
+	if record != nil && hasInflightRelease {
+		service.RegisterVideoInflightRelease(record.LocalID, inflightRelease)
+		if record.Status == "succeeded" || record.Status == "failed" || record.Status == "cancelled" {
+			inflightRelease()
+		}
 	}
 
 	reqLog.Info("video_gateway.create_task_succeeded",

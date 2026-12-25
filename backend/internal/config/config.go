@@ -1018,6 +1018,15 @@ type BillingConfig struct {
 	UserPlatformQuotaSentinelTTLSeconds int `mapstructure:"user_platform_quota_sentinel_ttl_seconds"`
 	// InflightReservation 余额模式在途请求预留（Redis），防止并发请求在预检时看到同一份余额而集体透支。
 	InflightReservation InflightReservationConfig `mapstructure:"inflight_reservation"`
+	// MaxBalanceOverdraft 结算扣费（usage_billing 计费事务）允许的最大透支下限：
+	// users.balance 最多被扣到 -MaxBalanceOverdraft，超出部分对该笔扣款『减记但不再写入』，
+	// 并在 UsageBillingApplyResult.BalanceWriteOff 中返回被减记的金额供审计日志记录。
+	// 默认 1.0；<=0 表示不做下限（沿用无下限扣款）。
+	MaxBalanceOverdraft float64 `mapstructure:"max_balance_overdraft"`
+	// MediaVideoWorstCaseMultiplier 异步视频创建端在途预留的「最坏情况费用」倍数：
+	// 预估金额 = 按请求时长算出的费用 × 本倍数（默认 2.0），用于覆盖上游实际时长 / 分辨率档位
+	// 高于请求值的情况。<=0 按默认 2.0 处理。
+	MediaVideoWorstCaseMultiplier float64 `mapstructure:"media_video_worst_case_multiplier"`
 }
 
 // InflightReservationConfig 余额模式在途预留配置。
@@ -1039,6 +1048,23 @@ type InflightReservationConfig struct {
 	// FailClosedOnUnpriced 无法为请求估算费用（模型/分组/渠道均无定价）时是否拒绝请求。
 	// 默认 false：放行且不预留（fail-open，节流告警日志）。
 	FailClosedOnUnpriced bool `mapstructure:"fail_closed_on_unpriced"`
+}
+
+// GetBillingMaxBalanceOverdraft 返回结算扣款允许的最大透支下限（>0 生效；<=0 不做下限）。
+func (c *Config) GetBillingMaxBalanceOverdraft() float64 {
+	if c == nil {
+		return 0
+	}
+	return c.Billing.MaxBalanceOverdraft
+}
+
+// GetBillingMediaVideoWorstCaseMultiplier 返回异步视频创建端在途预留最坏情况倍数；
+// 未配置（<=0）按默认 2.0。
+func (c *Config) GetBillingMediaVideoWorstCaseMultiplier() float64 {
+	if c == nil || c.Billing.MediaVideoWorstCaseMultiplier <= 0 {
+		return 2.0
+	}
+	return c.Billing.MediaVideoWorstCaseMultiplier
 }
 
 type CircuitBreakerConfig struct {
@@ -2267,6 +2293,8 @@ func setDefaults() {
 	viper.SetDefault("billing.inflight_reservation.max_input_tokens", 200000)
 	viper.SetDefault("billing.inflight_reservation.max_reservation_usd", 0)
 	viper.SetDefault("billing.inflight_reservation.fail_closed_on_unpriced", false)
+	viper.SetDefault("billing.max_balance_overdraft", 1.0)
+	viper.SetDefault("billing.media_video_worst_case_multiplier", 2.0)
 
 	// Turnstile
 	viper.SetDefault("turnstile.required", false)
@@ -3275,6 +3303,12 @@ func (c *Config) Validate() error {
 		c.Billing.InflightReservation.MaxOutputTokens < 0 || c.Billing.InflightReservation.MaxInputTokens < 0 ||
 		c.Billing.InflightReservation.MaxReservationUSD < 0 {
 		return fmt.Errorf("billing.inflight_reservation values must be non-negative")
+	}
+	if c.Billing.MaxBalanceOverdraft < 0 {
+		return fmt.Errorf("billing.max_balance_overdraft must be non-negative")
+	}
+	if c.Billing.MediaVideoWorstCaseMultiplier < 0 {
+		return fmt.Errorf("billing.media_video_worst_case_multiplier must be non-negative")
 	}
 	if c.Database.MaxOpenConns <= 0 {
 		return fmt.Errorf("database.max_open_conns must be positive")

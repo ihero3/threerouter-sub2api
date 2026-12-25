@@ -281,10 +281,21 @@ func TestInflightReservation_HeldUntilBillingTaskDone(t *testing.T) {
 	res2, err := svc.ReserveInflight(context.Background(), user, nil, nil, 0.1)
 	require.NoError(t, err)
 	res2.HandlerDone()
+	require.Equal(t, 0, cache.count(), "no billing task: handler end releases")
 	res2.HandlerDone()
-	require.Equal(t, 0, cache.count())
 	res2.Acquire()()
 	require.Equal(t, int32(2), cache.releaseCt.Load())
+
+	// Handler 返回后仍有异步引用（如视频任务跟踪中）：HandlerDone 只归还 handler 引用，
+	// 预留保留、续期继续；异步引用归还后才释放。
+	res3, err := svc.ReserveInflight(context.Background(), user, nil, nil, 0.1)
+	require.NoError(t, err)
+	asyncDone := res3.Acquire()
+	res3.HandlerDone()
+	require.Equal(t, 1, cache.count(), "handler 结束但异步引用仍在 → 不释放")
+	asyncDone()
+	require.Equal(t, 0, cache.count(), "最后一个引用归还 → 释放")
+	require.Equal(t, int32(3), cache.releaseCt.Load())
 
 	// Nil handle is safe.
 	var nilRes *InflightReservation
@@ -306,13 +317,38 @@ func TestInflightReservation_RenewedWhileHandlerActive(t *testing.T) {
 	_, err = svc.ReserveInflight(context.Background(), user, nil, nil, 0.9)
 	require.ErrorIs(t, err, ErrInsufficientBalance)
 
-	done := res.Acquire()
+	done := res.Acquire() // 一个外部引用（如异步视频任务）仍持有
 	res.HandlerDone()
+	require.Equal(t, 1, cache.count(), "异步引用仍持有时预留必须保留")
+	require.Greater(t, cache.renews.Load(), int32(3), "仍有异步引用时 handler 结束后继续续期")
+	time.Sleep(1200 * time.Millisecond)
+	require.Equal(t, 1, cache.count(), "异步引用未归零前超过 TTL 也不该过期")
+	done()
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, 0, cache.count(), "最后一个引用归还后立即释放")
 	renewsAtStop := cache.renews.Load()
 	time.Sleep(1200 * time.Millisecond)
-	require.Equal(t, renewsAtStop, cache.renews.Load(), "no renewal after handler end")
-	require.Equal(t, 0, cache.count(), "post-handler hold is bounded by TTL")
-	done()
+	require.Equal(t, renewsAtStop, cache.renews.Load(), "释放后不再续期")
+}
+
+// 异步引用（视频任务）保持期间，handler 结束后继续续期；引用归还后释放。
+func TestInflightReservation_AsyncRefKeepsRenewalAfterHandlerReturns(t *testing.T) {
+	cache := newMemInflightCache(1)
+	svc := newInflightSvc(t, cache, 1)
+	user := &User{ID: 3}
+
+	res, err := svc.ReserveInflight(context.Background(), user, nil, nil, 0.9)
+	require.NoError(t, err)
+	asyncDone := res.Acquire() // 异步任务创建时取的引用
+	res.HandlerDone()          // handler 返回
+	time.Sleep(1500 * time.Millisecond)
+	require.Equal(t, 1, cache.count(), "异步任务在途时应持续续期、不被 TTL 过期")
+	require.Greater(t, cache.renews.Load(), int32(0))
+
+	asyncDone()
+	require.Equal(t, 0, cache.count(), "任务终态后释放")
+	asyncDone() // 幂等
+	require.Equal(t, int32(1), cache.releaseCt.Load())
 }
 
 func TestSyncBalanceCacheAfterDeduction_SynchronousWhenInflightEnabled(t *testing.T) {

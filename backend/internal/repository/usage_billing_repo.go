@@ -13,10 +13,35 @@ import (
 
 type usageBillingRepository struct {
 	db *sql.DB
+	// maxBalanceOverdraft 结算扣款允许的最大透支下限（>0 生效）；<=0 不做下限。
+	// 由 wire 注入 cfg.Billing.MaxBalanceOverdraft；未注入时 0 = 沿用无下限扣款（旧行为）。
+	maxBalanceOverdraft float64
 }
 
 func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) service.UsageBillingRepository {
 	return &usageBillingRepository{db: sqlDB}
+}
+
+// SetMaxBalanceOverdraft 注入结算扣款硬下限（wire_gen.go 手工同步调用；可选 setter
+// 不进大接口，避免牵动 service.UsageBillingRepository 的所有实现与桩）。
+func (r *usageBillingRepository) SetMaxBalanceOverdraft(v float64) {
+	if r == nil || v < 0 {
+		return
+	}
+	r.maxBalanceOverdraft = v
+}
+
+// SetUsageBillingBalanceOverdraft 可选配置注入入口：给实现了 SetMaxBalanceOverdraft 的
+// UsageBillingRepository（当前只有 *usageBillingRepository）注入 billing.max_balance_overdraft。
+// 走类型断言而非改接口，避免牵动 service.UsageBillingRepository 的所有实现与测试桩。
+func SetUsageBillingBalanceOverdraft(repo service.UsageBillingRepository, cfg interface {
+	GetBillingMaxBalanceOverdraft() float64
+}) {
+	setter, ok := repo.(interface{ SetMaxBalanceOverdraft(float64) })
+	if !ok || cfg == nil {
+		return
+	}
+	setter.SetMaxBalanceOverdraft(cfg.GetBillingMaxBalanceOverdraft())
 }
 
 func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBillingCommand) (_ *service.UsageBillingApplyResult, err error) {
@@ -198,12 +223,13 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	}
 
 	if balanceCost > 0 {
-		newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, balanceCost)
+		newBalance, sufficient, writeOff, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, balanceCost, r.maxBalanceOverdraft)
 		if err != nil {
 			return err
 		}
 		result.NewBalance = &newBalance
 		result.BalanceOverdrafted = !sufficient
+		result.BalanceWriteOff = writeOff
 	}
 
 	// Key 已不存在时跳过其自身的额度/限速计数，其余结算项不受影响。
@@ -340,9 +366,21 @@ func insertDailyCreditRedemption(ctx context.Context, tx *sql.Tx, userID int64, 
 	return err
 }
 
-func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount float64) (float64, bool, error) {
-	var newBalance float64
-	err := tx.QueryRowContext(ctx, `
+// deductUsageBillingBalance 从 users.balance 扣款。
+//
+// 两条 SQL：
+//  1. 足额守卫：balance >= amount 时直接扣（无透支，走 RETURNING balance）；
+//  2. 透支兜底：守卫未命中（余额不足）时，最多扣到 -maxBalanceOverdraft 下限，
+//     返回 (newBalance, writeOff)。writeOff = 因下限而未写入余额的透支超出部分
+//     （用于审计日志「billing balance overdraft capped」；0 表示未触发下限）。
+//
+// 第二条用 CTE 锁定旧值（MATERIALIZED）后按 GREATEST 截断，避免 UPDATE 后回读
+// 新值导致 write_off 算错：write_off = GREATEST(amount - (locked.balance - u.balance), 0)。
+// 该写法的坑与 deductDailyCreditGrantSQL 一致（见该常量注释）。
+// 返回值第二项 sufficient 仍为「是否走足额守卫」，调用方据此标记 BalanceOverdrafted。
+// maxBalanceOverdraft <= 0 表示不做下限（沿用无下限扣款，旧行为）。
+func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount, maxBalanceOverdraft float64) (newBalance float64, sufficient bool, writeOff float64, err error) {
+	err = tx.QueryRowContext(ctx, `
 		UPDATE users
 		SET balance = balance - $1,
 			updated_at = NOW()
@@ -350,26 +388,42 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 		RETURNING balance
 	`, amount, userID).Scan(&newBalance)
 	if err == nil {
-		return newBalance, true, nil
+		return newBalance, true, 0, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, false, err
+		return 0, false, 0, err
 	}
 
-	err = tx.QueryRowContext(ctx, `
-		UPDATE users
-		SET balance = balance - $1,
-			updated_at = NOW()
-		WHERE id = $2 AND deleted_at IS NULL
-		RETURNING balance
-	`, amount, userID).Scan(&newBalance)
+	floor := maxBalanceOverdraft
+	if floor > 0 {
+		err = tx.QueryRowContext(ctx, `
+			WITH locked AS MATERIALIZED (
+				SELECT balance FROM users WHERE id = $2 AND deleted_at IS NULL FOR UPDATE
+			)
+			UPDATE users AS u
+			SET balance = GREATEST(locked.balance - $1, -$3),
+				updated_at = NOW()
+			FROM locked
+			WHERE u.id = locked.id AND u.deleted_at IS NULL
+			RETURNING u.balance, GREATEST($1 - (locked.balance - u.balance), 0) AS write_off
+		`, amount, userID, floor).Scan(&newBalance, &writeOff)
+	} else {
+		err = tx.QueryRowContext(ctx, `
+			UPDATE users
+			SET balance = balance - $1,
+				updated_at = NOW()
+			WHERE id = $2 AND deleted_at IS NULL
+			RETURNING balance
+		`, amount, userID).Scan(&newBalance)
+		writeOff = 0
+	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, service.ErrUserNotFound
+		return 0, false, 0, service.ErrUserNotFound
 	}
 	if err != nil {
-		return 0, false, err
+		return 0, false, 0, err
 	}
-	return newBalance, false, nil
+	return newBalance, false, writeOff, nil
 }
 
 func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {

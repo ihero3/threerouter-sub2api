@@ -15,12 +15,41 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+// videoInflightReleases 旧视频链路（/v1/video-tasks）的在途预留异步引用登记表。
+// 与 MediaTaskService.inflightReleases 同构、同口径（键为 local_id）。
+var videoInflightReleases sync.Map
+
+// RegisterVideoInflightRelease 登记旧视频任务终态时需要归还的在途预留释放函数（幂等）。
+func RegisterVideoInflightRelease(localID string, release func()) {
+	if localID == "" || release == nil {
+		return
+	}
+	if _, loaded := videoInflightReleases.LoadOrStore(localID, release); loaded {
+		return
+	}
+}
+
+// releaseVideoInflight 归还并移除旧视频任务的在途预留异步引用（幂等）。
+func releaseVideoInflight(localID string) {
+	if localID == "" {
+		return
+	}
+	v, ok := videoInflightReleases.LoadAndDelete(localID)
+	if !ok {
+		return
+	}
+	if fn, ok := v.(func()); ok && fn != nil {
+		fn()
+	}
+}
 
 // VideoTaskRepo 视频任务仓储接口（service 层定义，repository 层实现）。
 // 避免直接 import repository 包导致 import cycle。
@@ -374,6 +403,7 @@ func (s *VideoTaskService) PollTask(ctx context.Context, record *VideoTaskRecord
 		if !claimed {
 			return nil
 		}
+		releaseVideoInflight(record.LocalID)
 		settleVideoTaskFailure(ctx, s.billingDeps(), &videoTaskBillingInput{
 			LocalID:              record.LocalID,
 			UserID:               record.UserID,
@@ -442,6 +472,7 @@ func (s *VideoTaskService) refreshTaskStatus(ctx context.Context, record *VideoT
 			return fmt.Errorf("video_task_service: update result: %w", err)
 		}
 		if claimed {
+			releaseVideoInflight(record.LocalID)
 			// claimed 守卫保证同一任务只结算一次：实际按秒计费（余额/订阅/Key配额）
 			// + usage_logs 幂等落库 + 退还预扣，见 video_task_billing.go。
 			settleVideoTaskSuccess(ctx, s.billingDeps(), &videoTaskBillingInput{
@@ -469,6 +500,7 @@ func (s *VideoTaskService) refreshTaskStatus(ctx context.Context, record *VideoT
 		if !claimed {
 			return nil
 		}
+		releaseVideoInflight(record.LocalID)
 		settleVideoTaskFailure(ctx, s.billingDeps(), &videoTaskBillingInput{
 			LocalID:              record.LocalID,
 			UserID:               record.UserID,
@@ -553,6 +585,7 @@ func (s *VideoTaskService) CancelTask(ctx context.Context, id int64) error {
 	if !claimed {
 		return nil
 	}
+	releaseVideoInflight(record.LocalID)
 	settleVideoTaskFailure(ctx, s.billingDeps(), &videoTaskBillingInput{
 		LocalID:       record.LocalID,
 		UserID:        record.UserID,

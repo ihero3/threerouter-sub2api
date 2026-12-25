@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -27,14 +28,21 @@ import (
 	"go.uber.org/zap"
 )
 
-// videoTaskBillingRequestIDPrefix 视频任务计费幂等键前缀。
+// videoTaskBillingRequestIDPrefix 视频任务计费幂等前缀。
 const videoTaskBillingRequestIDPrefix = "video-task:"
+
+// videoTaskWorstCaseDefaultMultiplier 视频创建端在途预留「最坏情况费用」倍数默认值，
+// 与 config.GetBillingMediaVideoWorstCaseMultiplier 的默认值保持一致。
+const videoTaskWorstCaseDefaultMultiplier = 2.0
 
 // videoTaskBillingDeps 两条任务链路共有的计费依赖集合。
 type videoTaskBillingDeps struct {
 	billingService       *BillingService
 	apiKeyService        *APIKeyService
 	openAIGatewayService *OpenAIGatewayService
+	// worstCaseMultiplier 可选：返回创建端在途预留的最坏情况费用倍数
+	// （billing.media_video_worst_case_multiplier，默认 2.0）；未注入时回退默认值。
+	worstCaseMultiplier func() float64
 }
 
 // videoTaskBillingInput 单个视频任务终态结算所需的最小字段集。
@@ -243,6 +251,54 @@ func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiK
 	return cost.ActualCost, nil
 }
 
+// estimateVideoTaskWorstCaseCost 估算视频任务创建端的「最坏情况费用」（USD），
+// 供余额模式在途预留使用（见 handler.reserveInflightAmount）：
+//
+//	预估金额 = 按请求时长算出的名义费用 × 最坏情况倍数
+//
+// 最坏情况倍数：带参考视频时取 2×（视频生视频的计费单位通常翻倍 / 上游可能按更长时长结算），
+// 其余取 billing.media_video_worst_case_multiplier（默认 2.0）。
+// 预估按「未乘最坏情况倍数」的名义费用 × 倍数；无法定价 / 依赖未装配 / 金额非法时返回 0，
+// 由调用方按 fail-open 处理（结算端 billing.max_balance_overdraft 硬下限兜底）。
+func estimateVideoTaskWorstCaseCost(ctx context.Context, deps *videoTaskBillingDeps, apiKeyID int64, model, resolution string, requestedSec int, inputImageCount int, hasVideoReference bool) float64 {
+	if deps == nil || deps.billingService == nil {
+		return 0
+	}
+	apiKey, err := videoTaskLoadAPIKey(ctx, deps, apiKeyID)
+	if err != nil {
+		logger.L().Warn("video billing: worst-case estimate load api key failed (fail-open)",
+			zap.Int64("api_key_id", apiKeyID),
+			zap.String("model", model),
+			zap.Error(err),
+		)
+		return 0
+	}
+	cost, _ := videoTaskCostBreakdown(ctx, deps, apiKey, model, resolution, 0, requestedSec, inputImageCount)
+	if cost == nil || !validCost(cost.ActualCost) {
+		return 0
+	}
+	multiplier := videoTaskWorstCaseMultiplier(deps, hasVideoReference)
+	worst := cost.ActualCost * multiplier
+	if !validCost(worst) || math.IsInf(worst, 0) || math.IsNaN(worst) {
+		return 0
+	}
+	return worst
+}
+
+// videoTaskWorstCaseMultiplier 返回创建端在途预留的最坏情况倍数。
+// deps 未显式注入时沿用 config 的 billing.media_video_worst_case_multiplier（默认 2.0）。
+func videoTaskWorstCaseMultiplier(deps *videoTaskBillingDeps, hasVideoReference bool) float64 {
+	if hasVideoReference {
+		return videoTaskWorstCaseDefaultMultiplier
+	}
+	if deps != nil && deps.worstCaseMultiplier != nil {
+		if v := deps.worstCaseMultiplier(); v > 0 {
+			return v
+		}
+	}
+	return videoTaskWorstCaseDefaultMultiplier
+}
+
 // settleVideoTaskSuccess 视频任务成功终态结算（调用方须用 UpdateResult 的 claimed
 // 守卫防止同一任务重复触发）：
 //  1. CalculateVideoCost 实际费用 → applyUsageBilling 原子扣费（余额/订阅/Key配额/账号配额）
@@ -420,4 +476,21 @@ func firstOptionalInt(values []int) int {
 		return values[0]
 	}
 	return 0
+}
+
+// EstimateVideoWorstCaseCost 导出形态：供 handler 层（视频创建端余额在途预留）
+// 估算「最坏情况费用」。复用 MediaTaskService 的视频计费依赖（与结算同一套定价
+// 解析器 / 渠道定价卡 / 分组倍率口径），无法定价或依赖未装配时返回 0（fail-open）。
+func (s *MediaTaskService) EstimateVideoWorstCaseCost(
+	ctx context.Context,
+	apiKeyID int64,
+	model, resolution string,
+	requestedSec int,
+	inputImageCount int,
+	hasVideoReference bool,
+) float64 {
+	if s == nil {
+		return 0
+	}
+	return estimateVideoTaskWorstCaseCost(ctx, s.billingDeps(), apiKeyID, model, resolution, requestedSec, inputImageCount, hasVideoReference)
 }

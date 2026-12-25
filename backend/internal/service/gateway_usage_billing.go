@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -477,6 +478,21 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 	if deps.balanceNotifyService != nil {
 		deps.balanceNotifyService.submitUsageNotifications(p, deps, result)
 	}
+
+	// 结算扣款触发余额硬下限（billing.max_balance_overdraft）时记审计日志：
+	// write_off 是本次因下限而未写入 users.balance 的透支超出部分。
+	if result != nil && result.BalanceWriteOff > 0 && p.User != nil {
+		logger.LegacyPrintf("service.gateway", "billing balance overdraft capped: user=%d write_off=%.6f new_balance=%s request_payload_hash=%s",
+			p.User.ID, result.BalanceWriteOff, balanceValueForLog(result.NewBalance), p.RequestPayloadHash)
+	}
+}
+
+// balanceValueForLog 安全格式化 NewBalance（nil 输出 "<nil>"，避免日志 panic）。
+func balanceValueForLog(v *float64) string {
+	if v == nil {
+		return "<nil>"
+	}
+	return strconv.FormatFloat(*v, 'f', 6, 64)
 }
 
 // A committed charge must still attempt quota persistence if the request/worker
