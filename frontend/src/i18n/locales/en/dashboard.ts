@@ -59,10 +59,12 @@ export default {
     addBalanceWithCode: 'Add balance with a code',
     dailyCredit: {
       title: 'Today’s Promotion Credit',
-      available: 'Claim ${amount}',
-      claimed: 'Claimed, ${amount} remaining',
+      available: 'Claim {amount}',
+      claimed: 'Claimed, {amount} remaining',
       claimedAt: 'Claimed at: {time}',
       expires: 'Unused credit expires after {date}',
+      expiresUs: 'Unused credit expires after {datetime} (US Pacific Time, America/Los_Angeles)',
+      dailyResetHint: 'Each daily credit is granted and expires by US Pacific Time (America/Los_Angeles), currently {now}.',
       claim: 'Claim now',
       claiming: 'Claiming…',
       claimSuccess: 'Today’s credit has been claimed',
@@ -308,7 +310,7 @@ export default {
     reset: 'Reset',
     resetQuotaUsed: 'Reset used quota to 0',
     resetQuotaTitle: 'Confirm Reset Quota',
-    resetQuotaConfirmMessage: 'Are you sure you want to reset the used quota (${used}) for key "{name}" to 0? This action cannot be undone.',
+    resetQuotaConfirmMessage: 'Are you sure you want to reset the used quota ({used}) for key "{name}" to 0? This action cannot be undone.',
     quotaResetSuccess: 'Quota reset successfully',
     failedToResetQuota: 'Failed to reset quota',
     rateLimitColumn: 'Rate Limit',
@@ -520,10 +522,11 @@ export default {
       cumulativeRemaining: '{tokens} remaining',
       cumulativeExhausted: 'Bonus cap reached — top up to unlock more',
       cumulativeUncapped: 'No cumulative cap; limited only by the hourly allowance',
-      rechargedAmount: '${amount} topped up'
+      rechargedAmount: '{amount} topped up'
     },
     dailyBonus: {
       title: 'Daily Bonus',
+      dailyGrantUsNote: 'Daily bonus is granted and expires by US Pacific Time (America/Los_Angeles).',
       statusClaimed: 'Claimed',
       statusNotClaimed: 'Not claimed yet',
       summaryHint: 'Daily bonus is deducted before your balance and expires at the end of the day.',

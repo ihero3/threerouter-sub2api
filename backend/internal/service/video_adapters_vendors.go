@@ -277,9 +277,11 @@ func NewWanVideoAdapter() *WanVideoAdapter {
 	a.vendorVideoAdapter = newVendorVideoAdapter("wan-video")
 	a.supports = func(platform, model string) bool {
 		m := strings.ToLower(strings.TrimSpace(model))
-		return strings.HasPrefix(m, "wan") &&
-			(strings.Contains(m, "video") || strings.Contains(m, "wanx") ||
-				strings.Contains(m, "t2v") || strings.HasPrefix(m, "wan2") || strings.HasPrefix(m, "wan3"))
+		// HappyWan 与 Wan 共用 DashScope 异步视频端点与 input/parameters 结构。
+		return strings.HasPrefix(m, "happywan") ||
+			(strings.HasPrefix(m, "wan") &&
+				(strings.Contains(m, "video") || strings.Contains(m, "wanx") ||
+					strings.Contains(m, "t2v") || strings.HasPrefix(m, "wan2") || strings.HasPrefix(m, "wan3")))
 	}
 	a.buildCreate = buildWanVideoCreateBody
 	a.parseCreate = parseWanVideoCreateResult
@@ -399,6 +401,25 @@ func minimaxVideoContent(req VideoCreateRequest) []map[string]any {
 	return content
 }
 
+// normalizeSeedanceResolution 归一化 Seedance 上游的分辨率大小写。
+// ZeroCut / 火山方舟 Seedance 的 resolution 只接受小写 480p/720p/1080p/4k，
+// 客户端照搬 UI 写法传 720P / 1080P 会被上游以 "Invalid parameter value: resolution" 拒绝。
+// 只处理已知档位，其它值原样透传。
+func normalizeSeedanceResolution(resolution string) string {
+	switch strings.ToLower(strings.TrimSpace(resolution)) {
+	case "480p":
+		return "480p"
+	case "720p":
+		return "720p"
+	case "1080p":
+		return "1080p"
+	case "4k":
+		return "4k"
+	default:
+		return resolution
+	}
+}
+
 func buildSeedanceVideoCreateBody(req VideoCreateRequest) []byte {
 	content := seedanceVideoContent(req)
 	body := map[string]any{
@@ -406,7 +427,7 @@ func buildSeedanceVideoCreateBody(req VideoCreateRequest) []byte {
 		"content": content,
 	}
 	if req.Resolution != "" {
-		body["resolution"] = req.Resolution
+		body["resolution"] = normalizeSeedanceResolution(req.Resolution)
 	}
 	if req.Ratio != "" {
 		body["ratio"] = req.Ratio
@@ -495,7 +516,8 @@ func buildWanVideoCreateBody(req VideoCreateRequest) []byte {
 	if req.DurationSec != 0 {
 		params["duration"] = req.DurationSec
 	}
-	if req.Seed != nil {
+	// HappyWan 不支持 seed；其余 Wan 系列保持原行为。
+	if req.Seed != nil && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(req.UpstreamModel)), "happywan") {
 		params["seed"] = *req.Seed
 	}
 	if len(params) > 0 {
@@ -560,16 +582,29 @@ func mergeVideoExtra(body map[string]any, extra map[string]any) {
 	}
 }
 
+// seedanceVideoTaskURL 与原生链路 buildSeedanceURL 保持同一口径：
+// base_url 直接填完整任务端点（如 ZeroCut 的 https://api.zerocut.cn/contents/generations/tasks）
+// 时不再补 /api/v3；其余形态（origin / 代理前缀 / 已带 /api/v3 或 /v3）行为不变。
+func seedanceVideoTaskURL(baseURL string) string {
+	base := strings.TrimRight(baseURL, "/")
+	if strings.HasSuffix(base, seedanceTaskPath) {
+		return base
+	}
+	if !strings.HasSuffix(base, "/api/v3") && !strings.HasSuffix(base, "/v3") {
+		base += "/api/v3"
+	}
+	return base + seedanceTaskPath
+}
+
 func buildSeedanceVideoCreateURL(account *Account) (string, error) {
 	baseURL := strings.TrimRight(account.GetCredential("base_url"), "/")
 	if baseURL == "" {
 		return "", fmt.Errorf("video adapter: account %d has no base_url", account.ID)
 	}
-	path := "/api/v3/contents/generations/tasks"
 	if extra := account.GetCredential("video_create_path"); strings.TrimSpace(extra) != "" {
-		path = normalizeVideoURLPath(extra)
+		return baseURL + normalizeVideoURLPath(extra), nil
 	}
-	return baseURL + path, nil
+	return seedanceVideoTaskURL(baseURL), nil
 }
 
 func buildMiniMaxVideoCreateURL(account *Account) (string, error) {
@@ -596,17 +631,17 @@ func buildWanVideoCreateURL(account *Account) (string, error) {
 	return baseURL + path, nil
 }
 
-// buildSeedanceVideoQueryURL targets the Volcano Ark v3 task endpoint.
+// buildSeedanceVideoQueryURL targets the Volcano Ark v3 task endpoint, or the
+// full task endpoint directly when base_url already includes it (e.g. ZeroCut).
 func buildSeedanceVideoQueryURL(account *Account, upstreamTaskID string) (string, error) {
 	baseURL := strings.TrimRight(account.GetCredential("base_url"), "/")
 	if baseURL == "" {
 		return "", fmt.Errorf("video adapter: account %d has no base_url", account.ID)
 	}
-	path := "/api/v3/contents/generations/tasks/" + upstreamTaskID
 	if extra := account.GetCredential("video_query_path"); strings.TrimSpace(extra) != "" {
-		path = normalizeVideoURLPath(extra) + "/" + upstreamTaskID
+		return baseURL + normalizeVideoURLPath(extra) + "/" + upstreamTaskID, nil
 	}
-	return baseURL + path, nil
+	return seedanceVideoTaskURL(baseURL) + "/" + upstreamTaskID, nil
 }
 
 // --- Shared query builders ---

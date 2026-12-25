@@ -19,9 +19,12 @@
                   : t('dashboard.dailyCredit.available', { amount: formatCredit(dailyCredit.amount_usd) })
               }}
             </p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('dashboard.dailyCredit.expires', { date: dailyCredit.grant_date }) }}
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="daily-credit-expires">
+              {{ dailyCreditExpiresText }}
               · {{ t('dashboard.dailyCredit.note') }}
+            </p>
+            <p class="mt-1 text-xs text-gray-400 dark:text-gray-500" data-testid="daily-credit-pacific-hint">
+              {{ t('dashboard.dailyCredit.dailyResetHint', { now: dailyCreditPacificNow }) }}
             </p>
           </div>
           <button
@@ -74,7 +77,7 @@ import {
   claimPromotionDailyCredit,
   type PromotionDailyCreditStatus,
 } from '@/api/user'
-import { formatDateLocalInput } from '@/utils/format'
+import { formatDateLocalInput, formatUsPacificDateTime } from '@/utils/format'
 import { formatMoney } from '@/utils/money'
 
 const { t } = useI18n()
@@ -91,6 +94,21 @@ const recentUsage = ref<UsageLog[]>([])
 const platformQuotas = ref<PlatformQuotaItem[] | null>(null)
 const dailyCredit = ref<PromotionDailyCreditStatus | null>(null)
 const claimingDailyCredit = ref(false)
+// 仅本卡片使用美西时间（America/Los_Angeles）：后端 grant_date 是配置时区下的运营日
+// （默认美西），"结束" 即美西当日 23:59。其它页面的时间展示保持用户本地时区不变。
+const dailyCreditTimezone = computed(() => dailyCredit.value?.timezone || 'America/Los_Angeles')
+const dailyCreditPacificNow = computed(() => formatUsPacificDateTime(new Date(), dailyCreditTimezone.value))
+const dailyCreditExpiresText = computed(() => {
+  const grantDate = dailyCredit.value?.grant_date
+  if (!grantDate) return ''
+  // 后端按配置时区（默认美西）以 "YYYY-MM-DD" 计算运营日，直接展示该日期的
+  // "YYYY-MM-DD 23:59" 并标注美西时间；不做时区换算，避免本地时区把日期算错。
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(grantDate) ? grantDate : ''
+  const datetime = date
+    ? `${date} 23:59`
+    : formatUsPacificDateTime(grantDate, dailyCreditTimezone.value)
+  return t('dashboard.dailyCredit.expiresUs', { datetime })
+})
 
 const startDate = ref(formatDateLocalInput(new Date(Date.now() - 6 * 86400000)))
 const endDate = ref(formatDateLocalInput(new Date()))

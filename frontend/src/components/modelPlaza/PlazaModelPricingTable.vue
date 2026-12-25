@@ -181,7 +181,7 @@
             </td>
           </template>
 
-          <!-- 按次 / 按图片计费:实付区整体合并,阶梯芯片或单一按次价 -->
+          <!-- 按次 / 按图片计费:实付区整体合并,阶梯芯片或单一按次价;拆分裂列时同时展示输入价与输出价 -->
           <template v-else>
             <td colspan="3" class="pz-cell px-3 py-2.5 align-middle">
               <div
@@ -194,13 +194,27 @@
                   class="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-xs text-gray-800 dark:bg-dark-700/60 dark:text-gray-200"
                 >
                   <span class="font-sans text-gray-400 dark:text-dark-500">{{ tierLabel(iv) }}</span>
-                  {{ paidRequestPrice(m, iv.per_request_price)
+                  <template v-if="iv.per_request_input_price != null">
+                    <span class="font-sans text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.input') }}</span>
+                    {{ paidRequestPrice(m, iv.per_request_input_price)
+                    }}<span class="font-sans text-gray-400 dark:text-dark-500">{{ perUnitSuffix(m) }}</span>
+                    <span class="font-sans text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.output') }}</span>
+                  </template>
+                  {{ paidRequestPrice(m, requestOutputPrice(iv))
                   }}<span class="font-sans text-gray-400 dark:text-dark-500">{{ perUnitSuffix(m) }}</span>
                 </span>
               </div>
-              <template v-else-if="m.pricing?.per_request_price != null">
+              <template v-else-if="requestOutputPrice(m.pricing) != null || m.pricing?.per_request_input_price != null">
+                <template v-if="m.pricing?.per_request_input_price != null">
+                  <span class="font-sans text-xs text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.input') }}</span>
+                  <span class="font-mono font-semibold text-gray-900 dark:text-gray-50">
+                    {{ paidRequestPrice(m, m.pricing.per_request_input_price) }}
+                  </span>
+                  <span class="ml-1 text-xs text-gray-400 dark:text-dark-500">{{ perUnitSuffix(m) }}</span>
+                  <span class="ml-2 font-sans text-xs text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.output') }}</span>
+                </template>
                 <span class="font-mono font-semibold text-gray-900 dark:text-gray-50">
-                  {{ paidRequestPrice(m, m.pricing.per_request_price) }}
+                  {{ paidRequestPrice(m, requestOutputPrice(m.pricing)) }}
                 </span>
                 <span class="ml-1 text-xs text-gray-400 dark:text-dark-500">{{ perUnitSuffix(m) }}</span>
               </template>
@@ -308,6 +322,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMoney } from '@/composables/useMoney'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
 import {
@@ -318,7 +333,7 @@ import {
   type BillingMode
 } from '@/constants/channel'
 import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
-import type { UserPricingInterval } from '@/api/channels'
+import type { UserPricingInterval, UserSupportedModelPricing } from '@/api/channels'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
   const multipliers = model.pricing?.reasoning_effort_multipliers
@@ -354,6 +369,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const { symbol: moneySymbol } = useMoney()
 
 /** 实付分区只从平台拿一个主色,浅底/标题/下划线全部由 scoped CSS 用 color-mix 派生。 */
 const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
@@ -426,7 +442,7 @@ function periodRate(period: PlazaTimePricingPeriod): number {
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
   if (value == null) return '-'
   const rate = period ? periodRate(period) : effectiveRate.value
-  return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
+  return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS, moneySymbol.value)
 }
 
 /** 图片和视频分别使用对应的独立倍率开关。 */
@@ -448,13 +464,19 @@ function requestRate(m: PlazaModel): number {
 /** 非 token 单价乘该行生效倍率，不换算为每百万 token。 */
 function paidRequestPrice(m: PlazaModel, value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value * requestRate(m), 1, MIN_DECIMALS)
+  return formatScaled(value * requestRate(m), 1, MIN_DECIMALS, moneySymbol.value)
+}
+
+/** 拆分列下的输出单价：优先 per_request_output_price，回退旧 per_request_price。 */
+type RequestPricing = Pick<UserSupportedModelPricing, 'per_request_price' | 'per_request_output_price'>
+function requestOutputPrice(p: RequestPricing | null): number | null {
+  return p?.per_request_output_price ?? p?.per_request_price ?? null
 }
 
 /** 官方参考价不乘倍率。 */
 function official(value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value, PER_MILLION, MIN_DECIMALS)
+  return formatScaled(value, PER_MILLION, MIN_DECIMALS, moneySymbol.value)
 }
 
 /** 非 token 计费的单位后缀:按图片 → “/ 张”,按次 → “/ 次”。 */
@@ -532,9 +554,11 @@ function tierHint(m: PlazaModel): string {
 }
 
 
-/** 按次/按图模式的阶梯定价(仅保留配了按次价的档位)。 */
+/** 按次/按图模式的阶梯定价(保留配了按次价或拆分输入/输出价的档位)。 */
 function requestIntervals(m: PlazaModel): UserPricingInterval[] {
-  return (m.pricing?.intervals ?? []).filter((iv) => iv.per_request_price != null)
+  return (m.pricing?.intervals ?? []).filter((iv) =>
+    iv.per_request_price != null || iv.per_request_input_price != null || iv.per_request_output_price != null
+  )
 }
 
 /**

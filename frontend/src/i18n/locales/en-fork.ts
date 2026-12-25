@@ -458,6 +458,8 @@ export default {
         approx: 'Approx',
         perImage: 'per image',
         perSecond: 'per second',
+        second: 'sec',
+        notConfigured: 'Not configured',
         discount: '{percent}% off'
       },
       categories: {

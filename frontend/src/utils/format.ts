@@ -170,6 +170,38 @@ export function formatDateTimeToMinute(
   )
 }
 
+/** 运营推广每日赠送使用的美西时区（与后端默认 America/Los_Angeles 一致）。 */
+export const PROMOTION_TIMEZONE = 'America/Los_Angeles'
+
+/**
+ * 把时间格式化为美西时间（America/Los_Angeles）的「YYYY-MM-DD HH:mm」。
+ * 仅用于每日赠送相关卡片：整站其它位置的日期仍按用户本地时区展示，不要复用。
+ * date 可为 Date 或可被 Date 解析的字符串；无效时返回空串。
+ */
+export function formatUsPacificDateTime(
+  date: string | Date | null | undefined,
+  timeZone: string = PROMOTION_TIMEZONE
+): string {
+  if (!date) return ''
+  const d = date instanceof Date ? date : new Date(date)
+  if (isNaN(d.getTime())) return ''
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(d)
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value || ''
+  let hour = pick('hour')
+  // 部分浏览器在 hour12: false 下会把午夜格式化为 "24"。
+  if (hour === '24') hour = '00'
+  return `${pick('year')}-${pick('month')}-${pick('day')} ${hour}:${pick('minute')}`
+}
+
 /**
  * 格式化为 date 控件值（YYYY-MM-DD，使用本地时间）
  */

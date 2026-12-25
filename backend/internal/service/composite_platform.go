@@ -167,6 +167,7 @@ func DetectModelPlatform(model string) (string, bool) {
 		strings.HasPrefix(normalized, "wan2."),
 		strings.HasPrefix(normalized, "wan3-"),
 		strings.HasPrefix(normalized, "wan3."),
+		strings.HasPrefix(normalized, "happywan"),
 		strings.HasPrefix(normalized, "wanx-"),
 		strings.HasPrefix(normalized, "wan-video-"),
 		strings.Contains(normalized, "i2v"):

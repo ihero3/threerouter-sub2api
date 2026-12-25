@@ -258,3 +258,11 @@ func TestCompositeConcretePlatformsIncludeCNProviders(t *testing.T) {
 		require.True(t, canCopyAccountsFromGroupPlatform(PlatformComposite, platform))
 	}
 }
+
+func TestDetectModelPlatformHappyWan(t *testing.T) {
+	for _, model := range []string{"happywan", "happywan-prime"} {
+		platform, ok := DetectModelPlatform(model)
+		require.True(t, ok, model)
+		require.Equal(t, PlatformDeepseek, platform, model)
+	}
+}

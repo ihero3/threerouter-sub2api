@@ -231,6 +231,9 @@
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                   {{ t('usage.dailyBonus.summaryHint') }}
                 </p>
+                <p class="mt-1 text-xs text-gray-400 dark:text-gray-500" data-testid="daily-bonus-us-note">
+                  {{ t('usage.dailyBonus.dailyGrantUsNote') }}
+                </p>
               </div>
               <div class="flex flex-col items-end gap-1 text-right">
                 <span class="text-xs text-gray-400">{{ dailyBonusGrantDateLabel }}</span>

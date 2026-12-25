@@ -102,7 +102,31 @@
                       <span class="font-medium text-gray-700">1{{ moneySymbol }}≈{{ model.approx || '-' }}Tokens</span>
                     </div>
                   </template>
-                  <!-- Unit pricing (image / video / per request) -->
+                  <!-- Video pricing: channel resolution tiers with input/output per-second prices -->
+                  <template v-else-if="model.price && model.price.kind === 'video'">
+                    <div v-if="model.price.tiers.length > 0" class="w-full space-y-1.5">
+                      <div class="grid grid-cols-[3.5rem,1fr,1fr] gap-x-2 text-[10px] text-gray-400">
+                        <span></span>
+                        <span>{{ t('admin.models.pricing.output') }}/{{ t('admin.models.pricing.second') }}</span>
+                        <span>{{ t('admin.models.pricing.input') }}/{{ t('admin.models.pricing.second') }}</span>
+                      </div>
+                      <div
+                        v-for="tier in model.price.tiers"
+                        :key="tier.label"
+                        class="grid grid-cols-[3.5rem,1fr,1fr] items-center gap-x-2 rounded-md bg-gray-50 px-2 py-1"
+                      >
+                        <span class="font-medium text-gray-700">{{ tier.label }}</span>
+                        <span class="font-medium text-gray-700">{{ formatPerSecond(tier.output) }}</span>
+                        <span class="font-medium text-gray-700">{{ formatPerSecond(tier.input) }}</span>
+                      </div>
+                    </div>
+                    <template v-else-if="model.price.price !== null">
+                      <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
+                      <span class="font-medium text-gray-700">{{ formatUnitPrice(model.price.price) }}{{ moneySymbol }} {{ t('admin.models.pricing.perSecond') }}</span>
+                    </template>
+                    <span v-else class="text-gray-400">{{ t('admin.models.pricing.notConfigured') }}</span>
+                  </template>
+                  <!-- Unit pricing (image / per request) -->
                   <template v-else-if="model.price && model.price.kind !== 'token'">
                     <span class="text-gray-500">{{ t('admin.models.pricing.approx') }}:</span>
                     <span class="font-medium text-gray-700">{{ formatUnitPrice(model.price.price) }}{{ moneySymbol }} {{ unitLabel(model.price.kind) }}</span>
@@ -162,12 +186,19 @@ interface Model {
   approx?: string
 }
 
+/** One resolution tier for video per-second unit pricing. */
+interface PriceTier {
+  label: string
+  input: number | null  // per second; null when not configured for this tier
+  output: number | null // per second (per_request_output_price of the tier)
+}
+
 /** Price view resolved from channel pricing (/admin/channels/pricing). */
 type ChannelPriceView =
   | { kind: 'token'; input: number | null; output: number | null; rate: string | null }
   | { kind: 'per_request'; price: number | null }
   | { kind: 'image'; price: number | null }
-  | { kind: 'video'; price: number | null }
+  | { kind: 'video'; price: number | null; tiers: PriceTier[] }
 
 /** Aggregated channel pricing for one model (lowest across all channels). */
 interface ChannelAgg {
@@ -178,6 +209,7 @@ interface ChannelAgg {
   cacheRead: number | null  // USD per MTokens
   cacheWrite: number | null // USD per MTokens
   perRequest: number | null // USD per request / image / second
+  tiers: PriceTier[]        // video resolution tiers, lowest per tier
 }
 
 interface ModelPricing {
@@ -235,6 +267,57 @@ const minNum = (a: number | null, b: number | null): number | null => {
   return Math.min(a, b)
 }
 
+interface RawPricingInterval {
+  tier_label?: string | null
+  input_price?: number | null
+  output_price?: number | null
+  per_request_price?: number | null
+  per_request_input_price?: number | null
+  per_request_output_price?: number | null
+}
+
+const normalizeTierLabel = (label: string | null | undefined): string =>
+  String(label ?? '').trim().toLowerCase()
+
+// 视频档位输出单价：优先 per_request_output_price，回退旧 per_request_price。
+const tierOutputPrice = (iv: RawPricingInterval): number | null =>
+  iv.per_request_output_price ?? iv.per_request_price ?? iv.output_price ?? null
+
+/**
+ * Normalize + merge tiered unit prices across channels (lowest price per tier).
+ * Video tiers: per_request_input_price = input per second, per_request_output_price
+ * = output per second. Tier labels are lowercased so "2K" and "2k" collapse into one
+ * row; tiers with no usable price (e.g. multiplier-only entries) are skipped.
+ */
+const mergePriceTiers = (into: PriceTier[], add: RawPricingInterval[] | undefined | null): PriceTier[] => {
+  if (!add || add.length === 0) return into
+  const out = into.map(t => ({ ...t }))
+  for (const iv of add) {
+    // Keep the original label casing for display ("2K"), dedupe with a normalized key.
+    const rawLabel = String(iv.tier_label ?? '').trim()
+    const key = normalizeTierLabel(rawLabel)
+    if (!key) continue
+    const input = iv.per_request_input_price ?? null
+    const output = tierOutputPrice(iv)
+    if (input === null && output === null) continue
+    const found = out.find(t => normalizeTierLabel(t.label) === key)
+    if (found) {
+      found.input = minNum(found.input, input)
+      found.output = minNum(found.output, output)
+    } else {
+      out.push({ label: rawLabel, input, output })
+    }
+  }
+  // Higher resolution tiers first: 4k > 2k > 1080p > 768p > 720p > 480p; unknown labels last.
+  const order = ['4k', '2k', '1080p', '768p', '720p', '480p']
+  const rank = (label: string) => {
+    const i = order.indexOf(normalizeTierLabel(label))
+    return i === -1 ? order.length : i
+  }
+  out.sort((a, b) => rank(a.label) - rank(b.label))
+  return out
+}
+
 // Fetch every concrete model configured in channel pricing. The model list is
 // derived entirely from real channel configuration — never hardcoded here.
 // Each entry contributes its normalized name + platform + billing mode; pricing
@@ -258,18 +341,22 @@ const fetchChannelPrices = async () => {
           mode: 'token', platform: entry.platform, input, output, perRequest: null,
           cacheRead: entry.cache_read_price != null ? perTokenToMTok(entry.cache_read_price) : null,
           cacheWrite: entry.cache_write_price != null ? perTokenToMTok(entry.cache_write_price) : null,
+          tiers: [],
         }
       }
-      // per_request / image / video: unit price stored in per_request_price
-      let perRequest = entry.per_request_price
+      // per_request / image / video: unit price stored in per_request_price or the
+      // split per_request_output_price column; video mode additionally exposes
+      // resolution tiers in intervals (per_request_input_price / per_request_output_price).
+      let perRequest = entry.per_request_price ?? entry.per_request_output_price ?? null
       if (perRequest == null && entry.intervals && entry.intervals.length > 0) {
         const vals = entry.intervals
-          .map(iv => iv.per_request_price)
+          .map(iv => iv.per_request_output_price ?? iv.per_request_price)
           .filter((v): v is number => v != null && v > 0)
         if (vals.length > 0) perRequest = Math.min(...vals)
       }
-      if (perRequest == null) return null
-      return { mode: entry.billing_mode, platform: entry.platform, input: null, output: null, cacheRead: null, cacheWrite: null, perRequest }
+      const tiers = entry.billing_mode === 'video' ? mergePriceTiers([], entry.intervals) : []
+      if (perRequest == null && tiers.length === 0) return null
+      return { mode: entry.billing_mode, platform: entry.platform, input: null, output: null, cacheRead: null, cacheWrite: null, perRequest, tiers }
     }
 
     const mergeAgg = (cur: ChannelAgg, next: ChannelAgg): ChannelAgg => ({
@@ -280,6 +367,10 @@ const fetchChannelPrices = async () => {
       cacheRead: minNum(cur.cacheRead, next.cacheRead),
       cacheWrite: minNum(cur.cacheWrite, next.cacheWrite),
       perRequest: minNum(cur.perRequest, next.perRequest),
+      tiers: mergePriceTiers(
+        cur.tiers,
+        next.tiers.map(t => ({ tier_label: t.label, per_request_input_price: t.input, per_request_output_price: t.output })),
+      ),
     })
 
     for (const ch of items) {
@@ -345,6 +436,9 @@ interface PublicChannelPricing {
   cache_read_price?: number | null
   cache_write_price?: number | null
   per_request_price?: number | null
+  per_request_input_price?: number | null
+  per_request_output_price?: number | null
+  intervals?: RawPricingInterval[] | null
 }
 
 // 公开渠道展示价：后端直接聚合渠道配置，不给普通用户暴露 admin 渠道接口。
@@ -363,13 +457,16 @@ const fetchPublicChannelPricing = async () => {
       const output = p.output_price != null ? perTokenToMTok(p.output_price) : null
       const cacheRead = p.cache_read_price != null ? perTokenToMTok(p.cache_read_price) : null
       const cacheWrite = p.cache_write_price != null ? perTokenToMTok(p.cache_write_price) : null
-      // per_request_price 是每请求/每图/每秒的单价，不是 per-token，原样使用
-      const perRequest = p.per_request_price != null ? p.per_request_price : null
-      if (input === null && output === null && perRequest === null) continue
+      // per_request_price 是每请求/每图/每秒的单价，不是 per-token，原样使用；
+      // 拆分定价后输出单价落在 per_request_output_price。
+      const perRequest = p.per_request_price ?? p.per_request_output_price ?? null
+      // 公开接口也带 video 分辨率档（intervals），档位价与 admin 口径一致。
+      const tiers = (p.billing_mode || 'token') === 'video' ? mergePriceTiers([], p.intervals) : []
+      if (input === null && output === null && perRequest === null && tiers.length === 0) continue
       agg[name.toLowerCase()] = {
         mode: p.billing_mode || 'token',
         platform: p.platform || '',
-        input, output, cacheRead, cacheWrite, perRequest,
+        input, output, cacheRead, cacheWrite, perRequest, tiers,
       }
     }
     publicChannelPrices.value = agg
@@ -396,6 +493,10 @@ const getChannelAgg = (modelName: string): ChannelAgg | null => {
     cacheRead: minNum(acc.cacheRead, cur.cacheRead),
     cacheWrite: minNum(acc.cacheWrite, cur.cacheWrite),
     perRequest: minNum(acc.perRequest, cur.perRequest),
+    tiers: mergePriceTiers(
+      acc.tiers,
+      cur.tiers.map(t => ({ tier_label: t.label, per_request_input_price: t.input, per_request_output_price: t.output })),
+    ),
   }))
 }
 
@@ -406,7 +507,7 @@ const buildPriceView = (agg: ChannelAgg): ChannelPriceView => {
     return { kind: 'token', input: agg.input, output: agg.output, rate }
   }
   if (agg.mode === 'image') return { kind: 'image', price: agg.perRequest }
-  if (agg.mode === 'video') return { kind: 'video', price: agg.perRequest }
+  if (agg.mode === 'video') return { kind: 'video', price: agg.perRequest, tiers: agg.tiers }
   return { kind: 'per_request', price: agg.perRequest }
 }
 
@@ -435,6 +536,11 @@ const formatPrice = (price: number | null | undefined): string => {
 const formatUnitPrice = (price: number | null | undefined): string => {
   if (price === null || price === undefined) return '-'
   return String(parseFloat(price.toPrecision(4)))
+}
+
+const formatPerSecond = (price: number | null | undefined): string => {
+  if (price === null || price === undefined) return '-'
+  return `${moneySymbol.value}${parseFloat(price.toPrecision(4))}`
 }
 
 const unitLabel = (kind: 'per_request' | 'image' | 'video'): string => {

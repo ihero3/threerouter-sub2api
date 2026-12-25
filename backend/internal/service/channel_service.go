@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -603,6 +604,99 @@ type PublicModelPricing struct {
 	PerRequestPrice       *float64    `json:"per_request_price"`
 	PerRequestInputPrice  *float64    `json:"per_request_input_price"`
 	PerRequestOutputPrice *float64    `json:"per_request_output_price"`
+	// Intervals 是按分辨率 / 上下文档位配置的区间价（video/image/per_request 模式用
+	// tier_label 区分档位：video 模式里 per_request_input_price 是输入参考图/输入视频每秒价、
+	// per_request_output_price 是输出视频每秒价）。展示视频档位价需要它，按 tier_label 聚合取最低价。
+	Intervals []PublicModelPricingInterval `json:"intervals,omitempty"`
+}
+
+// PublicModelPricingInterval 是公开展示用的一条区间价（只保留展示所需字段）。
+type PublicModelPricingInterval struct {
+	MinTokens             int      `json:"min_tokens"`
+	MaxTokens             *int     `json:"max_tokens"`
+	TierLabel             string   `json:"tier_label,omitempty"`
+	InputPrice            *float64 `json:"input_price"`
+	OutputPrice           *float64 `json:"output_price"`
+	PerRequestPrice       *float64 `json:"per_request_price"`
+	PerRequestInputPrice  *float64 `json:"per_request_input_price"`
+	PerRequestOutputPrice *float64 `json:"per_request_output_price"`
+	SortOrder             int      `json:"sort_order,omitempty"`
+}
+
+// AppendPublicModelPricingIntervals 直接就地合并：先规范化每条的 tier_label（去空格、小写，
+// 让 "2K" 与 "2k" 归为同一档），再按档位聚合取最低价。这样新模型第一次写入 result 时
+// 也带规范化后的标签，不会留下未聚合的大小写重复档。
+func AppendPublicModelPricingIntervals(cur, next []PublicModelPricingInterval) []PublicModelPricingInterval {
+	if len(next) == 0 {
+		return cur
+	}
+	out := append([]PublicModelPricingInterval(nil), cur...)
+	for _, raw := range next {
+		iv := raw
+		iv.TierLabel = normalizePublicTierLabel(iv.TierLabel)
+		idx := -1
+		for i := range out {
+			if publicPricingIntervalKey(out[i]) == publicPricingIntervalKey(iv) {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			out = append(out, iv)
+			continue
+		}
+		merged := out[idx]
+		merged.InputPrice = publicMinPtr(merged.InputPrice, iv.InputPrice)
+		merged.OutputPrice = publicMinPtr(merged.OutputPrice, iv.OutputPrice)
+		merged.PerRequestPrice = publicMinPtr(merged.PerRequestPrice, iv.PerRequestPrice)
+		merged.PerRequestInputPrice = publicMinPtr(merged.PerRequestInputPrice, iv.PerRequestInputPrice)
+		merged.PerRequestOutputPrice = publicMinPtr(merged.PerRequestOutputPrice, iv.PerRequestOutputPrice)
+		if merged.TierLabel == "" {
+			merged.TierLabel = iv.TierLabel
+		}
+		out[idx] = merged
+	}
+	return out
+}
+
+// normalizePublicTierLabel 展示/聚合用的档位规范名：小写去空格（与计费侧
+// tier_label 精确匹配口径一致，但展示不区分 "2K"/"2k" 写法）。
+func normalizePublicTierLabel(label string) string {
+	return strings.ToLower(strings.TrimSpace(label))
+}
+
+// publicPricingIntervalKey 生成区间聚合键：优先 tier_label，其次上下文 token 区间。
+func publicPricingIntervalKey(iv PublicModelPricingInterval) string {
+	if iv.TierLabel != "" {
+		return "tier:" + iv.TierLabel
+	}
+	max := int64(-1)
+	if iv.MaxTokens != nil {
+		max = int64(*iv.MaxTokens)
+	}
+	return "ctx:" + strconv.Itoa(iv.MinTokens) + ":" + strconv.FormatInt(max, 10)
+}
+
+// publicMinPtr 两个可空价格取最低（nil 不参与比较）。
+func publicMinPtr(a, b *float64) *float64 {
+	if a == nil {
+		return publicCopyPtr(b)
+	}
+	if b == nil {
+		return publicCopyPtr(a)
+	}
+	if *b < *a {
+		return publicCopyPtr(b)
+	}
+	return publicCopyPtr(a)
+}
+
+func publicCopyPtr(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	return &c
 }
 
 // AggregatePublicModelPricing 聚合所有启用渠道的模型定价，按模型名取最低价。
@@ -651,6 +745,7 @@ func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPri
 				if name == "" || strings.HasSuffix(name, "*") {
 					continue
 				}
+				intervals := publicPricingIntervalsFrom(pricing.Intervals)
 				cur, exists := result[name]
 				if !exists {
 					result[name] = PublicModelPricing{
@@ -663,6 +758,7 @@ func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPri
 						PerRequestPrice:       lower(pricing.PerRequestPrice),
 						PerRequestInputPrice:  lower(pricing.PerRequestInputPrice),
 						PerRequestOutputPrice: lower(pricing.PerRequestOutputPrice),
+						Intervals:             AppendPublicModelPricingIntervals(nil, intervals),
 					}
 					continue
 				}
@@ -673,11 +769,42 @@ func (s *ChannelService) AggregatePublicModelPricing() map[string]PublicModelPri
 				cur.PerRequestPrice = minPtr(cur.PerRequestPrice, pricing.PerRequestPrice)
 				cur.PerRequestInputPrice = minPtr(cur.PerRequestInputPrice, pricing.PerRequestInputPrice)
 				cur.PerRequestOutputPrice = minPtr(cur.PerRequestOutputPrice, pricing.PerRequestOutputPrice)
+				cur.Intervals = AppendPublicModelPricingIntervals(cur.Intervals, intervals)
 				result[name] = cur
 			}
 		}
 	}
 	return result
+}
+
+// publicPricingIntervalsFrom 把渠道区间价转换为公开展示形态（只保留价格相关字段）。
+// 没有任何价格字段的区间（纯倍率配置）不进公开结果，避免把无意义档位露给前端。
+func publicPricingIntervalsFrom(src []PricingInterval) []PublicModelPricingInterval {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]PublicModelPricingInterval, 0, len(src))
+	for _, iv := range src {
+		if iv.InputPrice == nil && iv.OutputPrice == nil && iv.PerRequestPrice == nil &&
+			iv.PerRequestInputPrice == nil && iv.PerRequestOutputPrice == nil {
+			continue
+		}
+		out = append(out, PublicModelPricingInterval{
+			MinTokens:             iv.MinTokens,
+			MaxTokens:             iv.MaxTokens,
+			TierLabel:             iv.TierLabel,
+			InputPrice:            publicCopyPtr(iv.InputPrice),
+			OutputPrice:           publicCopyPtr(iv.OutputPrice),
+			PerRequestPrice:       publicCopyPtr(iv.PerRequestPrice),
+			PerRequestInputPrice:  publicCopyPtr(iv.PerRequestInputPrice),
+			PerRequestOutputPrice: publicCopyPtr(iv.PerRequestOutputPrice),
+			SortOrder:             iv.SortOrder,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // ResolveChannelMapping 解析渠道级模型映射（热路径 O(1)）

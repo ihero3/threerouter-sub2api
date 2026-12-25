@@ -42,6 +42,16 @@ func TestCountInputImagesFromJSON(t *testing.T) {
 			want: 2,
 		},
 		{
+			name: "video media array counts only image assets",
+			body: `{"prompt":"animate","media":[{"type":"first_frame","url":"https://example.com/f.png"},{"type":"reference_video","url":"https://example.com/v.mp4"},{"type":"reference_audio","url":"https://example.com/a.mp3"},{"type":"reference_image","url":"https://example.com/r.png"}]}`,
+			want: 2,
+		},
+		{
+			name: "video image_urls array",
+			body: `{"prompt":"animate","image_urls":["https://example.com/a.png","https://example.com/b.png"]}`,
+			want: 2,
+		},
+		{
 			name: "capped at maxBillableInputImages",
 			body: `{"images":["` + strings.Join(repeatStrings("x", maxBillableInputImages+10), `","`) + `"]}`,
 			want: maxBillableInputImages,

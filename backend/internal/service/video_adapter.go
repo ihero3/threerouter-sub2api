@@ -106,6 +106,8 @@ func IsKnownVideoVendorModel(model string) bool {
 	// 注意：wanx 是阿里通义万相的**图像**系列（wanx2.1、wanx2.0-t2i-turbo…），
 	// 不能因为都以 "wan" 开头就跟 wan2/wan3 视频系列混在一起。含 wanx 的模型
 	// 由图片规则先行命中；这里若也收录，会把生图请求送进视频链路。
+	case strings.HasPrefix(m, "happywan"):
+		return true
 	case strings.HasPrefix(m, "wan") &&
 		(strings.Contains(m, "video") ||
 			strings.Contains(m, "t2v") || strings.Contains(m, "i2v") ||

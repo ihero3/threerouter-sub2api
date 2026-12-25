@@ -59,10 +59,12 @@ export default {
     addBalanceWithCode: '使用兑换码充值',
     dailyCredit: {
       title: '今日推广赠送',
-      available: '可领取 ${amount}',
-      claimed: '已领取，剩余 ${amount}',
+      available: '可领取 {amount}',
+      claimed: '已领取，剩余 {amount}',
       claimedAt: '领取时间：{time}',
       expires: '当日未用完将在 {date} 结束后过期',
+      expiresUs: '当日未用完将在 {datetime} 结束后过期（美西时间 America/Los_Angeles）',
+      dailyResetHint: '每日赠送按美西时间（America/Los_Angeles）发放与过期，当前美西时间 {now}。',
       claim: '立即领取',
       claiming: '领取中…',
       claimSuccess: '今日赠送金额已领取',
@@ -313,7 +315,7 @@ export default {
     reset: '重置',
     resetQuotaUsed: '将已用额度重置为 0',
     resetQuotaTitle: '确认重置额度',
-    resetQuotaConfirmMessage: '确定要将密钥 "{name}" 的已用额度（${used}）重置为 0 吗？此操作不可撤销。',
+    resetQuotaConfirmMessage: '确定要将密钥 "{name}" 的已用额度（{used}）重置为 0 吗？此操作不可撤销。',
     quotaResetSuccess: '额度重置成功',
     failedToResetQuota: '重置额度失败',
     rateLimitColumn: '速率限制',
@@ -525,10 +527,11 @@ export default {
       cumulativeRemaining: '还可赠送 {tokens}',
       cumulativeExhausted: '赠送额度已达上限，充值后可继续赠送',
       cumulativeUncapped: '未按充值额封顶，每小时额度内不限总量',
-      rechargedAmount: '累计充值 ${amount}'
+      rechargedAmount: '累计充值 {amount}'
     },
     dailyBonus: {
       title: '每日赠送',
+      dailyGrantUsNote: '每日赠送按美西时间（America/Los_Angeles）发放与过期。',
       statusClaimed: '已领取',
       statusNotClaimed: '未领取',
       summaryHint: '每日赠送金额优先于账户余额扣除，当日未用完的部分随运营日结束作废。',

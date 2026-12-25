@@ -463,6 +463,8 @@ export default {
         approx: '大约',
         perImage: '每张',
         perSecond: '每秒',
+        second: '秒',
+        notConfigured: '未配置',
         discount: '{percent}% 折扣'
       },
       categories: {

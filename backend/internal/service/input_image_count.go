@@ -33,8 +33,23 @@ func CountInputImagesFromMap(body map[string]any) int {
 		return 0
 	}
 	count := 0
-	for _, key := range []string{"image", "images", "input_images", "image_url", "first_frame", "last_frame"} {
+	for _, key := range []string{"image", "images", "input_images", "image_url", "image_urls", "first_frame", "last_frame"} {
 		count += countImageValue(body[key])
+	}
+	// 视频官方多模态素材列表：只统计图片类素材（首帧 / 尾帧 / 参考图），
+	// reference_video / reference_audio 不算输入图。
+	if media, ok := body["media"].([]any); ok {
+		for _, raw := range media {
+			obj, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			mediaType, _ := obj["type"].(string)
+			switch strings.ToLower(strings.TrimSpace(mediaType)) {
+			case "first_frame", "last_frame", "reference_image":
+				count++
+			}
+		}
 	}
 	// OpenAI chat/responses：messages[].content / input[].content 中的 image_url 分片。
 	for _, key := range []string{"messages", "input"} {

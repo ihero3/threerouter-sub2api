@@ -60,6 +60,7 @@ const messages: Record<string, string> = {
   'usage.tabs.bonus': 'Daily Bonus',
   'usage.dailyBonus.title': 'Today’s Bonus',
   'usage.dailyBonus.summaryHint': 'Daily bonus hint',
+  'usage.dailyBonus.dailyGrantUsNote': 'Daily bonus is granted and expires by US Pacific Time (America/Los_Angeles).',
   'usage.dailyBonus.grantDate': 'Bonus day {date}',
   'usage.dailyBonus.statusClaimed': 'Claimed',
   'usage.dailyBonus.statusNotClaimed': 'Not claimed yet',

@@ -36,6 +36,8 @@ export interface UserPricingInterval {
   cache_write_multiplier?: number | null
   cache_read_multiplier?: number | null
   per_request_price: number | null
+  per_request_input_price?: number | null
+  per_request_output_price?: number | null
 }
 
 export interface UserSupportedModelPricing {
@@ -49,6 +51,8 @@ export interface UserSupportedModelPricing {
   image_input_price: number | null
   image_output_price: number | null
   per_request_price: number | null
+  per_request_input_price?: number | null
+  per_request_output_price?: number | null
   intervals: UserPricingInterval[]
 }
 

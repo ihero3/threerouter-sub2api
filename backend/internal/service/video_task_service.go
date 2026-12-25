@@ -224,7 +224,7 @@ func (s *VideoTaskService) CreateTask(c *gin.Context, groupID *int64, userID int
 				DurationSec:   record.DurationSec,
 			})
 			// 创建时上游真实时长未知（0），用用户请求时长预估，避免一律按默认 8 秒预扣。
-		} else if cost, costErr := estimateVideoTaskCost(ctx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, len(req.ImageRefURLs)); costErr == nil && cost > 0 {
+		} else if cost, costErr := estimateVideoTaskCost(ctx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, CountInputImagesFromMap(requestBody)); costErr == nil && cost > 0 {
 			reserved, qErr := reserveAndTrackQuota(s.apiKeyService, ctx, apiKeyID, cost)
 			if qErr != nil {
 				s.logger.Warn("video_task_service: reserve quota used failed",

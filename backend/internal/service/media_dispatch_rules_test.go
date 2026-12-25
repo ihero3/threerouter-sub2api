@@ -17,8 +17,10 @@ func TestDispatchModelCapability_VendorFamilies(t *testing.T) {
 		model string
 		want  ModelCapability
 	}{
-		// 视频：阿里 wan2/wan3 系列（t2v / i2v / *-video）
+		// 视频：阿里 wan2/wan3/happywan 系列（t2v / i2v / *-video）
 		{"wan3.0-video", ModelCapabilityVideo},
+		{"happywan", ModelCapabilityVideo},
+		{"happywan-prime", ModelCapabilityVideo},
 		{"wan2.2-t2v-plus", ModelCapabilityVideo},
 		{"wan2.1-i2v", ModelCapabilityVideo},
 		{"seedance-1.0-pro", ModelCapabilityVideo},
@@ -104,7 +106,7 @@ func TestNewModelVersionsCoveredByWildcard(t *testing.T) {
 // 否则同一个模型在统一入口和媒体端点会走不同链路。
 func TestDispatchAgreesWithMediaKindForKnownModels(t *testing.T) {
 	known := []string{
-		"wan3.0-video", "wan2.2-t2v-plus", "wan2.1-i2v", "seedance-1.0-pro",
+		"wan3.0-video", "happywan", "happywan-prime", "wan2.2-t2v-plus", "wan2.1-i2v", "seedance-1.0-pro",
 		"minimax-hailuo-02", "minimax-h3", "minimax-video-01", "grok-imagine-video",
 		"qwen-image-3.0", "qwen-image-3.0-pro", "minimax-image-01", "minimax-image-02",
 		"wanx2.1", "doubao-seedream-4.0", "gpt-image-1", "dall-e-3",

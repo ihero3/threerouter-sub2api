@@ -54,13 +54,19 @@ func ParseSeedanceRequest(body []byte) (GrokMediaRequestInfo, error) {
 	return info, nil
 }
 
+const seedanceTaskPath = "/contents/generations/tasks"
+
 func buildSeedanceURL(base string, endpoint GrokMediaEndpoint, taskID string) (string, error) {
 	base = strings.TrimRight(base, "/")
-	// Accept an origin, a proxy prefix, or the full Ark API base.
-	if !strings.HasSuffix(base, "/api/v3") && !strings.HasSuffix(base, "/v3") {
+	// base_url 可以直接填完整的任务端点（如 ZeroCut 的
+	// https://api.zerocut.cn/contents/generations/tasks）：此时不再补 /api/v3 前缀。
+	if strings.HasSuffix(base, seedanceTaskPath) {
+		base = strings.TrimSuffix(base, seedanceTaskPath)
+	} else if !strings.HasSuffix(base, "/api/v3") && !strings.HasSuffix(base, "/v3") {
+		// Accept an origin, a proxy prefix, or the full Ark API base.
 		base += "/api/v3"
 	}
-	base += "/contents/generations/tasks"
+	base += seedanceTaskPath
 	if endpoint != SeedanceEndpointCreate {
 		if err := validateUpstreamPathSegment("Seedance task ID", taskID); err != nil || strings.TrimSpace(taskID) == "" {
 			return "", fmt.Errorf("invalid Seedance task ID")
