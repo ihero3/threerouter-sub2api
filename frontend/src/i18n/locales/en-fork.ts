@@ -407,8 +407,7 @@ export default {
     new: {
       title: 'Submit Ticket',
       description: 'Submit a ticket for account, billing, API, model, or channel issues.',
-      loggedHint: 'You are signed in. This ticket will be linked to your account.',
-      guestHint: 'You are not signed in. Please leave a valid contact method.'
+      loggedHint: 'You are signed in. This ticket will be linked to your account.'
     },
     my: {
       title: 'My Tickets',

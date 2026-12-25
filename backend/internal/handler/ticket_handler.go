@@ -42,13 +42,14 @@ func (h *TicketHandler) Create(c *gin.Context) {
 		return
 	}
 
-	var userID *int64
-	if subject, ok := middleware2.GetAuthSubjectFromContext(c); ok && subject.UserID > 0 {
-		userID = &subject.UserID
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "User not found in context")
+		return
 	}
 
 	created, err := h.ticketService.Create(c.Request.Context(), &service.CreateTicketInput{
-		UserID:   userID,
+		UserID:   &subject.UserID,
 		Contact:  req.Contact,
 		Title:    req.Title,
 		Category: req.Category,

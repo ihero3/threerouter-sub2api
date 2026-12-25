@@ -306,7 +306,7 @@ const routes: RouteRecordRaw[] = [
     name: 'TicketNew',
     component: () => import('@/views/support/TicketNewView.vue'),
     meta: {
-      requiresAuth: false,
+      requiresAuth: true,
       title: 'Submit Ticket',
       titleKey: 'tickets.new.title'
     }

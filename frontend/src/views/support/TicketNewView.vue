@@ -40,7 +40,7 @@
 
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p class="text-xs text-gray-500 dark:text-dark-400">
-            {{ authStore.isAuthenticated ? t('tickets.new.loggedHint') : t('tickets.new.guestHint') }}
+            {{ t('tickets.new.loggedHint') }}
           </p>
           <button class="btn btn-primary" type="submit" :disabled="submitting">
             <Icon v-if="submitting" name="refresh" size="sm" class="animate-spin" />
@@ -83,13 +83,9 @@ const form = reactive({
 async function submitTicket() {
   submitting.value = true
   try {
-    const ticket = await ticketsAPI.create({ ...form }, authStore.isAuthenticated)
+    const ticket = await ticketsAPI.create({ ...form })
     appStore.showSuccess(t('tickets.messages.created'))
-    if (authStore.isAuthenticated) {
-      await router.push(`/support/tickets/${ticket.id}`)
-    } else {
-      await router.push('/home')
-    }
+    await router.push(`/support/tickets/${ticket.id}`)
   } catch (error) {
     appStore.showError(extractApiErrorMessage(error, t('tickets.messages.createFailed')))
   } finally {

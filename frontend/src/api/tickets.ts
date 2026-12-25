@@ -7,9 +7,8 @@ import type {
   TicketMessage
 } from '@/types'
 
-export async function create(request: CreateTicketRequest, authenticated: boolean): Promise<Ticket> {
-  const path = authenticated ? '/tickets' : '/public/tickets'
-  const { data } = await apiClient.post<Ticket>(path, request)
+export async function create(request: CreateTicketRequest): Promise<Ticket> {
+  const { data } = await apiClient.post<Ticket>('/tickets', request)
   return data
 }
 

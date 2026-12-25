@@ -18,12 +18,6 @@ func RegisterUserRoutes(
 	panelRateLimiter *middleware.PanelRateLimiter,
 	teamMemberRepo service.TeamMemberRepository,
 ) {
-	// 游客工单提交
-	publicTickets := v1.Group("/public/tickets")
-	{
-		publicTickets.POST("", h.Ticket.Create)
-	}
-
 	// 公开博客（游客可访问，仅展示已发布内容）
 	publicBlogs := v1.Group("/public/blogs")
 	{

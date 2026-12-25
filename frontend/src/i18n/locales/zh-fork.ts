@@ -408,8 +408,7 @@ export default {
     new: {
       title: '提交工单',
       description: '遇到账号、计费、API 或模型问题时，可以在这里提交工单。',
-      loggedHint: '当前已登录，工单会自动关联到你的账号。',
-      guestHint: '你当前未登录，请务必留下有效联系方式。'
+      loggedHint: '当前已登录，工单会自动关联到你的账号。'
     },
     my: {
       title: '我的工单',
