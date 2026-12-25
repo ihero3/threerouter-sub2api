@@ -12,8 +12,8 @@ import (
 // 版本号同步递增，否则旧缓存（无 risk_level / register_ip）会被当成新快照
 // 直接命中，闸门静默失效。
 func TestAPIKeyAuthSnapshotVersionIsBumpedForRiskLevel(t *testing.T) {
-	if apiKeyAuthSnapshotVersion != 27 {
-		t.Fatalf("apiKeyAuthSnapshotVersion = %d, want 27 (new-user first-use IP guard)", apiKeyAuthSnapshotVersion)
+	if apiKeyAuthSnapshotVersion != 28 {
+		t.Fatalf("apiKeyAuthSnapshotVersion = %d, want 28 (group audio_price_per_sec in auth snapshot; v27 new-user first-use IP guard)", apiKeyAuthSnapshotVersion)
 	}
 }
 

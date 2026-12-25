@@ -1293,6 +1293,7 @@ export default {
         audioRealtimePerMin: 'Realtime price per minute (USD)',
         audioTtsPerMillionChars: 'TTS price per million chars (USD)',
         audioSttPerHour: 'STT price per hour (USD)',
+        audioSttPerHourHint: 'When set, /v1/audio/transcriptions and /v1/audio/translations bill by hour; leave empty to fall back to per-second (if configured) or per-minute.',
         audioPricePerSec: 'Audio generation price per second (USD)',
         pricePlaceholder: 'optional'
       },

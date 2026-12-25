@@ -45,6 +45,12 @@ type mediaAudioBillingInput struct {
 	// BilledChars 按字符计费的音频（DeepSeek TTS）的计费字符数。
 	// >0 时改用「每百万字符」价，忽略时长；0 表示沿用按秒/按分钟口径。
 	BilledChars int
+	// IsTranscription 标记本任务来自 /audio/transcriptions|translations（语音转文本 STT）。
+	// true 时改用 calculateAudioTranscriptionCostBreakdown：配了分组 STT 每小时价
+	// （audio_stt_price_per_hour）则按小时计费，否则回退按秒/按分钟。
+	// 仅 transcription 链路会置 true；/audio/speech 与 /v1/media 的音频合成保持 false，
+	// 避免被 STT 每小时价改变账单。
+	IsTranscription bool
 	// Meta 创建阶段采集的明细元数据，语义同 mediaImageBillingInput.Meta。
 	Meta *mediaUsageMeta
 }
@@ -115,6 +121,73 @@ func calculateAudioTaskCostBreakdown(
 	return cost, baseMultiplier
 }
 
+// calculateAudioTranscriptionCostBreakdown 语音转文本（STT）转写端点的计费算价。
+// 仅用于 /audio/transcriptions 与 /audio/translations（mediaAudioBillingInput.IsTranscription=true）。
+//
+// 为什么独立于 calculateAudioTaskCostBreakdown：
+//   - /v1/audio/speech 是「文本合成音频」的生成链路（含 MiniMax/Qwen/DeepSeek TTS），
+//     它按字符或按秒/按分钟计费，绝不能因为分组配了「STT 每小时价」就被改走
+//     TTS 的 char 价或 STT 的 hour 价——那会静默改变现有音频合成账单。
+//   - 同步 /v1/audio/transcriptions|translations 是独立能力：按分组配置的
+//     audio_stt_price_per_hour（"stt" 模式）按小时计费；未配置时回退到既有的
+//     每秒/每分钟口径，保证旧账不改。
+//
+// 因此新增本函数专用于 STT，不去改 calculateAudioTaskCostBreakdown 的分支。
+func calculateAudioTranscriptionCostBreakdown(
+	ctx context.Context,
+	billingService *BillingService,
+	gw *OpenAIGatewayService,
+	apiKey *APIKey,
+	actualSec int,
+) (*CostBreakdown, float64) {
+	if billingService == nil || apiKey == nil {
+		return nil, 0
+	}
+	baseMultiplier := apiKey.Group.RateMultiplier
+	if gw != nil && apiKey.GroupID != nil {
+		baseMultiplier = gw.ResolveUserGroupRateMultiplier(ctx, apiKey.UserID, *apiKey.GroupID, apiKey.Group.RateMultiplier)
+	}
+	audioCfg := groupAudioPriceConfigFromAPIKey(apiKey)
+
+	// 脏数据（<=0 或超过 1 小时，典型是上游把毫秒当秒返回）视为时长缺失：
+	// 不按 0 秒/8 秒默认值乱收费，也不按脏数据多收。
+	audioSecs := sanitizeVideoBillingDuration(actualSec)
+
+	// 1) 配了分组「STT 每小时价」→ 按小时（与 Grok Voice /v1/stt 同一口径）。
+	if audioCfg != nil && audioCfg.STTPerHour != nil {
+		hours := float64(audioSecs) / 3600.0
+		cost := &CostBreakdown{}
+		if hours > 0 {
+			if computed := billingService.CalculateAudioCost("stt", hours, audioCfg, baseMultiplier); computed != nil {
+				cost = computed
+			}
+		}
+		cost.BillingMode = string(BillingModePerRequest)
+		return cost, baseMultiplier
+	}
+
+	// 2) 未配 STT 每小时价 → 沿用既有口径：每秒价优先，否则按分钟。
+	var cost *CostBreakdown
+	if audioCfg != nil && audioCfg.PerSec != nil {
+		secs := audioSecs
+		if secs <= 0 {
+			secs = 1
+		}
+		cost = billingService.CalculateAudioCost("media_audio", float64(secs), audioCfg, baseMultiplier)
+	} else {
+		mins := float64(audioSecs) / 60.0
+		if mins <= 0 {
+			mins = 1.0 / 60.0
+		}
+		cost = billingService.CalculateAudioCost("realtime", mins, audioCfg, baseMultiplier)
+	}
+	if cost == nil {
+		cost = &CostBreakdown{}
+	}
+	cost.BillingMode = string(BillingModePerRequest)
+	return cost, baseMultiplier
+}
+
 // settleMediaAudioTaskSuccess 音频任务成功终态结算：
 //  1. 算实际费用 → usage_logs → applyUsageBilling 原子扣费
 //  2. 扣费成功后退还创建时的预扣（Key 配额净效果 = ActualCost）
@@ -146,7 +219,13 @@ func settleMediaAudioTaskSuccess(ctx context.Context, deps *videoTaskBillingDeps
 		return 0
 	}
 
-	cost, multiplier := calculateAudioTaskCostBreakdown(ctx, deps.billingService, gw, apiKey, in.Model, in.DurationSec, in.RequestedDurationSec, in.BilledChars)
+	var cost *CostBreakdown
+	var multiplier float64
+	if in.IsTranscription {
+		cost, multiplier = calculateAudioTranscriptionCostBreakdown(ctx, deps.billingService, gw, apiKey, in.DurationSec)
+	} else {
+		cost, multiplier = calculateAudioTaskCostBreakdown(ctx, deps.billingService, gw, apiKey, in.Model, in.DurationSec, in.RequestedDurationSec, in.BilledChars)
+	}
 	if cost == nil {
 		// 同图片链路：算不出费用也必须留下可见的 0 费用行，
 		// 不能让一次成功的音频合成在用量记录里无痕消失。

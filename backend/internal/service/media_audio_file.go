@@ -144,8 +144,11 @@ func (s *MediaTaskService) ResolveAudioTranscriptionResult(c *gin.Context, ctx c
 // SettleAudioTranscription 成功后为 /audio/transcriptions、/audio/translations 结算。
 //
 // 这两条端点此前完全不扣费（只转发上游），等价于「语音接口免费」；把它纳入
-// 与 /v1/audio/speech 相同的音频计费口径，保证同一个 Key 调用语音能力时
-// 有据可查、按量扣费。
+// 音频计费口径，保证同一个 Key 调用语音能力时有据可查、按量扣费。
+//
+// 计费口径：分组配了 audio_stt_price_per_hour（STT 每小时价）时按小时计费
+// （与 Grok Voice /v1/stt 一致）；未配时回退既有口径：每秒价优先，否则按分钟。
+// 见 calculateAudioTranscriptionCostBreakdown。
 //
 // 幂等键按 (用户 + 端点 + 模型 + 音频内容摘要 + 关键参数) 派生：
 // 客户端因网络抖动重放同一请求时，usage_logs 的 request_id 相同，
@@ -173,6 +176,8 @@ func (s *MediaTaskService) SettleAudioTranscription(
 		UpstreamModel:        upstreamModel,
 		DurationSec:          durationSec,
 		RequestedDurationSec: durationSec,
+		// 这是 token 的转写端点（语音转文本）：配了分组 STT 每小时价时按小时计费。
+		IsTranscription: true,
 	}
 	return settleMediaAudioTaskSuccess(ctx, s.billingDeps(), in)
 }
@@ -199,6 +204,7 @@ func (s *MediaTaskService) WriteAudioTranscriptionFailureLog(
 		UpstreamModel:        publicModel,
 		DurationSec:          durationSec,
 		RequestedDurationSec: durationSec,
+		IsTranscription:      true,
 	}
 	writeMediaAudioZeroCostUsageLog(ctx, s.billingDeps(), in, nil, time.Now())
 }

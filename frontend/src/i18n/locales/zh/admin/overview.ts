@@ -1290,6 +1290,7 @@ export default {
         audioRealtimePerMin: 'Realtime 每分钟价格（USD）',
         audioTtsPerMillionChars: 'TTS 每百万字符价格（USD）',
         audioSttPerHour: 'STT 每小时价格（USD）',
+        audioSttPerHourHint: '配置后 /v1/audio/transcriptions 与 /v1/audio/translations 按小时计费；留空回退按秒（若已配每秒价）或按分钟。',
         audioPricePerSec: '音频生成每秒价格（USD）',
         pricePlaceholder: '可选'
       },

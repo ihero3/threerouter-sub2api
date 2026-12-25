@@ -96,6 +96,10 @@ type APIKeyAuthGroupSnapshot struct {
 	AudioRealtimePricePerMin        *float64                      `json:"audio_realtime_price_per_min,omitempty"`
 	AudioTTSPricePerMillionChars    *float64                      `json:"audio_tts_price_per_million_chars,omitempty"`
 	AudioSTTPricePerHour            *float64                      `json:"audio_stt_price_per_hour,omitempty"`
+	// AudioPricePerSec 分组级「音频每秒价」（audio_price_per_sec）。
+	// 漏掉它 → 认证中间件用本快照物化出的 apiKey.Group 缺 PerSec，
+	// media_audio 计费会静默回退到按分钟（audio_realtime_price_per_min）。
+	AudioPricePerSec                *float64                      `json:"audio_price_per_sec,omitempty"`
 	LongContextPricingEnabled       bool                          `json:"long_context_pricing_enabled"`
 	ModelPricing                    []ChannelModelPricing         `json:"model_pricing,omitempty"`
 	ClaudeCodeOnly                  bool                          `json:"claude_code_only"`

@@ -544,8 +544,19 @@ func (r *audioFileOnlyUserRepo) GetByID(context.Context, int64) (*User, error) {
 func newAudioFileBillingTestService(t *testing.T, gw *GatewayService, usageRepo UsageLogRepository, billingRepo UsageBillingRepository) *MediaTaskService {
 	t.Helper()
 	perSec := 0.01
+	return newAudioFileBillingTestServiceWithGroup(t, gw, usageRepo, billingRepo, &Group{
+		ID: 1, Platform: PlatformOpenAI, RateMultiplier: 1, AudioPricePerSec: &perSec,
+	})
+}
+
+// newAudioFileBillingTestServiceWithGroup 用给定分组（决定音频价字段口径）组装结算管线。
+func newAudioFileBillingTestServiceWithGroup(t *testing.T, gw *GatewayService, usageRepo UsageLogRepository, billingRepo UsageBillingRepository, group *Group) *MediaTaskService {
+	t.Helper()
 	groupID := int64(1)
-	group := &Group{ID: groupID, Platform: PlatformOpenAI, RateMultiplier: 1, AudioPricePerSec: &perSec}
+	if group == nil {
+		group = &Group{ID: groupID, Platform: PlatformOpenAI, RateMultiplier: 1}
+	}
+	group.ID = groupID
 	gw.groupRepo = &audioFileTestGroupRepo{groups: map[int64]*Group{groupID: group}}
 
 	apiKey := &APIKey{ID: 7, UserID: 42, GroupID: &groupID, Group: group, User: &User{ID: 42, Balance: 100}}
@@ -640,4 +651,141 @@ func TestSettleAudioTranscriptionSkipsWhenAccountNil(t *testing.T) {
 		"/v1/audio/transcriptions", nil, []byte("x"), nil)
 	require.Zero(t, got)
 	require.Empty(t, billingRepo.applied)
+}
+
+// --- STT 每小时口径矩阵（遗留 2）---
+//
+// 状态矩阵（transcription = /audio/transcriptions|translations）：
+//
+//	配 STT 每小时价   → 按小时（"stt"）：hours = 秒/3600，单价 = audio_stt_price_per_hour
+//	未配 STT 每小时价 → 回退既有口径：配 PerSec 按秒，否则按分钟（realtime 默认 0.05/min）
+//
+// /audio/speech 与 /v1/media 音频合成不走本分支（IsTranscription=false），
+// 即便分组配了 STT 每小时价也不受影响 —— 见 TestCalculateAudioTaskCostBreakdownIgnoresSTTPrice。
+
+// TestSettleAudioTranscriptionBillsHourlyWhenSTTPriceConfigured 3600 秒 × $0.10/小时 = $0.10。
+func TestSettleAudioTranscriptionBillsHourlyWhenSTTPriceConfigured(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	usageRepo := &recordingUsageLogRepo{}
+	billingRepo := &audioFileRecordingBillingRepo{}
+	gw, _, _ := newAudioFileTestGateway()
+	perHour := 0.10
+	perSec := 0.01
+	svc := newAudioFileBillingTestServiceWithGroup(t, gw, usageRepo, billingRepo, &Group{
+		Platform: PlatformOpenAI, RateMultiplier: 1,
+		AudioSTTPricePerHour: &perHour,
+		AudioPricePerSec:     &perSec,
+	})
+
+	account := &Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true}
+	got := svc.SettleAudioTranscription(context.Background(), 42, 7, "whisper-1", "whisper-1",
+		"/v1/audio/transcriptions", account, []byte("some-audio-bytes"), map[string]string{"duration": "3600"})
+
+	require.InDelta(t, 0.10, got, 1e-9, "3600 秒 × $0.10/小时 必须按小时计费（优先于每秒价）")
+	require.Len(t, billingRepo.applied, 1)
+	require.InDelta(t, 0.10, billingRepo.applied[0].BalanceCost, 1e-9)
+	require.Len(t, usageRepo.logs, 1)
+	require.InDelta(t, 0.10, usageRepo.logs[0].ActualCost, 1e-9)
+}
+
+// TestSettleAudioTranscriptionHourlyScalesWithDuration 按小时口径必须随时长线性增长。
+func TestSettleAudioTranscriptionHourlyScalesWithDuration(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw, _, _ := newAudioFileTestGateway()
+	perHour := 0.36
+	svc := newAudioFileBillingTestServiceWithGroup(t, gw, &recordingUsageLogRepo{}, &audioFileRecordingBillingRepo{}, &Group{
+		Platform: PlatformOpenAI, RateMultiplier: 1, AudioSTTPricePerHour: &perHour,
+	})
+	account := &Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive}
+
+	short := svc.SettleAudioTranscription(context.Background(), 42, 7, "whisper-1", "whisper-1",
+		"/v1/audio/transcriptions", account, []byte("a"), map[string]string{"duration": "60"})
+	long := svc.SettleAudioTranscription(context.Background(), 42, 7, "whisper-1", "whisper-1",
+		"/v1/audio/transcriptions", account, []byte("b"), map[string]string{"duration": "600"})
+
+	require.InDelta(t, 0.006, short, 1e-9, "60 秒 × 0.36/小时 = 0.006")
+	require.InDelta(t, 0.06, long, 1e-9, "600 秒 × 0.36/小时 = 0.06")
+}
+
+// TestSettleAudioTranscriptionFallsBackWhenSTTPriceUnset 未配 STT 每小时价时保持既有口径：
+// 配了 PerSec 就按秒（10 秒 × 0.01 = 0.1），不能被默认的 0.10/小时 静默接管。
+func TestSettleAudioTranscriptionFallsBackWhenSTTPriceUnset(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw, _, _ := newAudioFileTestGateway()
+	perSec := 0.01
+	svc := newAudioFileBillingTestServiceWithGroup(t, gw, &recordingUsageLogRepo{}, &audioFileRecordingBillingRepo{}, &Group{
+		Platform: PlatformOpenAI, RateMultiplier: 1, AudioPricePerSec: &perSec,
+	})
+	account := &Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive}
+
+	got := svc.SettleAudioTranscription(context.Background(), 42, 7, "whisper-1", "whisper-1",
+		"/v1/audio/transcriptions", account, []byte("a"), map[string]string{"duration": "10"})
+	require.InDelta(t, 0.1, got, 1e-9, "未配 STT 每小时价 → 回退按秒（0.01 × 10）")
+}
+
+// TestSettleAudioTranscriptionFallsBackToRealtimeWhenNoPerSecNoSTT 两个音频价都没配时
+// 回退按分钟（默认 0.05 USD/min）：60 秒 = 0.05，不应变成 0 费用。
+func TestSettleAudioTranscriptionFallsBackToRealtimeWhenNoPerSecNoSTT(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw, _, _ := newAudioFileTestGateway()
+	svc := newAudioFileBillingTestServiceWithGroup(t, gw, &recordingUsageLogRepo{}, &audioFileRecordingBillingRepo{}, &Group{
+		Platform: PlatformOpenAI, RateMultiplier: 1,
+	})
+	account := &Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive}
+
+	got := svc.SettleAudioTranscription(context.Background(), 42, 7, "whisper-1", "whisper-1",
+		"/v1/audio/translations", account, []byte("a"), map[string]string{"duration": "60"})
+	require.InDelta(t, 0.05, got, 1e-9, "60 秒 × 默认 0.05/分钟 = 0.05")
+}
+
+// TestSettleAudioTranscriptionTranslationsUseSameHourlyRule /audio/translations 与
+// transcriptions 共用同一 STT 小时价口径（不能只修一条端点）。
+func TestSettleAudioTranscriptionTranslationsUseSameHourlyRule(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gw, _, _ := newAudioFileTestGateway()
+	perHour := 0.10
+	svc := newAudioFileBillingTestServiceWithGroup(t, gw, &recordingUsageLogRepo{}, &audioFileRecordingBillingRepo{}, &Group{
+		Platform: PlatformOpenAI, RateMultiplier: 1, AudioSTTPricePerHour: &perHour,
+	})
+	account := &Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive}
+
+	got := svc.SettleAudioTranscription(context.Background(), 42, 7, "whisper-1", "whisper-1",
+		"/v1/audio/translations", account, []byte("a"), map[string]string{"duration": "3600"})
+	require.InDelta(t, 0.10, got, 1e-9, "translations 3600 秒 × 0.10/小时 = 0.10")
+}
+
+// TestCalculateAudioTranscriptionCostBillsZeroWhenNoDuration 时长缺失（0）时按小时
+// 口径下不应 panic、不应按 8 秒默认值乱收费（0 时长 → 0 费用）。
+func TestCalculateAudioTranscriptionCostBillsZeroWhenNoDuration(t *testing.T) {
+	perHour := 0.10
+	group := &Group{Platform: PlatformOpenAI, RateMultiplier: 1, AudioSTTPricePerHour: &perHour}
+	cost, _ := calculateAudioTranscriptionCostBreakdown(context.Background(), NewBillingService(nil, nil), nil,
+		&APIKey{Group: group}, 0)
+	require.NotNil(t, cost)
+	require.Zero(t, cost.ActualCost, "0 时长不应产生费用（不能被默认 8 秒接管）")
+}
+
+// TestCalculateAudioTaskCostBreakdownIgnoresSTTPrice 关键回归：/audio/speech 与 /v1/media
+// 的音频合成（calculateAudioTaskCostBreakdown）即便分组配了 STT 每小时价，也必须继续
+// 走 tts / per-sec / realtime 口径——不能被 STT 小时价劫持。
+func TestCalculateAudioTaskCostBreakdownIgnoresSTTPrice(t *testing.T) {
+	perHour := 0.10
+	perSec := 0.02
+	perMin := 1.2
+	group := &Group{ID: 1, RateMultiplier: 1, AudioSTTPricePerHour: &perHour,
+		AudioPricePerSec: &perSec, AudioRealtimePricePerMin: &perMin}
+	groupID := int64(1)
+	apiKey := &APIKey{ID: 1, GroupID: &groupID, Group: group}
+	billing := NewBillingService(nil, nil)
+
+	cost, _ := calculateAudioTaskCostBreakdown(context.Background(), billing, nil, apiKey, "tts-1", 60, 60, 0)
+	require.NotNil(t, cost)
+	require.InDelta(t, 1.2, cost.ActualCost, 1e-9, "speech 链路 60 秒 × 每秒价 0.02 = 1.2（不受 STT 小时价影响）")
+
+	// 只配 STT 小时价、不配 PerSec/PerMin 时，speech 链路仍按 realtime 默认 0.05/min。
+	groupOnlySTT := &Group{ID: 1, RateMultiplier: 1, AudioSTTPricePerHour: &perHour}
+	apiKeyOnlySTT := &APIKey{ID: 1, GroupID: &groupID, Group: groupOnlySTT}
+	cost2, _ := calculateAudioTaskCostBreakdown(context.Background(), billing, nil, apiKeyOnlySTT, "tts-1", 60, 60, 0)
+	require.NotNil(t, cost2)
+	require.InDelta(t, 0.05, cost2.ActualCost, 1e-9, "只配 STT 小时价时 speech 仍按默认 0.05/min，不被劫持成 0.1/小时")
 }

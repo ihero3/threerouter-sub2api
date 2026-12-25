@@ -254,9 +254,14 @@
 | 视频 | `video_model_prices`（family: seedance / minimax-video / wan-video）+ `video_price_480p/720p/1080p` | 每秒 × 分辨率 |
 | 图片 | `image_price_1k/2k/4k` | 每张 × 尺寸档 |
 | 音频 | `audio_realtime_price_per_min` + `audio_price_per_sec` | 按分钟或按秒 |
+| 语音转文本（STT） | `audio_stt_price_per_hour`（后台「STT 每小时价格」） | 按小时（`/v1/audio/transcriptions`、`/v1/audio/translations`、Grok Voice `/v1/stt`） |
 | 按字符计费的 TTS | `audio_tts_price_per_million_chars`（后台「TTS 每百万字符价格」） | 每百万计费字符（DeepSeek TTS） |
 
 > 音频按秒计价：若配置 `audio_price_per_sec`，音频生成按秒计费且独立于视频；未配置时回退按分钟（`audio_realtime_price_per_min`）。
+> **STT 按小时计价**：`/v1/audio/transcriptions` 与 `/v1/audio/translations` 使用分组配置的 `audio_stt_price_per_hour`，
+> 按小时计费（`hours = 音频秒数 / 3600`，单价即配置值，显式配 0 表示免费）；未配置该字段时回退既有口径（配了 `audio_price_per_sec` 按秒，否则按分钟 `audio_realtime_price_per_min`）。
+> 注意该字段未配置时不会套用默认 0.10/小时，避免改变未配 STT 价分组的既有账单；Grok Voice `/v1/stt` 走 `CalculateAudioCost("stt")` 缺省兜底 0.10/小时，口径一致。
+> `/v1/audio/speech` 与 `/v1/media/generations` 的音频合成不受 STT 每小时价影响，仍按 TTS 字符价 / 每秒价 / 每分钟价。
 > **按字符计费的厂商（DeepSeek TTS）优先走 `audio_tts_price_per_million_chars`，时长完全不参与**：
 > 它的官方计价单位是字符，按时长折算会让同一段文本的费用差几十倍。未配该字段时回退默认
 > 15 USD/百万字符，请按厂商价目表改（DeepSeek 官方 10,000 字符 $0.45 → 45）。
