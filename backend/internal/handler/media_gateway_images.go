@@ -108,11 +108,8 @@ func (h *MediaGatewayHandler) CreateImages(c *gin.Context) {
 			zap.String("model", record.PublicModel),
 			zap.String("error", record.ErrorMessage),
 		)
-		message := strings.TrimSpace(record.ErrorMessage)
-		if message == "" {
-			message = "Image generation failed"
-		}
-		mediaErrorResponse(c, http.StatusBadGateway, "upstream_error", message)
+		// 落库 ErrorMessage 保留上游原文供运营排障；客户端只回平台统一话术（mandate①）。
+		mediaErrorResponse(c, http.StatusBadGateway, "upstream_error", service.MediaUpstreamClientMessage(0))
 		return
 	}
 	if record.Status == "cancelled" {
@@ -150,8 +147,9 @@ func (h *MediaGatewayHandler) CreateImages(c *gin.Context) {
 				zap.Bool("b64_json", wantBase64),
 				zap.Error(err),
 			)
+			// 下载/转码失败的细节（含 URL / 状态码）只进日志，客户端只回泛化话术。
 			mediaErrorResponse(c, http.StatusBadGateway, "upstream_error",
-				"Failed to produce "+responseFormat+" payload: "+err.Error())
+				"Failed to produce "+responseFormat+" payload")
 			return
 		}
 		data = append(data, item)
