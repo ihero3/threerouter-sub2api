@@ -508,6 +508,7 @@ export default {
       detailColumn: 'Details',
       viewDetail: 'View',
       artifacts: 'Artifacts',
+      urlExpiryHint: 'Links are valid for 12 hours.',
       prompt: 'Prompt',
       params: 'Other Params',
       noArtifacts: 'No artifacts',

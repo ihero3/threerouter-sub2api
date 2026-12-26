@@ -43,6 +43,7 @@ vi.mock('vue-i18n', async () => {
   const messages: Record<string, string> = {
     'usage.mediaTaskDetail.title': '媒体任务详情',
     'usage.mediaTaskDetail.artifacts': '生成物',
+    'usage.mediaTaskDetail.urlExpiryHint': '链接 12 小时内有效',
     'usage.mediaTaskDetail.prompt': '提示词',
     'usage.mediaTaskDetail.params': '其它参数',
     'usage.mediaTaskDetail.noArtifacts': '暂无生成物',
@@ -121,6 +122,18 @@ describe('MediaTaskDetailModal', () => {
 
     // 用户端不展示排障字段
     expect(wrapper.text()).not.toContain('上游模型')
+
+    // 生成物标题下提示链接有效期（12 小时）
+    expect(wrapper.get('[data-testid="media-task-detail-url-hint"]').text()).toBe('链接 12 小时内有效')
+  })
+
+  it('hides the url expiry hint when the record has no artifacts', async () => {
+    getMyMediaTaskDetail.mockResolvedValue(videoDetail({ status: 'failed', urls: [] }))
+    const wrapper = mountModal()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="media-task-detail-url-hint"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="media-task-detail-artifacts"]').text()).toContain('暂无生成物')
   })
 
   it('shows admin-only troubleshooting fields when admin prop is set', async () => {

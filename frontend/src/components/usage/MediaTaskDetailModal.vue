@@ -192,6 +192,13 @@ const metaItems = computed<Array<{ label: string; value: string }>>(() => {
           <h4 class="text-sm font-semibold text-gray-900 dark:text-white">
             {{ t('usage.mediaTaskDetail.artifacts') }}
           </h4>
+          <p
+            v-if="urls.length > 0"
+            class="text-[11px] text-gray-400 dark:text-gray-500"
+            data-testid="media-task-detail-url-hint"
+          >
+            {{ t('usage.mediaTaskDetail.urlExpiryHint') }}
+          </p>
           <div v-if="urls.length === 0" class="text-xs text-gray-400 dark:text-gray-500">
             {{ t('usage.mediaTaskDetail.noArtifacts') }}
           </div>

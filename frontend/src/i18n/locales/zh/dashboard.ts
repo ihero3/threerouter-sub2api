@@ -513,6 +513,7 @@ export default {
       detailColumn: '详情',
       viewDetail: '查看',
       artifacts: '生成物',
+      urlExpiryHint: '链接 12 小时内有效',
       prompt: '提示词',
       params: '其它参数',
       noArtifacts: '暂无生成物',
