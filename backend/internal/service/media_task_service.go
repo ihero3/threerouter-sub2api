@@ -318,6 +318,28 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 			continue
 		}
 
+		// 视频同步返回的产物 URL 必须来自模型真实厂商官方域名（Seedance→volces、wan/happywan→aliyun）。
+		// 中转/聚合站地址不交付：换号重试，全部耗尽则回英文原因。
+		if kind == MediaKindVideo && strings.TrimSpace(createResult.InlineURL) != "" &&
+			!IsOfficialVendorVideoURL(publicModel, createResult.InlineURL) {
+			s.logger.Warn("media_task_service: rejecting non-official vendor video url",
+				zap.Int64("account_id", account.ID),
+				zap.String("model", publicModel),
+				zap.String("vendor", VideoVendorForModel(publicModel)),
+				zap.String("url_host", VideoURLHostForLog(createResult.InlineURL)),
+			)
+			excluded[account.ID] = struct{}{}
+			lastUpstreamErr = &MediaUpstreamRequestError{
+				StatusCode: http.StatusBadGateway,
+				Message:    NonOfficialVendorVideoURLMessage,
+			}
+			if pinnedAccount != nil {
+				s.writeMediaTaskFailureUsageLog(ctx, kind, userID, apiKeyID, publicModel, req)
+				return nil, lastUpstreamErr
+			}
+			continue
+		}
+
 		if createResult.Status == "failed" && createResult.Mode == MediaCompletionFailed {
 			s.logger.Warn("media_task_service: upstream returned failure",
 				zap.Int64("account_id", account.ID),
@@ -688,6 +710,22 @@ func (s *MediaTaskService) refreshTaskStatus(ctx context.Context, record *MediaT
 		// 对照 grok_media.go:IsGrokVideoStatusBillable 的既有正确范式：
 		// 成功判定必须同时满足「状态成功」+「产物非空」。
 		mediaURL := result.URL
+		// 已登记厂商规则的视频模型：上游产物 URL 必须是官方厂商域名，聚合/中转站地址
+		// 不算成功产物，直接按失败退款（避免把非官方 URL 落库并展示给用户）。
+		if record.MediaKind == MediaKindVideo && strings.TrimSpace(mediaURL) != "" {
+			vendorModel := VideoVendorModelForURL(record.PublicModel, record.UpstreamModel)
+			if !IsOfficialVendorVideoURL(vendorModel, mediaURL) {
+				s.logger.Warn("media_task_service: rejecting non-official vendor video url, refusing to settle",
+					zap.Int64("task_id", record.ID),
+					zap.String("local_id", record.LocalID),
+					zap.String("model", vendorModel),
+					zap.String("vendor", VideoVendorForModel(vendorModel)),
+					zap.String("url_host", VideoURLHostForLog(mediaURL)),
+					zap.String("platform", account.Platform),
+				)
+				return s.settleMediaTaskFailure(ctx, record, account, "failed", NonOfficialVendorVideoURLMessage, result.DurationSec)
+			}
+		}
 		if storedURL, ok := s.maybeStoreMedia(ctx, record, mediaURL); ok {
 			mediaURL = storedURL
 		}
@@ -852,6 +890,13 @@ func (s *MediaTaskService) maybeStoreMediaIndexed(ctx context.Context, record *M
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" || !strings.HasPrefix(rawURL, "http") {
 		return rawURL, false
+	}
+	// 已登记厂商规则的视频（Seedance/wan/happywan）必须原样保留模型厂商官方 URL，
+	// 不能转存成平台自己的存储地址，否则用量记录弹框展示的就不是官方链接。
+	if record != nil && record.MediaKind == MediaKindVideo {
+		if model := VideoVendorModelForURL(record.PublicModel, record.UpstreamModel); VideoVendorForModel(model) != "" {
+			return rawURL, false
+		}
 	}
 	storage, ok := s.imageStorageSetting.Storage()
 	if !ok || storage == nil {

@@ -216,6 +216,21 @@ func (s *VideoTaskService) CreateTask(c *gin.Context, groupID *int64, userID int
 			continue
 		}
 
+		// 视频同步返回的产物 URL 必须来自模型真实厂商官方域名（Seedance→volces、wan/happywan→aliyun）。
+		// 中转/聚合站地址不交付：换号重试，全部耗尽则回英文原因。
+		if strings.TrimSpace(createResult.InlineVideoURL) != "" &&
+			!IsOfficialVendorVideoURL(publicModel, createResult.InlineVideoURL) {
+			s.logger.Warn("video_task_service: rejecting non-official vendor video url",
+				zap.Int64("account_id", account.ID),
+				zap.String("model", publicModel),
+				zap.String("vendor", VideoVendorForModel(publicModel)),
+				zap.String("url_host", VideoURLHostForLog(createResult.InlineVideoURL)),
+			)
+			excluded[account.ID] = struct{}{}
+			lastUpstreamErr = errors.New(NonOfficialVendorVideoURLMessage)
+			continue
+		}
+
 		if createResult.Status == "failed" && createResult.Mode == VideoCompletionFailed {
 			s.logger.Warn("video_task_service: upstream returned failure",
 				zap.Int64("account_id", account.ID),
@@ -472,6 +487,41 @@ func (s *VideoTaskService) refreshTaskStatus(ctx context.Context, record *VideoT
 				zap.String("upstream_task_id", record.UpstreamTaskID),
 				zap.String("platform", account.Platform),
 			)
+			return nil
+		}
+		// 已登记厂商规则的视频模型：上游产物 URL 必须是官方厂商域名，聚合/中转站地址
+		// 不算成功产物，直接按失败退款（避免把非官方 URL 落库并展示给用户）。
+		vendorModel := VideoVendorModelForURL(record.PublicModel, record.UpstreamModel)
+		if !IsOfficialVendorVideoURL(vendorModel, result.VideoURL) {
+			s.logger.Warn("video_task_service: rejecting non-official vendor video url, refusing to settle",
+				zap.Int64("task_id", record.ID),
+				zap.String("local_id", record.LocalID),
+				zap.String("model", vendorModel),
+				zap.String("vendor", VideoVendorForModel(vendorModel)),
+				zap.String("url_host", VideoURLHostForLog(result.VideoURL)),
+				zap.String("platform", account.Platform),
+			)
+			// claimed 守卫与 failed/cancelled 分支同构：并发命中只结算一次。
+			claimed, err := s.videoTaskRepo.UpdateStatusIfProcessing(ctx, record.ID, "failed", NonOfficialVendorVideoURLMessage)
+			if err != nil {
+				return fmt.Errorf("video_task_service: update status: %w", err)
+			}
+			if claimed {
+				releaseVideoInflight(record.LocalID)
+				settleVideoTaskFailure(ctx, s.billingDeps(), &videoTaskBillingInput{
+					LocalID:              record.LocalID,
+					UserID:               record.UserID,
+					APIKeyID:             record.APIKeyID,
+					AccountID:            record.AccountID,
+					Account:              account,
+					Model:                record.PublicModel,
+					UpstreamModel:        record.UpstreamModel,
+					Resolution:           record.Resolution,
+					DurationSec:          result.DurationSec,
+					RequestedDurationSec: record.DurationSec,
+					ReservedCost:         record.ReservedCost,
+				})
+			}
 			return nil
 		}
 		actual := 0.0

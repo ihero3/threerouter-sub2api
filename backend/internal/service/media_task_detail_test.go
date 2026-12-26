@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -105,6 +106,33 @@ func TestMediaTaskDetailFromRecord(t *testing.T) {
 	require.Len(t, detail.Params, 2)
 	require.Equal(t, "aspect_ratio", detail.Params[0].Key)
 	require.Equal(t, "duration", detail.Params[1].Key)
+}
+
+// TestFailedMediaTaskDetailHasEmptyURLs 锁死失败任务（media_url 为空/NULL）的详情折叠：
+// 正常返回 notFound=false、URLs 为空切片、err=nil，不能因可空列导致整条详情报错。
+func TestFailedMediaTaskDetailHasEmptyURLs(t *testing.T) {
+	rec := &MediaTaskRecord{
+		ID:           8,
+		LocalID:      "vid_failed",
+		MediaKind:    MediaKindVideo,
+		UserID:       7,
+		PublicModel:  "seedance-2.0-mini",
+		Status:       "failed",
+		MediaURL:     "",
+		MediaURLs:    nil,
+		ErrorMessage: "upstream task timed out",
+		RequestBody: map[string]any{
+			"model":  "seedance-2.0-mini",
+			"prompt": "p",
+		},
+	}
+	svc := &MediaTaskService{mediaTaskRepo: &fakeMediaTaskRepoForWait{record: rec}}
+
+	detail, notFound, err := svc.GetTaskDetailByLocalID(context.Background(), "vid_failed", 7)
+	require.NoError(t, err)
+	require.False(t, notFound)
+	require.NotNil(t, detail)
+	require.Empty(t, detail.URLs)
 }
 
 func TestMediaTaskRequestBodyOrderKeepsTopLevelOnly(t *testing.T) {
