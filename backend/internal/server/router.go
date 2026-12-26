@@ -170,4 +170,7 @@ func registerRoutes(
 
 	// 博客图片上传（管理端上传 + 公开静态访问）
 	handler.RegisterBlogUploadRoutes(v1, cfg.Pricing.DataDir, gin.HandlerFunc(adminAuth), gin.HandlerFunc(auditLog), settingService)
+
+	// 临时参考素材（内联 base64 → 24 小时有效的公网 URL，供上游拉取）
+	handler.RegisterMediaTempUploadRoutes(v1)
 }

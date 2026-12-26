@@ -400,6 +400,10 @@ func insertDailyCreditRedemption(ctx context.Context, tx *sql.Tx, userID int64, 
 // 该写法的坑与 deductDailyCreditGrantSQL 一致（见该常量注释）。
 // 返回值第二项 sufficient 仍为「是否走足额守卫」，调用方据此标记 BalanceOverdrafted。
 // maxBalanceOverdraft <= 0 表示不做下限（沿用无下限扣款，旧行为）。
+//
+// 注意：$3 必须显式 ::numeric —— lib/pq 以未知类型发送 float64 参数，
+// 一元负号 `-$3` 会让 Postgres 无法推断操作数类型并报
+// `pq: operator is not unique: - unknown`（2026-12-26 线上实测，余额不足时必炸）。
 func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount, maxBalanceOverdraft float64) (newBalance float64, sufficient bool, writeOff float64, err error) {
 	err = tx.QueryRowContext(ctx, `
 		UPDATE users
@@ -422,7 +426,7 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 				SELECT balance FROM users WHERE id = $2 AND deleted_at IS NULL FOR UPDATE
 			)
 			UPDATE users AS u
-			SET balance = GREATEST(locked.balance - $1, -$3),
+			SET balance = GREATEST(locked.balance - $1, ($3::numeric) * -1),
 				updated_at = NOW()
 			FROM locked
 			WHERE u.id = locked.id AND u.deleted_at IS NULL

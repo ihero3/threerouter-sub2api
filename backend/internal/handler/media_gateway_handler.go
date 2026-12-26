@@ -77,7 +77,7 @@ func (h *MediaGatewayHandler) AudioSpeech(c *gin.Context) {
 
 	bodyBytes, err := readMediaRequestBody(c)
 	if err != nil {
-		mediaErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
+		mediaErrorResponse(c, http.StatusBadRequest, "invalid_request_error", mediaBodyErrorMessage(err))
 		return
 	}
 	if len(bodyBytes) == 0 {
@@ -538,7 +538,7 @@ func (h *MediaGatewayHandler) createMediaTask(c *gin.Context, defaultModel strin
 
 	bodyBytes, err := readMediaRequestBody(c)
 	if err != nil {
-		return fail(http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
+		return fail(http.StatusBadRequest, "invalid_request_error", mediaBodyErrorMessage(err))
 	}
 	if len(bodyBytes) == 0 {
 		return fail(http.StatusBadRequest, "invalid_request_error", "Request body is empty")
@@ -729,6 +729,11 @@ func mediaCreateErrorDetail(err error, publicModel string) (status int, errType,
 		}
 		return http.StatusTooManyRequests, "rate_limit_error", msg, service.RetryAfterSecondsFromError(err)
 	}
+	// 上游明确失败且账号切换已耗尽：把上游可读原因整理后回给调用方，避免笼统 502。
+	var upstreamErr *service.MediaUpstreamRequestError
+	if errors.As(err, &upstreamErr) && strings.TrimSpace(upstreamErr.Message) != "" {
+		return http.StatusBadGateway, "api_error", service.MediaTaskClientErrorMessage(upstreamErr.Message), 0
+	}
 	var appErr *infraerrors.ApplicationError
 	if errors.As(err, &appErr) && appErr.Code >= 400 && appErr.Code <= 599 {
 		errType = "api_error"
@@ -817,8 +822,9 @@ func (h *MediaGatewayHandler) Create(c *gin.Context) {
 		response.URLs = record.MediaURLs
 	}
 	if record.ErrorMessage != "" {
-		// 落库 ErrorMessage 保留上游原文供运营排障；客户端只回平台统一话术。
-		response.Error = service.MediaUpstreamClientMessage(0)
+		// 落库 ErrorMessage 保留上游原文供运营排障；客户端返回整理后的真实原因，
+		// 提取不到可读原因时才回退平台统一话术（"Upstream request failed"）。
+		response.Error = service.MediaTaskClientErrorMessage(record.ErrorMessage)
 	}
 
 	c.JSON(http.StatusAccepted, response)
@@ -890,8 +896,9 @@ func (h *MediaGatewayHandler) Get(c *gin.Context) {
 		response.Resolution = record.Resolution
 	}
 	if record.ErrorMessage != "" {
-		// 落库 ErrorMessage 保留上游原文供运营排障；客户端只回平台统一话术。
-		response.Error = service.MediaUpstreamClientMessage(0)
+		// 落库 ErrorMessage 保留上游原文供运营排障；客户端返回整理后的真实原因，
+		// 提取不到可读原因时才回退平台统一话术（"Upstream request failed"）。
+		response.Error = service.MediaTaskClientErrorMessage(record.ErrorMessage)
 	}
 	if record.FinishedAt != nil {
 		response.FinishedAt = record.FinishedAt.UTC().Format(time.RFC3339)
@@ -957,8 +964,24 @@ func mediaErrorResponse(c *gin.Context, status int, errType, message string) {
 	})
 }
 
+// maxMediaBodySize 是媒体创建请求体上限。内联 base64 参考素材会先走临时 URL
+// 落盘（service.MediaTempURLStore），但请求体仍需能装下原始 base64 载荷：
+// 参考视频按 6MB 原始字节编码后约 8MB，叠加多图与提示词后留足余量。
+const maxMediaBodySize = 32 * 1024 * 1024
+
+// mediaBodyErrorMessage 把读体失败转成对调用方可操作的错误文案。
+func mediaBodyErrorMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		return fmt.Sprintf("Request body is too large (limit %d MB); use a smaller reference file or pass a public http(s) URL instead", maxMediaBodySize>>20)
+	}
+	return "Failed to read request body"
+}
+
 func readMediaRequestBody(c *gin.Context) ([]byte, error) {
-	const maxMediaBodySize = 10 * 1024 * 1024
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMediaBodySize)
 	return io.ReadAll(c.Request.Body)
 }

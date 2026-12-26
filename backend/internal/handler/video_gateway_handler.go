@@ -10,6 +10,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -97,7 +98,7 @@ func (h *VideoGatewayHandler) CreateTask(c *gin.Context) {
 	// 读取请求体
 	bodyBytes, err := readVideoRequestBody(c)
 	if err != nil {
-		videoErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
+		videoErrorResponse(c, http.StatusBadRequest, "invalid_request_error", mediaBodyErrorMessage(err))
 		return
 	}
 	if len(bodyBytes) == 0 {
@@ -145,7 +146,18 @@ func (h *VideoGatewayHandler) CreateTask(c *gin.Context) {
 	record, err := h.createVideoTaskIdempotent(c, apiKey, subject, publicModel, body)
 	if err != nil {
 		reqLog.Error("video_gateway.create_task_failed", zap.Error(err))
-		// 不向上游用户暴露上游错误细节，只返回平台统一错误
+		// 参数契约错误（如非法内联 data URI）直接 400，让客户端知道改哪里。
+		var invalidReq *service.MediaInvalidRequestError
+		if errors.As(err, &invalidReq) {
+			videoErrorResponse(c, http.StatusBadRequest, "invalid_request_error", invalidReq.Reason)
+			return
+		}
+		// 上游明确失败且账号切换耗尽：返回整理后的真实原因（非原始报文）。
+		var upstreamErr *service.MediaUpstreamRequestError
+		if errors.As(err, &upstreamErr) && strings.TrimSpace(upstreamErr.Message) != "" {
+			videoErrorResponse(c, http.StatusBadGateway, "api_error", service.MediaTaskClientErrorMessage(upstreamErr.Message))
+			return
+		}
 		if strings.Contains(err.Error(), "no available account") {
 			videoErrorResponse(c, http.StatusServiceUnavailable, "capacity_error", "No available video generation channels")
 			return
@@ -178,8 +190,9 @@ func (h *VideoGatewayHandler) CreateTask(c *gin.Context) {
 		response.URL = record.VideoURL
 	}
 	if record.ErrorMessage != "" {
-		// 落库 ErrorMessage 保留上游原文供运营排障；客户端只回平台统一话术。
-		response.Error = service.MediaUpstreamClientMessage(0)
+		// 落库 ErrorMessage 保留上游原文供运营排障；客户端返回整理后的真实原因，
+		// 提取不到可读原因时才回退平台统一话术（"Upstream request failed"）。
+		response.Error = service.MediaTaskClientErrorMessage(record.ErrorMessage)
 	}
 
 	c.JSON(http.StatusAccepted, response)
@@ -302,8 +315,9 @@ func (h *VideoGatewayHandler) GetTask(c *gin.Context) {
 		response.Resolution = record.Resolution
 	}
 	if record.ErrorMessage != "" {
-		// 落库 ErrorMessage 保留上游原文供运营排障；客户端只回平台统一话术。
-		response.Error = service.MediaUpstreamClientMessage(0)
+		// 落库 ErrorMessage 保留上游原文供运营排障；客户端返回整理后的真实原因，
+		// 提取不到可读原因时才回退平台统一话术（"Upstream request failed"）。
+		response.Error = service.MediaTaskClientErrorMessage(record.ErrorMessage)
 	}
 	if record.FinishedAt != nil {
 		response.FinishedAt = record.FinishedAt.UTC().Format(time.RFC3339)
@@ -368,10 +382,10 @@ func videoErrorResponse(c *gin.Context, status int, errType, message string) {
 	})
 }
 
-// readVideoRequestBody 读取请求体（最多 10MB）。
+// readVideoRequestBody 读取请求体（最多 maxMediaBodySize = 32MB）。
+// 与统一媒体入口同口径：32MB 以容纳内联 base64 参考视频（落盘成临时 URL 前）。
 func readVideoRequestBody(c *gin.Context) ([]byte, error) {
-	const maxVideoBodySize = 10 * 1024 * 1024 // 10MB
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxVideoBodySize)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMediaBodySize)
 	return io.ReadAll(c.Request.Body)
 }
 

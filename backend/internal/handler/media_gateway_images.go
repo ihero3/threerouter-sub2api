@@ -108,8 +108,13 @@ func (h *MediaGatewayHandler) CreateImages(c *gin.Context) {
 			zap.String("model", record.PublicModel),
 			zap.String("error", record.ErrorMessage),
 		)
-		// 落库 ErrorMessage 保留上游原文供运营排障；客户端只回平台统一话术（mandate①）。
-		mediaErrorResponse(c, http.StatusBadGateway, "upstream_error", service.MediaUpstreamClientMessage(0))
+		// 落库 ErrorMessage 保留上游原文供运营排障；客户端返回整理后的真实原因，
+		// 与 /v1/media、/v1/videos 同口径；没有可读原因时才回退平台统一话术。
+		message := "Image generation failed"
+		if strings.TrimSpace(record.ErrorMessage) != "" {
+			message = service.MediaTaskClientErrorMessage(record.ErrorMessage)
+		}
+		mediaErrorResponse(c, http.StatusBadGateway, "upstream_error", message)
 		return
 	}
 	if record.Status == "cancelled" {
@@ -188,7 +193,7 @@ func (h *MediaGatewayHandler) normalizeOpenAIImageBody(c *gin.Context) ([]byte, 
 	} else {
 		raw, err := readMediaRequestBody(c)
 		if err != nil {
-			return nil, "", http.StatusBadRequest, "Failed to read request body"
+			return nil, "", http.StatusBadRequest, mediaBodyErrorMessage(err)
 		}
 		if len(raw) == 0 {
 			return nil, "", http.StatusBadRequest, "Request body is empty"

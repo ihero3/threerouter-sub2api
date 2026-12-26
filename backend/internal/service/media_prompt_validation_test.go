@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -53,36 +54,36 @@ func TestParseMediaCreateRequest_NestedInputPrompt(t *testing.T) {
 	require.Equal(t, "a red apple", req.Prompt)
 }
 
-// TestSanitizeMediaUpstreamErrorMessage 锁定 fix C：媒体链路对调用方的错误文案只按
-// 状态码给出平台统一话术，绝不回显上游原文（code/message/原始体都可能泄露上游实现
-// 细节与请求回显）。上游原文仍保留在 UpstreamRaw 供分类与运营排查。
+// TestSanitizeMediaUpstreamErrorMessage 锁定媒体链路对调用方的错误文案口径
+// （2026-12-26 用户拍板）：优先把上游给出的真实原因整理后返回给调用方，
+// 让用户知道怎么改参数；提取不到可读原因时才按状态码回退平台统一话术。
 func TestSanitizeMediaUpstreamErrorMessage(t *testing.T) {
-	// OpenAI 风格 error 对象：不得回显上游 message / code
+	// OpenAI 风格 error 对象：返回上游 message
 	openaiBody := []byte(`{"error":{"message":"Invalid prompt","code":"invalid_request_error","type":"invalid_request_error"}}`)
 	got := sanitizeMediaUpstreamErrorMessage(400, openaiBody)
-	require.Equal(t, "Upstream request failed", got)
-	require.NotContains(t, got, "Invalid prompt")
-	require.NotContains(t, got, "invalid_request_error")
+	require.Equal(t, "Invalid prompt", got)
 
-	// DashScope / MiniMax 顶层 code + message：同样不得回显
+	// DashScope / MiniMax 顶层 code + message：返回 message
 	dashBody := []byte(`{"code":"InvalidParameter","message":"Field required: input.prompt"}`)
 	got = sanitizeMediaUpstreamErrorMessage(400, dashBody)
-	require.Equal(t, "Upstream request failed", got)
-	require.NotContains(t, got, "Field required")
-	require.NotContains(t, got, "InvalidParameter")
+	require.Equal(t, "Field required: input.prompt", got)
 
-	// 空体：仍按状态码给话术
+	// 空体 / 无 message 的体：仍按状态码给平台统一话术
 	require.Equal(t, "Upstream request failed", sanitizeMediaUpstreamErrorMessage(400, []byte("")))
+	require.Equal(t, "Upstream request failed", sanitizeMediaUpstreamErrorMessage(400, []byte(`{"code":"invalid_request"}`)))
+	require.Equal(t, "Upstream request failed", sanitizeMediaUpstreamErrorMessage(400, []byte("<html><body>502 Bad Gateway</body></html>")))
 
-	// 非 JSON 长体：不得回显原文
-	long := []byte("some raw text longer than two hundred fifty six characters xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
+	// 非 JSON 纯文本：作为上游原因返回并截断长度，不整段无界回显
+	long := []byte("some raw text longer than two hundred fifty six characters " + strings.Repeat("x", 2000))
 	got = sanitizeMediaUpstreamErrorMessage(500, long)
-	require.Equal(t, "Upstream service temporarily unavailable", got)
-	require.NotContains(t, got, "some raw text")
+	require.True(t, strings.HasPrefix(got, "some raw text longer than two hundred fifty six characters"))
+	require.LessOrEqual(t, len([]rune(got)), 403)
+	require.Contains(t, got, "...")
 
-	// 其他状态码映射
-	require.Equal(t, "Upstream authentication failed", sanitizeMediaUpstreamErrorMessage(401, openaiBody))
-	require.Equal(t, "Upstream access denied", sanitizeMediaUpstreamErrorMessage(403, openaiBody))
-	require.Equal(t, "Upstream resource not found", sanitizeMediaUpstreamErrorMessage(404, openaiBody))
-	require.Equal(t, "Upstream rate limit exceeded", sanitizeMediaUpstreamErrorMessage(429, openaiBody))
+	// 状态码兜底映射（空体时）
+	require.Equal(t, "Upstream authentication failed", sanitizeMediaUpstreamErrorMessage(401, nil))
+	require.Equal(t, "Upstream access denied", sanitizeMediaUpstreamErrorMessage(403, nil))
+	require.Equal(t, "Upstream resource not found", sanitizeMediaUpstreamErrorMessage(404, nil))
+	require.Equal(t, "Upstream rate limit exceeded", sanitizeMediaUpstreamErrorMessage(429, nil))
+	require.Equal(t, "Upstream service temporarily unavailable", sanitizeMediaUpstreamErrorMessage(500, nil))
 }

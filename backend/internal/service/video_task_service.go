@@ -156,6 +156,7 @@ func (s *VideoTaskService) CreateTask(c *gin.Context, groupID *int64, userID int
 	excluded := make(map[int64]struct{})
 	var lastUpstreamErr error
 	const maxAttempts = 100
+	refsMaterialized := false
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		account, selectErr := s.gatewayService.SelectAccountForModelWithExclusions(ctx, groupID, "", publicModel, excluded)
@@ -183,6 +184,18 @@ func (s *VideoTaskService) CreateTask(c *gin.Context, groupID *int64, userID int
 		adapter, resolveErr := s.adapter.Resolve(account.Platform, upstreamModel)
 		if resolveErr != nil {
 			return nil, fmt.Errorf("video_task_service: resolve adapter: %w", resolveErr)
+		}
+		// 与统一媒体链路同口径：仅 Seedance/ZeroCut（Ark 协议）把内联 base64 参考素材
+		// 落盘为临时公网 URL；MiniMax / 万相(happywan、wan) / 千问 保持 data URI 原样提交。
+		if !refsMaterialized && VideoAdapterNeedsPublicMediaURL(adapter) {
+			refsMaterialized = true
+			replacements, matErr := MaterializeVideoCreateRefs(ctx, req, MediaTempFallbackBaseURL(c))
+			if matErr != nil {
+				return nil, fmt.Errorf("video_task_service: materialize inline media: %w", matErr)
+			}
+			if len(replacements) > 0 {
+				requestBody = ReplaceInlineMediaRefsInBody(requestBody, replacements)
+			}
 		}
 
 		createResult, createErr := adapter.Create(ctx, account, *req)
@@ -215,8 +228,11 @@ func (s *VideoTaskService) CreateTask(c *gin.Context, groupID *int64, userID int
 			s.recordMediaUpstreamFailure(c, ctx, account, createResult.UpstreamStatusCode, failureBody, publicModel)
 			if decision.ShouldFailover {
 				excluded[account.ID] = struct{}{}
-				lastUpstreamErr = fmt.Errorf("video_task_service: upstream failed with status %d: %s",
-					createResult.UpstreamStatusCode, createResult.ErrorMessage)
+				// 保留上游可读原因：账号切换全部失败时由 handler 整理后回给调用方。
+				lastUpstreamErr = &MediaUpstreamRequestError{
+					StatusCode: createResult.UpstreamStatusCode,
+					Message:    createResult.ErrorMessage,
+				}
 				continue
 			}
 		}

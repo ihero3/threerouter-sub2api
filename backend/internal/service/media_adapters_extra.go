@@ -288,9 +288,14 @@ func NewAudioMediaAdapter() *openAICompatMediaAdapter {
 }
 
 // sanitizeMediaUpstreamErrorMessage 生成媒体链路对调用方的错误文案。
-// 只按状态码给出平台统一话术，绝不回显上游原始 JSON / code / message（避免泄露上游
-// 实现细节与请求回显）；完整原始体仍保留在 UpstreamRaw，由媒体失败分类与 ops 事件留档。
+//
+// 2026-12-26 起改为「优先回显上游真实原因」：用户需要知道参数哪里不合法
+// （如时长越界、参考图必须公网 URL）才能自行修正；上游原文经 media_client_error.go
+// 去掉包装 JSON / 密钥片段 / 内联 base64 后再返回。只有提取不到任何可读原因时，
+// 才按状态码退回平台统一英文话术。完整原始体仍保留在 UpstreamRaw 供分类与 ops 留档。
 func sanitizeMediaUpstreamErrorMessage(statusCode int, raw []byte) string {
-	_ = raw // 刻意不回显：上游原文仅用于分类与运营排查，不进入面向用户的文案。
+	if msg := mediaReadableUpstreamError(string(raw)); msg != "" {
+		return msg
+	}
 	return mediaUpstreamClientErrorMessage(statusCode)
 }

@@ -234,6 +234,7 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 	excluded := make(map[int64]struct{})
 	var lastUpstreamErr error
 	const maxAttempts = 100
+	refsMaterialized := false
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		var account *Account
@@ -271,6 +272,21 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 		adapter, resolveErr := s.adapter.Resolve(kind, account.Platform, upstreamModel)
 		if resolveErr != nil {
 			return nil, fmt.Errorf("media_task_service: resolve adapter: %w", resolveErr)
+		}
+		// 只有 Ark/Seedance 形式的适配器（火山 Seedance、ZeroCut 等 seedance 协议中转）
+		// 要求参考素材是公网可访问的 http(s) URL：提交前把内联 data: base64 的
+		// 参考图/参考视频/参考音频落盘成 24h 临时 URL。MiniMax / 万相(happywan、wan) /
+		// 千问(qwen) 原生接受 data URI，保持原样提交，不做转换。http(s) URL 始终原样透传。
+		if !refsMaterialized && MediaAdapterNeedsPublicMediaURL(adapter) {
+			refsMaterialized = true
+			replacements, matErr := MaterializeMediaCreateRefs(ctx, req, MediaTempFallbackBaseURL(c))
+			if matErr != nil {
+				return nil, fmt.Errorf("media_task_service: materialize inline media: %w", matErr)
+			}
+			if len(replacements) > 0 {
+				// 落库请求体同样替换为短 URL，避免数 MB base64 进 JSONB 与用量明细。
+				requestBody = ReplaceInlineMediaRefsInBody(requestBody, replacements)
+			}
 		}
 
 		createCtx, cancelCreate := context.WithTimeout(upstreamBase, mediaUpstreamCreateTimeout)
@@ -315,8 +331,12 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 			s.recordMediaUpstreamFailure(c, ctx, account, createResult.UpstreamStatusCode, failureBody, publicModel)
 			if decision.ShouldFailover && pinnedAccount == nil {
 				excluded[account.ID] = struct{}{}
-				lastUpstreamErr = fmt.Errorf("media_task_service: upstream failed with status %d: %s",
-					createResult.UpstreamStatusCode, createResult.ErrorMessage)
+				// 保留上游可读原因：账号切换全部失败时由 handler 回给调用方，
+				// 不再只回笼统的 "Media generation request failed"。
+				lastUpstreamErr = &MediaUpstreamRequestError{
+					StatusCode: createResult.UpstreamStatusCode,
+					Message:    createResult.ErrorMessage,
+				}
 				continue
 			}
 		}

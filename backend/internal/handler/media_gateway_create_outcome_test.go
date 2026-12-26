@@ -108,6 +108,14 @@ func TestMediaCreateErrorDetail(t *testing.T) {
 			wantMessagePart: "idempotency store unavailable",
 		},
 		{
+			name:            "上游明确失败且切换耗尽时返回真实原因",
+			err:             &service.MediaUpstreamRequestError{StatusCode: 400, Message: `{"error":{"message":"invalid params, model MiniMax-H3 does not support duration 3s"}}`},
+			model:           "minimax-h3",
+			wantStatus:      http.StatusBadGateway,
+			wantType:        "api_error",
+			wantMessagePart: "does not support duration 3s",
+		},
+		{
 			name:            "真正的上游故障才回落 502",
 			err:             errors.New("media_task_service: upstream create: dial tcp: timeout"),
 			wantStatus:      http.StatusBadGateway,

@@ -1620,7 +1620,7 @@ func (r *userRepository) DeductBalance(ctx context.Context, id int64, amount flo
 	if floor := r.balanceOverdraftFloor(); floor > 0 {
 		res, err := client.ExecContext(ctx, `
 			UPDATE users
-			SET balance = GREATEST(balance - $1, -$3),
+			SET balance = GREATEST(balance - $1, ($3::numeric) * -1),
 				updated_at = NOW()
 			WHERE id = $2 AND deleted_at IS NULL
 		`, amount, id, floor)

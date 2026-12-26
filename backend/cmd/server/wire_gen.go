@@ -37,6 +37,19 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 临时参考素材存储（手工同步装配行，wire 重新生成会丢失）：
+	// 把媒体请求里的 data: base64 参考图/参考视频/参考音频落盘到
+	// {pricing.data_dir}/uploads/media-temp，生成 24 小时有效的公网 URL 供只接受
+	// URL 的上游（火山 Seedance / ZeroCut 等）拉取；Start() 启动后台清理，每 10 分钟
+	// 删除超过 24 小时未被引用的文件。
+	mediaTempURLStore := service.NewMediaTempURLStore(
+		configConfig.Pricing.DataDir,
+		configConfig.ReviewStorage.SiteBaseURL,
+		configConfig.ReviewStorage.APIBaseURL,
+		configConfig.Server.FrontendURL,
+	)
+	service.ConfigureMediaTempURLStore(mediaTempURLStore)
+	mediaTempURLStore.Start()
 	client, err := repository.ProvideEnt(configConfig)
 	if err != nil {
 		return nil, err

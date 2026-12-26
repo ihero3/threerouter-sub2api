@@ -257,6 +257,8 @@ curl -X POST "https://<站点>/v1/videos/generations?wait=180" \
 | `media` | array | 否 | 精细控制（wan 全能系列）：`[{"type":"first_frame","url":"..."},{"type":"last_frame","url":"..."},{"type":"reference_image","url":"..."}]`，分别对应首帧 / 首尾帧 / 参考生视频 |
 | `seed` | int | 否 | 随机种子 |
 
+> **参考素材（图 / 视频 / 音频）支持两种形式**：公网 `http(s)://` URL 原样透传；内联 `data:<mime>;base64,...`（本地文件常用写法）在 Seedance / ZeroCut（Ark 协议）链路由服务端自动落盘成 `https://<本站>/api/v1/public/uploads/media-temp/<hash>` 公网 URL 再提交上游——只接受公网 URL 的上游也能正常拉取，用户无需自己找图床。MiniMax / 万相（happywan、wan）/ 千问原生支持 data URI，原样提交不转换。临时文件 24 小时未被引用后自动删除；支持 jpeg/png/webp/gif、mp4/webm/mov、mp3/wav/ogg/m4a/flac，单文件 ≤ 128MB，媒体创建请求体上限 32MB（超过会返回可操作提示）。
+>
 > 时长不做上限钳制（部分模型支持 30 秒）。若客户端传值超过模型能力，**以上游真实返回时长计费**。
 >
 > **wan3.0-video（万相 3.0 全能）**：一个模型统一支持文生视频、图生视频（首帧/首尾帧）和参考生视频，最长 30 秒、30fps。用法示例：

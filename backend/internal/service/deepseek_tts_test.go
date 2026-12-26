@@ -136,13 +136,13 @@ func TestParseDeepSeekTTSResultFailures(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "failed", res.Status)
 
-	// 4xx/5xx 错误体：只回统一文案，不回显上游原文。
+	// 4xx/5xx 错误体：返回上游可读原因（2026-12-26 口径：不再一律回笼统话术）。
 	raw := []byte(`{"error":{"message":"secret upstream detail"}}`)
 	res, err = parseDeepSeekTTSResult(raw, http.StatusBadRequest, "application/json", "hi")
 	require.NoError(t, err)
 	require.Equal(t, "failed", res.Status)
 	require.Equal(t, http.StatusBadRequest, res.UpstreamStatusCode)
-	require.NotContains(t, res.ErrorMessage, "secret")
+	require.Equal(t, "secret upstream detail", res.ErrorMessage)
 }
 
 // TestDeepSeekTTSAdapterCreatePostsOfficialWire 端到端校验 wire 格式：
@@ -200,7 +200,7 @@ func TestDeepSeekTTSAdapterCreateRejectsEmptyText(t *testing.T) {
 	require.False(t, classifyMediaUpstreamFailure(res.UpstreamStatusCode, nil).ShouldFailover)
 }
 
-// TestDeepSeekTTSAdapterCreateUpstreamErrorNoLeak 上游 4xx 判失败且不泄露原文。
+// TestDeepSeekTTSAdapterCreateUpstreamErrorNoLeak 上游 4xx 判失败并返回可读原因。
 func TestDeepSeekTTSAdapterCreateUpstreamErrorNoLeak(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -218,7 +218,7 @@ func TestDeepSeekTTSAdapterCreateUpstreamErrorNoLeak(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "failed", res.Status)
 	require.Equal(t, http.StatusBadRequest, res.UpstreamStatusCode)
-	require.NotContains(t, res.ErrorMessage, "secret")
+	require.Equal(t, "Content Exists Risk: secret", res.ErrorMessage)
 }
 
 // TestCalculateAudioTaskCostBreakdownPerChar 按字符计费走分组「每百万字符」价，

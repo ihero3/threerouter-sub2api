@@ -18,7 +18,7 @@ const (
 	conditionalBalanceDeductSQL = `(?s)UPDATE users\s+SET balance = balance - \$1,\s+updated_at = NOW\(\)\s+WHERE id = \$2 AND deleted_at IS NULL AND balance >= \$1\s+RETURNING balance`
 	// overdraftBalanceDeductSQL 透支兜底（带硬下限 billing.max_balance_overdraft）：
 	// 用 MATERIALIZED CTE 锁旧值后按 GREATEST 截断，并返回被减记（write_off）金额。
-	overdraftBalanceDeductSQL = `(?s)WITH locked AS MATERIALIZED \(\s*SELECT balance FROM users WHERE id = \$2 AND deleted_at IS NULL FOR UPDATE\s*\)\s+UPDATE users AS u\s+SET balance = GREATEST\(locked\.balance - \$1, -\$3\),\s+updated_at = NOW\(\)\s+FROM locked\s+WHERE u\.id = locked\.id AND u\.deleted_at IS NULL\s+RETURNING u\.balance, GREATEST\(\$1 - \(locked\.balance - u\.balance\), 0\) AS write_off`
+	overdraftBalanceDeductSQL = `(?s)WITH locked AS MATERIALIZED \(\s*SELECT balance FROM users WHERE id = \$2 AND deleted_at IS NULL FOR UPDATE\s*\)\s+UPDATE users AS u\s+SET balance = GREATEST\(locked\.balance - \$1, \(\$3::numeric\) \* -1\),\s+updated_at = NOW\(\)\s+FROM locked\s+WHERE u\.id = locked\.id AND u\.deleted_at IS NULL\s+RETURNING u\.balance, GREATEST\(\$1 - \(locked\.balance - u\.balance\), 0\) AS write_off`
 	// overdraftBalanceDeductUnboundedSQL 未配下限（floor<=0）时的旧行为兜底 SQL。
 	overdraftBalanceDeductUnboundedSQL = `(?s)UPDATE users\s+SET balance = balance - \$1,\s+updated_at = NOW\(\)\s+WHERE id = \$2 AND deleted_at IS NULL\s+RETURNING balance`
 	reserveBatchImageHoldSQL           = `(?s)UPDATE users\s+SET balance = balance - \$1,\s+frozen_balance = COALESCE\(frozen_balance, 0\) \+ \$1,\s+updated_at = NOW\(\)\s+WHERE id = \$2 AND deleted_at IS NULL AND balance >= \$1\s+RETURNING balance, frozen_balance`
