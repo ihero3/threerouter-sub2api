@@ -780,7 +780,11 @@ func recordGrokMediaUsage(
 		}
 	}
 	requestPayloadHash := service.HashUsageRequestPayload(payloadForHash)
-	h.submitOpenAIUsageRecordTask(c.Request.Context(), result, func(ctx context.Context) {
+	// Grok 媒体 / Seedance 原生链路的结算发生在创建 POST 或状态轮询 GET：
+	// 轮询 GET 不在 mediaGenerationContext 中间件的 POST 白名单里，这里显式打标，
+	// 保证媒体计费（实付额度账本 / 禁用每日赠送）在两种入口下同口径。
+	usageCtx := service.WithMediaGeneration(c.Request.Context())
+	h.submitOpenAIUsageRecordTask(usageCtx, result, func(ctx context.Context) {
 		if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
 			Result:             result,
 			APIKey:             apiKey,

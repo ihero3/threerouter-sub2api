@@ -390,8 +390,12 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 	}
 
 	// 媒体实付额度总开关关闭时完全退化为旧计费路径（零行为变化）。
-	if p.IsMediaGeneration && deps.billingCacheService != nil && deps.billingCacheService.settingService != nil {
-		p.IsMediaGeneration = deps.billingCacheService.settingService.IsMediaPaidOnlyEnabled(context.Background())
+	// 依赖缺失时按「开关关闭」处理（默认关闭语义），避免未装配 settingService 的
+	// 场景仍写入媒体实付账本 / 跳过每日赠送。
+	if p.IsMediaGeneration {
+		p.IsMediaGeneration = deps.billingCacheService != nil &&
+			deps.billingCacheService.settingService != nil &&
+			deps.billingCacheService.settingService.IsMediaPaidOnlyEnabled(context.Background())
 	}
 
 	cmd := buildUsageBillingCommand(requestID, usageLog, p)

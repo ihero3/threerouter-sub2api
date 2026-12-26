@@ -259,6 +259,13 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 	if requestID, _ := parent.Value(ctxkey.RequestID).(string); strings.TrimSpace(requestID) != "" {
 		base = context.WithValue(base, ctxkey.RequestID, strings.TrimSpace(requestID))
 	}
+	// 媒体生成标记必须跨异步计费任务传递：usageRecordContext 只复制必要字段，
+	// 若丢掉该标记，OpenAI 兼容媒体（图片/视频/语音）的 applyUsageBilling 会把
+	// IsMediaGeneration 判成 false，导致「仅限真实充值额度」账本漏记、每日赠送
+	// 仍可抵扣媒体费用（2026-12-26 审查发现）。
+	if service.IsMediaGenerationContext(parent) && !service.IsMediaGenerationContext(base) {
+		base = service.WithMediaGeneration(base)
+	}
 	return base
 }
 

@@ -364,7 +364,10 @@ func (h *OpenAIGatewayHandler) recordGrokVoiceUsage(
 	}
 
 	channelUsageFields := clientRequestedUsageFields(c, service.ChannelMappingResult{}, model, result.UpstreamModel)
-	h.submitMandatoryUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
+	// Grok Voice（tts/stt/realtime）属于音频生成：realtime 走 GET /v1/realtime，
+	// 不在媒体中间件 POST 白名单里，这里显式打标，保证媒体计费口径一致。
+	usageCtx := service.WithMediaGeneration(c.Request.Context())
+	h.submitMandatoryUsageRecordTask(usageCtx, func(ctx context.Context) {
 		if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
 			Result:             result,
 			APIKey:             apiKey,
