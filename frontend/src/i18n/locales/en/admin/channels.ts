@@ -181,6 +181,7 @@ export default {
         perRequestPrice: 'Price per Request',
         perRequestInputPrice: 'Input Image Price per Request',
         perRequestOutputPrice: 'Output Image Price per Request',
+        perRequestVideoInputPrice: 'Input Video Price per Second (per input second with a reference video; otherwise per input reference image)',
         perRequestVideoOutputPrice: 'Output Video Price per Second',
         perRequestPriceRequired: 'Per-request price or billing tiers required for per-request/image billing mode',
         tierLabel: 'Tier',

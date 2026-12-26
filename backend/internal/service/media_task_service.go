@@ -437,7 +437,7 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 		} else if record.Status == "processing" || record.Status == "succeeded" {
 			if kind == MediaKindVideo {
 				// 创建时上游真实时长未知（0），用用户请求时长预估。
-				if cost, costErr := estimateVideoTaskCost(persistCtx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, req.InputImageCount); costErr == nil && cost > 0 {
+				if cost, costErr := estimateVideoTaskCost(persistCtx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, req.InputImageCount, videoTaskHasVideoReference(requestBody)); costErr == nil && cost > 0 {
 					reserved, qErr := reserveAndTrackQuota(s.apiKeyService, persistCtx, apiKeyID, cost)
 					if qErr != nil {
 						s.logger.Warn("media_task_service: reserve quota used failed",
@@ -445,7 +445,7 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 					}
 					record.ReservedCost = reserved
 				}
-			} else if cost, costErr := s.calculateMediaCost(persistCtx, kind, apiKeyID, publicModel, record.Resolution, 0, req.DurationSec, settledImageCount(req, createResult), createResult.BilledChars); costErr == nil && cost > 0 {
+			} else if cost, costErr := s.calculateMediaCost(persistCtx, kind, apiKeyID, publicModel, record.Resolution, 0, req.DurationSec, settledImageCount(req, createResult), createResult.BilledChars, 0, false); costErr == nil && cost > 0 {
 				reserved, qErr := reserveAndTrackQuota(s.apiKeyService, persistCtx, apiKeyID, cost)
 				if qErr != nil {
 					s.logger.Warn("media_task_service: reserve quota used failed",
@@ -532,8 +532,9 @@ func (s *MediaTaskService) CreateTask(c *gin.Context, kind MediaKind, groupID *i
 				RequestedDurationSec: saved.DurationSec,
 				ReservedCost:         saved.ReservedCost,
 				// 与创建时预扣（req.InputImageCount）同口径：拆分列启用后按输入图张数收费。
-				InputImageCount: CountInputImagesFromMap(saved.RequestBody),
-				Meta:            usageMeta,
+				InputImageCount:   CountInputImagesFromMap(saved.RequestBody),
+				HasVideoReference: videoTaskHasVideoReference(saved.RequestBody),
+				Meta:              usageMeta,
 			}
 			actual := settleVideoTaskSuccess(persistCtx, s.billingDeps(), videoInput)
 			if err := s.mediaTaskRepo.UpdateCostUSD(persistCtx, saved.ID, actual); err != nil {
@@ -690,7 +691,7 @@ func (s *MediaTaskService) refreshTaskStatus(ctx context.Context, record *MediaT
 
 		actual := 0.0
 		if record.MediaKind == MediaKindVideo {
-			if est, estErr := estimateVideoTaskCost(ctx, s.billingDeps(), record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, CountInputImagesFromMap(record.RequestBody)); estErr == nil {
+			if est, estErr := estimateVideoTaskCost(ctx, s.billingDeps(), record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, CountInputImagesFromMap(record.RequestBody), videoTaskHasVideoReference(record.RequestBody)); estErr == nil {
 				actual = est
 			} else {
 				s.logger.Warn("media_task_service: estimate video cost failed",
@@ -698,7 +699,7 @@ func (s *MediaTaskService) refreshTaskStatus(ctx context.Context, record *MediaT
 					zap.Error(estErr),
 				)
 			}
-		} else if cost, costErr := s.calculateMediaCost(ctx, record.MediaKind, record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, parseMediaImageCount(record.RequestBody), mediaAudioBilledCharsFromRecord(record), CountInputImagesFromMap(record.RequestBody)); costErr == nil {
+		} else if cost, costErr := s.calculateMediaCost(ctx, record.MediaKind, record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, parseMediaImageCount(record.RequestBody), mediaAudioBilledCharsFromRecord(record), CountInputImagesFromMap(record.RequestBody), videoTaskHasVideoReference(record.RequestBody)); costErr == nil {
 			actual = cost
 		} else {
 			s.logger.Warn("media_task_service: calculate cost failed",
@@ -728,7 +729,8 @@ func (s *MediaTaskService) refreshTaskStatus(ctx context.Context, record *MediaT
 					RequestedDurationSec: record.DurationSec,
 					ReservedCost:         record.ReservedCost,
 					// 与上面的实际算价（estimateVideoTaskCost）及创建时预扣同口径。
-					InputImageCount: CountInputImagesFromMap(record.RequestBody),
+					InputImageCount:   CountInputImagesFromMap(record.RequestBody),
+					HasVideoReference: videoTaskHasVideoReference(record.RequestBody),
 				})
 			} else if record.MediaKind == MediaKindImage {
 				// 异步出图：claimed 守卫保证同一任务只结算一次。
@@ -1122,7 +1124,8 @@ func settledImageCount(req *MediaCreateRequest, result *MediaCreateResult) int {
 // calculateMediaCost 按媒体类型计算费用。视频/图片/音频分别走对应计费器。
 // imageCount 只对图片生效：上游按张出图也按张收费，计费张数必须与实际出图数一致。
 // inputImageCount 只对视频生效：拆分列启用后按输入参考图片张数 × 输入价计费。
-func (s *MediaTaskService) calculateMediaCost(ctx context.Context, kind MediaKind, apiKeyID int64, model, resolution string, actualSec, requestedSec, imageCount, billedChars int, inputImageCount ...int) (float64, error) {
+// hasVideoReference 只对视频生效：带参考视频时按输入秒 × 输入价拆分计费。
+func (s *MediaTaskService) calculateMediaCost(ctx context.Context, kind MediaKind, apiKeyID int64, model, resolution string, actualSec, requestedSec, imageCount, billedChars, inputImageCount int, hasVideoReference bool) (float64, error) {
 	if s == nil || s.billingService == nil || s.apiKeyService == nil {
 		return 0, fmt.Errorf("media_task_service: billing dependencies are not wired")
 	}
@@ -1136,7 +1139,7 @@ func (s *MediaTaskService) calculateMediaCost(ctx context.Context, kind MediaKin
 
 	switch kind {
 	case MediaKindVideo:
-		cost, _ := videoTaskCostBreakdown(ctx, s.billingDeps(), apiKey, model, resolution, actualSec, requestedSec, inputImageCount...)
+		cost, _ := videoTaskCostBreakdown(ctx, s.billingDeps(), apiKey, model, resolution, actualSec, requestedSec, inputImageCount, hasVideoReference)
 		return cost.ActualCost, nil
 	case MediaKindImage:
 		// 与图片结算（media_image_billing.go）共用同一算价实现：预扣与实际必须同口径。

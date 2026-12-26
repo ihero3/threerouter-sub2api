@@ -195,7 +195,7 @@ func TestVideoTaskCostBreakdownFallsBackToGroupPriceWithoutResolver(t *testing.T
 	deps := &videoTaskBillingDeps{billingService: &BillingService{}}
 
 	// 1920x1080 → 1080p，没配 1080p/768p/720p，逐级降档到 480p：0.05 × 10s
-	cost, multiplier := videoTaskCostBreakdown(context.Background(), deps, apiKey, "grok-imagine-video", "1920x1080", 10, 0)
+	cost, multiplier := videoTaskCostBreakdown(context.Background(), deps, apiKey, "grok-imagine-video", "1920x1080", 10, 0, 0, false)
 	require.InDelta(t, 1.0, multiplier, 1e-9)
 	require.InDelta(t, 0.5, cost.TotalCost, 1e-9)
 	require.Equal(t, string(BillingModeVideo), cost.BillingMode)
@@ -225,7 +225,7 @@ func TestVideoTaskCostBreakdownUsesChannelPricing(t *testing.T) {
 	}
 
 	// 每秒 0.5 × 10 秒
-	cost, _ := videoTaskCostBreakdown(context.Background(), deps, apiKey, "grok-imagine-video", "720p", 10, 0)
+	cost, _ := videoTaskCostBreakdown(context.Background(), deps, apiKey, "grok-imagine-video", "720p", 10, 0, 0, false)
 	require.InDelta(t, 5.0, cost.TotalCost, 1e-9)
 	require.Equal(t, string(BillingModeVideo), cost.BillingMode)
 }

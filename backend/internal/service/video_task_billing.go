@@ -45,6 +45,51 @@ type videoTaskBillingDeps struct {
 	worstCaseMultiplier func() float64
 }
 
+// videoBillingAudit 是一次视频计费的审计快照。
+// 只记录数值与来源枚举，不记录上游原文，避免把上游错误/敏感信息带进日志。
+type videoBillingAudit struct {
+	APIKeyID     int64
+	Model        string
+	Resolution   string
+	RequestedSec int
+	UpstreamSec  int
+	HasReference bool
+	TotalSec     int
+	InputSec     int
+	OutputSec    int
+	Tier         string
+	Source       string
+	OutputPrice  float64
+	InputPrice   float64
+	Multiplier   float64
+	TotalCost    float64
+	ActualCost   float64
+}
+
+func logVideoBillingAudit(a *videoBillingAudit) {
+	if a == nil {
+		return
+	}
+	logger.L().Info("video billing audit",
+		zap.Int64("api_key_id", a.APIKeyID),
+		zap.String("model", a.Model),
+		zap.String("resolution", a.Resolution),
+		zap.Int("requested_duration_sec", a.RequestedSec),
+		zap.Int("upstream_duration_sec", a.UpstreamSec),
+		zap.Bool("has_video_reference", a.HasReference),
+		zap.Int("billable_total_sec", a.TotalSec),
+		zap.Int("billable_input_sec", a.InputSec),
+		zap.Int("billable_output_sec", a.OutputSec),
+		zap.String("pricing_tier", a.Tier),
+		zap.String("pricing_source", a.Source),
+		zap.Float64("output_price_per_sec", a.OutputPrice),
+		zap.Float64("input_price_per_sec", a.InputPrice),
+		zap.Float64("rate_multiplier", a.Multiplier),
+		zap.Float64("total_cost", a.TotalCost),
+		zap.Float64("actual_cost", a.ActualCost),
+	)
+}
+
 // videoTaskBillingInput 单个视频任务终态结算所需的最小字段集。
 type videoTaskBillingInput struct {
 	LocalID       string
@@ -62,6 +107,9 @@ type videoTaskBillingInput struct {
 	ReservedCost         *float64
 	// InputImageCount 是请求中传入的输入参考图片张数，按渠道输入图片价计费。
 	InputImageCount int
+	// HasVideoReference 创建请求里是否携带参考视频（video_url / video_urls / media[].type=reference_video）。
+	// 带参考视频时按秒计费会拆成「输入秒 × 输入价 + 输出秒 × 输出价」，见 videoTaskCostBreakdownWithAudit。
+	HasVideoReference bool
 	// Meta 创建阶段采集的明细元数据（入站/上游端点、UA、IP、起始时间）。
 	// 视频几乎都是异步结算，创建时按 LocalID 存缓存，轮询终态取回。
 	Meta *mediaUsageMeta
@@ -98,6 +146,162 @@ func videoTaskLoadAPIKey(ctx context.Context, deps *videoTaskBillingDeps, apiKey
 // videoTaskBillingDuration 确定计费时长：上游回传真实时长 > 用户请求时长 > 默认 8 秒。
 func videoTaskBillingDuration(actualSeconds, requestedSeconds int) int {
 	return NormalizeVideoBillingDurationSeconds(actualSeconds, requestedSeconds)
+}
+
+// videoTaskHasVideoReference 判断创建请求是否携带参考视频（输入视频）。
+// 覆盖三种写法：video_url（顶层字符串/对象）、video_urls（数组）、media[] 中 type=reference_video。
+// 只看「有没有」：输入视频的秒数按用户请求时长（requestedSeconds）计，上游回传总时长里
+// 已经包含这一段，因此输出秒数要从总时长里扣掉输入秒数。
+func videoTaskHasVideoReference(body map[string]any) bool {
+	if len(body) == 0 {
+		return false
+	}
+	for _, key := range []string{"video_url", "video_urls"} {
+		switch v := body[key].(type) {
+		case string:
+			if strings.TrimSpace(v) != "" {
+				return true
+			}
+		case []any:
+			for _, item := range v {
+				switch s := item.(type) {
+				case string:
+					if strings.TrimSpace(s) != "" {
+						return true
+					}
+				case map[string]any:
+					if u := videoRefURLFromAny(s); u != "" {
+						return true
+					}
+				}
+			}
+		case map[string]any:
+			if u := videoRefURLFromAny(v); u != "" {
+				return true
+			}
+		}
+	}
+	if media, ok := body["media"].([]any); ok {
+		for _, raw := range media {
+			obj, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			mediaType, _ := obj["type"].(string)
+			if strings.EqualFold(strings.TrimSpace(mediaType), "reference_video") {
+				if u, _ := obj["url"].(string); strings.TrimSpace(u) != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// VideoTaskHasVideoReference 导出形态：供 handler 层视频创建端在途预留估算
+// 与结算使用同一套参考视频判定，避免两处口径漂移。
+func VideoTaskHasVideoReference(body map[string]any) bool {
+	return videoTaskHasVideoReference(body)
+}
+
+// videoTaskVideoInputSeconds 返回需要计入「输入视频时长」的秒数（带 reference_video 时为请求时长）。
+func videoTaskVideoInputSeconds(hasVideoReference bool, requestedSeconds int) int {
+	if !hasVideoReference {
+		return 0
+	}
+	if usable := sanitizeVideoBillingDuration(requestedSeconds); usable > 0 {
+		return usable
+	}
+	return 0
+}
+
+// videoTaskInputPriceForTier 在渠道/分组定价卡里取某档位的「输入视频每秒单价」。
+// 复用 per_request_input_price 存每秒输入价；命中条件与 GetRequestTierPrice 一致：
+// tier_label 精确匹配且 per_request_input_price 已配置（允许显式 0）。
+// 第二个返回值区分「显式配 0」和「未配置」：未配置时不拆时长，整段仍按输出价收。
+func (r *ModelPricingResolver) videoTaskInputPriceForTier(resolved *ResolvedPricing, tierLabel string) (float64, bool) {
+	if r == nil || resolved == nil {
+		return 0, false
+	}
+	for _, tier := range resolved.RequestTiers {
+		if tier.TierLabel == tierLabel && tier.PerRequestInputPrice != nil {
+			return *tier.PerRequestInputPrice, true
+		}
+	}
+	return 0, false
+}
+
+// videoTaskOutputPriceForTier 取某档位的「输出视频每秒单价」：优先档位输出价，
+// 其次模型级默认输出价，再次旧 per_request_price（与 calculatePerRequestCost 同口径）。
+func (r *ModelPricingResolver) videoTaskOutputPriceForTier(resolved *ResolvedPricing, tierLabel string) float64 {
+	if r == nil || resolved == nil {
+		return 0
+	}
+	outputPrice := r.GetRequestTierPrice(resolved, tierLabel)
+	if outputPrice <= 0 {
+		outputPrice = resolved.DefaultPerRequestOutputPrice
+	}
+	if outputPrice <= 0 {
+		outputPrice = resolved.DefaultPerRequestPrice
+	}
+	return outputPrice
+}
+
+// videoTaskSplitBilledSeconds 把上游回传的总时长拆成「输出秒 + 输入秒」。
+//
+// 带参考视频时，上游回传的 duration_sec 已经包含输入段（实测：请求 4 秒回传 8 秒），
+// 所以输出秒 = 总秒 - 输入秒，最低为 0；不带参考视频时维持原口径，总秒全部算输出。
+//
+// 只有该档位显式配置了输入价（包括显式 0）时才拆开：没配输入价时整段按输出价收，
+// 避免配置缺失导致输入段凭空免费、比旧口径少收。
+func videoTaskSplitBilledSeconds(resolver *ModelPricingResolver, resolved *ResolvedPricing, tier string, totalSec, inputSec int) (outputSec, billedInputSec int) {
+	if inputSec <= 0 || resolver == nil || resolved == nil {
+		return totalSec, 0
+	}
+	_, inputConfigured := resolver.videoTaskInputPriceForTier(resolved, tier)
+	if !inputConfigured {
+		return totalSec, 0
+	}
+	outputSec = totalSec - inputSec
+	if outputSec < 0 {
+		outputSec = 0
+	}
+	return outputSec, inputSec
+}
+
+// calculateVideoTaskSplitChargedCost 渠道/分组「video 模式逐秒计价」的参考视频拆分版本：
+//   - 输出秒按输出每秒单价计（档位 → 模型默认输出价 → 旧 per_request_price 兜底）；
+//   - 输入秒（仅带 reference_video 且该档位配了输入价时）按输入每秒单价计；
+//   - 同时存在输入参考图时按张数另计（与无参考视频路径的输入图计费口径保持一致）。
+//
+// 传入的 outputSec / inputSec 已由 videoTaskSplitBilledSeconds 拆好：带参考视频时
+// outputSec = 上游回传总秒 - inputSec，绝不再把总秒数和输入秒数相加重复计费。
+// 直接在这里做乘法，避免借 CalculateCostUnified 的 UsageUnits 当输入秒——那会让
+// VideoCount 等基于 UsageUnits 的调用方把输入秒误当输出秒。
+func calculateVideoTaskSplitChargedCost(
+	resolver *ModelPricingResolver,
+	resolved *ResolvedPricing,
+	tier string,
+	outputSec, inputSec, inputImageCount int,
+	videoMultiplier float64,
+) *CostBreakdown {
+	if resolver == nil || resolved == nil {
+		return nil
+	}
+	outputPrice := resolver.videoTaskOutputPriceForTier(resolved, tier)
+	if outputPrice <= 0 {
+		return nil
+	}
+	inputPrice, _ := resolver.videoTaskInputPriceForTier(resolved, tier)
+	totalCost := outputPrice*float64(outputSec) + inputPrice*float64(inputSec)
+	if inputImageCount > 0 && inputPrice > 0 {
+		totalCost += inputPrice * float64(inputImageCount)
+	}
+	return &CostBreakdown{
+		TotalCost:   totalCost,
+		ActualCost:  totalCost * videoMultiplier,
+		BillingMode: string(BillingModeVideo),
+	}
 }
 
 // resolveVideoTaskPricing 解析渠道/分组定价（与同步网关视频链路同一解析器）。
@@ -194,27 +398,83 @@ func calculateVideoTaskUnifiedCost(
 //  4. 兜底：CalculateVideoCost 走代码默认价
 //
 // 这样管理员既可以用分组媒体价，也可以在渠道上单独配视频价格。
-func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, apiKey *APIKey, model, resolution string, actualSec, requestedSec int, inputImageCount ...int) (*CostBreakdown, float64) {
+//
+// hasVideoReference 为 true 时（带 reference_video）在 video 模式逐秒计价上拆分时长：
+// 输入秒 = 用户请求时长，输出秒 = 上游回传总时长 - 输入秒（最低 0），两段分别按
+// 输入价和输出价计。上游回传时长已包含输入段，绝不再把总秒数和输入秒数相加。
+// 未配输入价时整段按输出价收，避免配置缺失导致少收。
+func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, apiKey *APIKey, model, resolution string, actualSec, requestedSec, inputImageCount int, hasVideoReference bool) (*CostBreakdown, float64) {
+	return videoTaskCostBreakdownWithAudit(ctx, deps, apiKey, model, resolution, actualSec, requestedSec, inputImageCount, hasVideoReference, true)
+}
+
+// videoTaskCostBreakdownWithAudit 与 videoTaskCostBreakdown 同源，emitAudit=false 时跳过
+// "video billing audit" 日志：创建时上限预估不是真实结算，不能污染按 upstream_duration_sec
+// 区分预扣与结算的对账口径。
+func videoTaskCostBreakdownWithAudit(ctx context.Context, deps *videoTaskBillingDeps, apiKey *APIKey, model, resolution string, actualSec, requestedSec, inputImageCount int, hasVideoReference, emitAudit bool) (cost *CostBreakdown, billMultiplier float64) {
 	baseMultiplier := apiKey.Group.RateMultiplier
 	if gw := deps.openAIGatewayService; gw != nil {
 		baseMultiplier = gw.ResolveUserGroupRateMultiplier(ctx, apiKey.UserID, *apiKey.GroupID, apiKey.Group.RateMultiplier)
 	}
 	videoMultiplier := resolveVideoRateMultiplier(apiKey, baseMultiplier)
 	groupConfig := videoPriceConfigFromAPIKey(apiKey)
+	// durationSec 是上游回传的总时长；没有输入价可拆的价值链（分组媒体价、按次价、
+	// 代码兜底）继续按总时长收费，保持旧口径不漏收。
 	durationSec := videoTaskBillingDuration(actualSec, requestedSec)
+	inputSec := videoTaskVideoInputSeconds(hasVideoReference, requestedSec)
 	billingResolution := NormalizeVideoBillingResolutionAnyOrDefault(resolution)
+
+	// 资金审计：一次计费一条结构化日志，只记录数值与来源枚举，不落上游原文。
+	// 创建预扣与成功结算各一条，用 upstream_duration_sec 区分。
+	audit := &videoBillingAudit{
+		APIKeyID:     apiKey.ID,
+		Model:        model,
+		Resolution:   billingResolution,
+		RequestedSec: requestedSec,
+		UpstreamSec:  actualSec,
+		HasReference: hasVideoReference,
+		TotalSec:     durationSec,
+		OutputSec:    durationSec,
+		Source:       "fallback",
+		Multiplier:   videoMultiplier,
+	}
+	defer func() {
+		if !emitAudit {
+			return
+		}
+		if cost != nil {
+			audit.TotalCost = cost.TotalCost
+			audit.ActualCost = cost.ActualCost
+		}
+		logVideoBillingAudit(audit)
+	}()
+	resolver := (*ModelPricingResolver)(nil)
+	if gw := deps.openAIGatewayService; gw != nil {
+		resolver = gw.resolver
+	}
 
 	// 1) 分组定价卡
 	if resolved := resolveVideoTaskPricing(ctx, deps, apiKey, model); resolved != nil &&
 		resolved.Source == PricingSourceGroup && resolved.Mode == BillingModeVideo {
 		tier := resolveVideoTaskBillingTier(deps.openAIGatewayService.resolver, resolved, billingResolution)
-		if cost := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, float64(durationSec), videoMultiplier, resolved, inputImageCount...); cost != nil {
-			return cost, videoMultiplier
+		audit.Source, audit.Tier = "group_card_video", tier
+		if outputSec, billedInputSec := videoTaskSplitBilledSeconds(resolver, resolved, tier, durationSec, inputSec); billedInputSec > 0 {
+			audit.OutputSec, audit.InputSec = outputSec, billedInputSec
+			audit.OutputPrice = resolver.videoTaskOutputPriceForTier(resolved, tier)
+			audit.InputPrice, _ = resolver.videoTaskInputPriceForTier(resolved, tier)
+			if splitCost := calculateVideoTaskSplitChargedCost(resolver, resolved, tier, outputSec, billedInputSec, inputImageCount, videoMultiplier); splitCost != nil {
+				return splitCost, videoMultiplier
+			}
+		}
+		audit.Source, audit.OutputSec, audit.InputSec = "group_card_video_unified", durationSec, 0
+		audit.OutputPrice = resolver.videoTaskOutputPriceForTier(resolved, tier)
+		if unified := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, float64(durationSec), videoMultiplier, resolved, inputImageCount); unified != nil {
+			return unified, videoMultiplier
 		}
 	}
 
 	// 2) 分组媒体视频价
 	if apiKeyHasConfiguredVideoPrice(apiKey, model, billingResolution) {
+		audit.Source, audit.OutputSec, audit.InputSec = "group_media_video", durationSec, 0
 		return deps.billingService.CalculateVideoCost(model, resolution, 1, durationSec, groupConfig, videoMultiplier), videoMultiplier
 	}
 
@@ -222,24 +482,42 @@ func videoTaskCostBreakdown(ctx context.Context, deps *videoTaskBillingDeps, api
 	if resolved := resolveVideoTaskPricing(ctx, deps, apiKey, model); resolved != nil &&
 		resolved.Source == PricingSourceChannel &&
 		(resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage || resolved.Mode == BillingModeVideo) {
-		// 渠道 per_request / image 保持"按次"口径（价格由管理员按次配置），不乘时长。
-		units := 1.0
-		if resolved.Mode == BillingModeVideo {
-			units = float64(durationSec)
-		}
 		tier := resolveVideoTaskBillingTier(deps.openAIGatewayService.resolver, resolved, billingResolution)
-		if cost := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, units, videoMultiplier, resolved, inputImageCount...); cost != nil {
-			return cost, videoMultiplier
+		if resolved.Mode == BillingModeVideo {
+			audit.Source, audit.Tier = "channel_card_video", tier
+			if outputSec, billedInputSec := videoTaskSplitBilledSeconds(resolver, resolved, tier, durationSec, inputSec); billedInputSec > 0 {
+				audit.OutputSec, audit.InputSec = outputSec, billedInputSec
+				audit.OutputPrice = resolver.videoTaskOutputPriceForTier(resolved, tier)
+				audit.InputPrice, _ = resolver.videoTaskInputPriceForTier(resolved, tier)
+				if splitCost := calculateVideoTaskSplitChargedCost(resolver, resolved, tier, outputSec, billedInputSec, inputImageCount, videoMultiplier); splitCost != nil {
+					return splitCost, videoMultiplier
+				}
+			}
+			audit.Source, audit.OutputSec, audit.InputSec = "channel_card_video_unified", durationSec, 0
+			audit.OutputPrice = resolver.videoTaskOutputPriceForTier(resolved, tier)
+			if unified := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, float64(durationSec), videoMultiplier, resolved, inputImageCount); unified != nil {
+				return unified, videoMultiplier
+			}
+		} else {
+			// 渠道 per_request / image 保持"按次"口径（价格由管理员按次配置），不乘时长。
+			audit.Source, audit.Tier, audit.OutputSec, audit.InputSec = "channel_"+string(resolved.Mode), tier, durationSec, 0
+			audit.OutputPrice = resolver.videoTaskOutputPriceForTier(resolved, tier)
+			if unified := calculateVideoTaskUnifiedCost(ctx, deps, apiKey, model, tier, 1.0, videoMultiplier, resolved, inputImageCount); unified != nil {
+				return unified, videoMultiplier
+			}
 		}
 	}
 
 	// 4) 兜底
+	audit.Source, audit.OutputSec, audit.InputSec = "fallback", durationSec, 0
 	return deps.billingService.CalculateVideoCost(model, resolution, 1, durationSec, groupConfig, videoMultiplier), videoMultiplier
 }
 
 // estimateVideoTaskCost 预估实际费用：创建时预扣与结果落库算价共用，保证两处口径一致。
 // actualSec 为上游回传的真实时长（创建时未知传 0），requestedSec 为用户请求时长。
-func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiKeyID int64, model, resolution string, actualSec, requestedSec int, inputImageCount ...int) (float64, error) {
+// hasVideoReference 为 true 时按「输入秒 + 输出秒」拆分计费（见 videoTaskCostBreakdown）；
+// 创建时 actualSec=0，因此输出秒为 0、只预扣输入段，结算时再按真实回传时长多退少补。
+func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiKeyID int64, model, resolution string, actualSec, requestedSec, inputImageCount int, hasVideoReference bool) (float64, error) {
 	if deps == nil || deps.billingService == nil {
 		return 0, fmt.Errorf("video billing: billing dependencies are not wired")
 	}
@@ -247,19 +525,20 @@ func estimateVideoTaskCost(ctx context.Context, deps *videoTaskBillingDeps, apiK
 	if err != nil {
 		return 0, err
 	}
-	cost, _ := videoTaskCostBreakdown(ctx, deps, apiKey, model, resolution, actualSec, requestedSec, inputImageCount...)
+	cost, _ := videoTaskCostBreakdown(ctx, deps, apiKey, model, resolution, actualSec, requestedSec, inputImageCount, hasVideoReference)
 	return cost.ActualCost, nil
 }
 
 // estimateVideoTaskWorstCaseCost 估算视频任务创建端的「最坏情况费用」（USD），
-// 供余额模式在途预留使用（见 handler.reserveInflightAmount）：
+// 供余额模式在途预留使用（见 handler.reserveInflightAmount）。
 //
-//	预估金额 = 按请求时长算出的名义费用 × 最坏情况倍数
-//
-// 最坏情况倍数：带参考视频时取 2×（视频生视频的计费单位通常翻倍 / 上游可能按更长时长结算），
-// 其余取 billing.media_video_worst_case_multiplier（默认 2.0）。
-// 预估按「未乘最坏情况倍数」的名义费用 × 倍数；无法定价 / 依赖未装配 / 金额非法时返回 0，
-// 由调用方按 fail-open 处理（结算端 billing.max_balance_overdraft 硬下限兜底）。
+// 不带参考视频：预估金额 = 按请求时长算出的名义费用 × 最坏情况倍数
+// （billing.media_video_worst_case_multiplier，默认 2.0）。
+// 带参考视频：上游回传总时长通常约为请求时长的 2×（实测 18s→33s），直接按
+// worstSec = ceil(请求时长 × 2.0) 作为假定总时长走拆分算价（输入秒 = 请求时长，
+// 输出秒 = 总时长 - 输入秒），不再叠加第二次倍数。
+// 无法定价 / 依赖未装配 / 金额非法时返回 0，由调用方按 fail-open 处理
+// （结算端 billing.max_balance_overdraft 硬下限兜底）。
 func estimateVideoTaskWorstCaseCost(ctx context.Context, deps *videoTaskBillingDeps, apiKeyID int64, model, resolution string, requestedSec int, inputImageCount int, hasVideoReference bool) float64 {
 	if deps == nil || deps.billingService == nil {
 		return 0
@@ -273,11 +552,29 @@ func estimateVideoTaskWorstCaseCost(ctx context.Context, deps *videoTaskBillingD
 		)
 		return 0
 	}
-	cost, _ := videoTaskCostBreakdown(ctx, deps, apiKey, model, resolution, 0, requestedSec, inputImageCount)
+	multiplier := videoTaskWorstCaseMultiplier(deps, hasVideoReference)
+	if hasVideoReference {
+		requested := requestedSec
+		if requested <= 0 {
+			requested = VideoBillingDefaultDurationSeconds
+		}
+		worstSec := int(math.Ceil(float64(requested) * multiplier))
+		if worstSec < requested {
+			worstSec = requested
+		}
+		if worstSec > VideoBillingSanityMaxDurationSeconds {
+			worstSec = VideoBillingSanityMaxDurationSeconds
+		}
+		cost, _ := videoTaskCostBreakdownWithAudit(ctx, deps, apiKey, model, resolution, worstSec, requested, inputImageCount, true, false)
+		if cost == nil || !validCost(cost.ActualCost) || math.IsInf(cost.ActualCost, 0) || math.IsNaN(cost.ActualCost) {
+			return 0
+		}
+		return cost.ActualCost
+	}
+	cost, _ := videoTaskCostBreakdownWithAudit(ctx, deps, apiKey, model, resolution, 0, requestedSec, inputImageCount, false, false)
 	if cost == nil || !validCost(cost.ActualCost) {
 		return 0
 	}
-	multiplier := videoTaskWorstCaseMultiplier(deps, hasVideoReference)
 	worst := cost.ActualCost * multiplier
 	if !validCost(worst) || math.IsInf(worst, 0) || math.IsNaN(worst) {
 		return 0
@@ -338,7 +635,7 @@ func settleVideoTaskSuccess(ctx context.Context, deps *videoTaskBillingDeps, in 
 		return 0
 	}
 
-	cost, videoMultiplier := videoTaskCostBreakdown(ctx, deps, apiKey, in.Model, in.Resolution, in.DurationSec, in.RequestedDurationSec, in.InputImageCount)
+	cost, videoMultiplier := videoTaskCostBreakdown(ctx, deps, apiKey, in.Model, in.Resolution, in.DurationSec, in.RequestedDurationSec, in.InputImageCount, in.HasVideoReference)
 
 	// 订阅分组且存在有效订阅 → 走订阅计费，否则走余额
 	var subscription *UserSubscription

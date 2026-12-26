@@ -181,6 +181,7 @@ export default {
         perRequestPrice: '单次价格',
         perRequestInputPrice: '单次输入图片价格',
         perRequestOutputPrice: '单次输出图片价格',
+        perRequestVideoInputPrice: '单次输入视频每秒价格（带参考视频时按输入秒计；否则按输入参考图每张计）',
         perRequestVideoOutputPrice: '单次输出视频每秒价格',
         perRequestPriceRequired: '按次/图片计费模式必须设置默认价格或至少一个计费层级',
         tierLabel: '层级',

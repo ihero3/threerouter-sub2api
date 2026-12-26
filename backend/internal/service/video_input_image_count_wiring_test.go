@@ -51,12 +51,12 @@ func TestMediaTaskCalculateMediaCostVideoPassesInputImageCount(t *testing.T) {
 	}
 
 	// 5 秒 × 0.30/秒 + 2 张输入图 × 0.01/张 = 1.52
-	got, err := svc.calculateMediaCost(context.Background(), MediaKindVideo, 42, "seedance-2.5", "720p", 5, 5, 0, 0, 2)
+	got, err := svc.calculateMediaCost(context.Background(), MediaKindVideo, 42, "seedance-2.5", "720p", 5, 5, 0, 0, 2, false)
 	require.NoError(t, err)
 	require.InDelta(t, 1.52, got, 1e-9)
 
-	// 不传输入图张数时只算输出价，证明上面的差额确实来自可选变参透传。
-	gotWithout, err := svc.calculateMediaCost(context.Background(), MediaKindVideo, 42, "seedance-2.5", "720p", 5, 5, 0, 0)
+	// 不传输入图张数时只算输出价，证明上面的差额确实来自输入图张数参数。
+	gotWithout, err := svc.calculateMediaCost(context.Background(), MediaKindVideo, 42, "seedance-2.5", "720p", 5, 5, 0, 0, 0, false)
 	require.NoError(t, err)
 	require.InDelta(t, 1.50, gotWithout, 1e-9)
 }
@@ -120,19 +120,25 @@ func TestVideoInputImageCountWiringAcrossBothTaskServices(t *testing.T) {
 				}
 				switch fnName {
 				case "estimateVideoTaskCost":
-					require.Len(t, call.Args, 8, "%s: estimateVideoTaskCost 必须显式传输入图张数", tc.file)
-					last := exprText(src, call.Args[len(call.Args)-1])
+					require.Len(t, call.Args, 9, "%s: estimateVideoTaskCost 必须显式传输入图张数与参考视频标记", tc.file)
+					inputCount := exprText(src, call.Args[len(call.Args)-2])
 					// 不允许再出现 len(req.ImageRefURLs) 或漏传。
 					require.True(t,
-						last == "req.InputImageCount" || strings.Contains(last, "CountInputImagesFromMap("),
-						"%s: estimateVideoTaskCost 最后一个参数不是输入图张数: %s", tc.file, last,
+						inputCount == "req.InputImageCount" || strings.Contains(inputCount, "CountInputImagesFromMap("),
+						"%s: estimateVideoTaskCost 第 8 个参数不是输入图张数: %s", tc.file, inputCount,
 					)
+					hasVideoRef := exprText(src, call.Args[len(call.Args)-1])
+					require.Contains(t, hasVideoRef, "videoTaskHasVideoReference(",
+						"%s: estimateVideoTaskCost 最后一个参数不是参考视频标记: %s", tc.file, hasVideoRef)
 					countInputCalls++
 				case "calculateMediaCost":
-					// 第 10 个参数是可变输入图张数（图片/音频分支不带）。
-					if len(call.Args) > 9 {
-						last := exprText(src, call.Args[len(call.Args)-1])
-						require.Contains(t, last, "CountInputImagesFromMap(", "%s: calculateMediaCost 漏传输入图张数", tc.file)
+					// 第 10 个参数是输入图张数、第 11 个是参考视频标记（图片/音频分支传 0, false）。
+					require.Len(t, call.Args, 11, "%s: calculateMediaCost 必须显式传输入图张数与参考视频标记", tc.file)
+					if exprText(src, call.Args[1]) == "record.MediaKind" {
+						inputCount := exprText(src, call.Args[len(call.Args)-2])
+						require.Contains(t, inputCount, "CountInputImagesFromMap(", "%s: calculateMediaCost 漏传输入图张数", tc.file)
+						hasVideoRef := exprText(src, call.Args[len(call.Args)-1])
+						require.Contains(t, hasVideoRef, "videoTaskHasVideoReference(", "%s: calculateMediaCost 漏传参考视频标记", tc.file)
 						countInputCalls++
 					}
 				case "settleVideoTaskFailure":
@@ -164,9 +170,11 @@ func TestVideoInputImageCountWiringAcrossBothTaskServices(t *testing.T) {
 				if _, hasReserved := fields["ReservedCost"]; !hasReserved {
 					return true
 				}
-				// 成功终态结算（含先赋给 videoInput 的情形）必须传输入图张数。
+				// 成功终态结算（含先赋给 videoInput 的情形）必须传输入图张数与参考视频标记。
 				require.Contains(t, fields, "InputImageCount", "%s: 成功结算漏传 InputImageCount", tc.file)
 				require.Contains(t, fields["InputImageCount"], "CountInputImagesFromMap")
+				require.Contains(t, fields, "HasVideoReference", "%s: 成功结算漏传 HasVideoReference", tc.file)
+				require.Contains(t, fields["HasVideoReference"], "videoTaskHasVideoReference")
 				billingWithInput++
 				return true
 			})

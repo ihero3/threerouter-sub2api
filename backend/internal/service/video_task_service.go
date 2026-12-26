@@ -253,7 +253,7 @@ func (s *VideoTaskService) CreateTask(c *gin.Context, groupID *int64, userID int
 				DurationSec:   record.DurationSec,
 			})
 			// 创建时上游真实时长未知（0），用用户请求时长预估，避免一律按默认 8 秒预扣。
-		} else if cost, costErr := estimateVideoTaskCost(ctx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, CountInputImagesFromMap(requestBody)); costErr == nil && cost > 0 {
+		} else if cost, costErr := estimateVideoTaskCost(ctx, s.billingDeps(), apiKeyID, publicModel, req.Resolution, 0, req.DurationSec, CountInputImagesFromMap(requestBody), videoTaskHasVideoReference(requestBody)); costErr == nil && cost > 0 {
 			reserved, qErr := reserveAndTrackQuota(s.apiKeyService, ctx, apiKeyID, cost)
 			if qErr != nil {
 				s.logger.Warn("video_task_service: reserve quota used failed",
@@ -459,7 +459,7 @@ func (s *VideoTaskService) refreshTaskStatus(ctx context.Context, record *VideoT
 			return nil
 		}
 		actual := 0.0
-		if est, estErr := estimateVideoTaskCost(ctx, s.billingDeps(), record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, CountInputImagesFromMap(record.RequestBody)); estErr == nil {
+		if est, estErr := estimateVideoTaskCost(ctx, s.billingDeps(), record.APIKeyID, record.PublicModel, record.Resolution, result.DurationSec, record.DurationSec, CountInputImagesFromMap(record.RequestBody), videoTaskHasVideoReference(record.RequestBody)); estErr == nil {
 			actual = est
 		} else {
 			s.logger.Warn("video_task_service: estimate cost failed",
@@ -488,6 +488,7 @@ func (s *VideoTaskService) refreshTaskStatus(ctx context.Context, record *VideoT
 				RequestedDurationSec: record.DurationSec,
 				ReservedCost:         record.ReservedCost,
 				InputImageCount:      CountInputImagesFromMap(record.RequestBody),
+				HasVideoReference:    videoTaskHasVideoReference(record.RequestBody),
 			})
 		}
 	case "failed", "cancelled":

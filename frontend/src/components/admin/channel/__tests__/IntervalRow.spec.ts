@@ -16,7 +16,9 @@ describe('pricing interval input/output prices', () => {
   it.each(['image', 'video'] as const)('splits %s mode into input and output price fields', async (mode) => {
     const wrapper = mount(IntervalRow, { props: { interval, mode } })
     const labels = wrapper.findAll('label').map(label => label.text())
-    expect(labels.some(label => label.includes('admin.channels.form.perRequestInputPrice'))).toBe(true)
+    expect(labels.some(label => label.includes(mode === 'video'
+      ? 'admin.channels.form.perRequestVideoInputPrice'
+      : 'admin.channels.form.perRequestInputPrice'))).toBe(true)
     expect(labels.some(label => label.includes(mode === 'video'
       ? 'admin.channels.form.perRequestVideoOutputPrice'
       : 'admin.channels.form.perRequestOutputPrice'))).toBe(true)

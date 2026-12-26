@@ -44,7 +44,8 @@ type videoWorstCaseEstimator interface {
 
 // videoInflightEstimate 从媒体创建请求体抽取视频在途预留需要的输入：
 // 分辨率（响应解析与计费同口径 normalizeMediaResolution）、请求时长（parseVideoDurationSecondsParam）、
-// 输入参考图张数（CountInputImagesFromMap）、是否带参考视频（video_url / video_urls）。
+// 输入参考图张数（CountInputImagesFromMap）、是否带参考视频（service.VideoTaskHasVideoReference：
+// video_url / video_urls / media[].type=reference_video，与结算同一判定）。
 // 字段名保持与 media_task_service.parseMediaCreateRequest 完全一致。
 func videoInflightEstimate(body map[string]any) (resolution string, requestedSec int, inputImageCount int, hasVideoReference bool) {
 	if body == nil {
@@ -53,17 +54,7 @@ func videoInflightEstimate(body map[string]any) (resolution string, requestedSec
 	resolution = service.NormalizeMediaResolution(firstMediaStringValue(body, "resolution", "size"))
 	requestedSec = service.ParseVideoDurationSecondsParam(body)
 	inputImageCount = service.CountInputImagesFromMap(body)
-	if v, ok := body["video_url"].(string); ok && strings.TrimSpace(v) != "" {
-		hasVideoReference = true
-	}
-	if urls, ok := body["video_urls"].([]any); ok {
-		for _, u := range urls {
-			if s, ok := u.(string); ok && strings.TrimSpace(s) != "" {
-				hasVideoReference = true
-				break
-			}
-		}
-	}
+	hasVideoReference = service.VideoTaskHasVideoReference(body)
 	return
 }
 
