@@ -29,6 +29,11 @@ import (
 	"go.uber.org/zap"
 )
 
+// DefaultVideoModel 是视频生成端点未传 model 时使用的默认模型。
+// 与 DefaultImageModel（见 media_gateway_images.go）同口径：客户端只配
+// base_url + api_key 就能生成视频，不必先查模型清单。
+const DefaultVideoModel = "seedance-2.0-mini"
+
 // MediaGatewayHandler 用户侧统一媒体生成网关 handler。
 type MediaGatewayHandler struct {
 	mediaTaskService    *service.MediaTaskService
@@ -497,9 +502,26 @@ type mediaCreateOutcome struct {
 	message  string
 }
 
+// resolveMediaCreateModel 返回本次媒体创建使用的模型名；缺省时用 defaultModel 补齐并写回 body，
+// 确保幂等载荷、在途预留、计费与任务落库都看到同一个模型名。
+// defaultModel 为空表示该入口不允许省略 model（生图端点已在归一化阶段补 DefaultImageModel）。
+func resolveMediaCreateModel(body map[string]any, defaultModel string) string {
+	model, _ := body["model"].(string)
+	if strings.TrimSpace(model) != "" {
+		return model
+	}
+	if strings.TrimSpace(defaultModel) == "" {
+		return ""
+	}
+	body["model"] = defaultModel
+	return defaultModel
+}
+
 // createMediaTask 执行创建媒体任务的公共流程：鉴权 → 读参 → 图片权限 → 额度 → 落库。
+// defaultModel 仅对缺省 model 的调用生效：视频入口传 DefaultVideoModel，
+// 生图入口（已在 normalizeOpenAIImageBody 补 DefaultImageModel）传空串。
 // 调用方负责按自己的响应契约渲染 record。
-func (h *MediaGatewayHandler) createMediaTask(c *gin.Context) mediaCreateOutcome {
+func (h *MediaGatewayHandler) createMediaTask(c *gin.Context, defaultModel string) mediaCreateOutcome {
 	fail := func(status int, errType, message string) mediaCreateOutcome {
 		return mediaCreateOutcome{status: status, errType: errType, message: message}
 	}
@@ -527,8 +549,8 @@ func (h *MediaGatewayHandler) createMediaTask(c *gin.Context) mediaCreateOutcome
 		return fail(http.StatusBadRequest, "invalid_request_error", "Invalid JSON body")
 	}
 
-	publicModel, _ := body["model"].(string)
-	if strings.TrimSpace(publicModel) == "" {
+	publicModel := resolveMediaCreateModel(body, defaultModel)
+	if publicModel == "" {
 		return fail(http.StatusBadRequest, "invalid_request_error", "model is required")
 	}
 	kind := service.MediaKindFromModel(publicModel, body)
@@ -766,13 +788,13 @@ func parseMediaWaitParam(raw string, defaultWait time.Duration) time.Duration {
 }
 
 // Create POST /v1/media/generations
-// 请求体：{ "model": "wan3.0-video", "prompt": "...", ... }
-// 响应体：{ "id": "vid_xxx", "status": "processing", "model": "wan3.0-video" }
+// 请求体：{ "model": "seedance-2.0-mini", "prompt": "...", ... }（model 可省略，缺省 seedance-2.0-mini）
+// 响应体：{ "id": "vid_xxx", "status": "processing", "model": "seedance-2.0-mini" }
 //
 // 兼容说明：状态码恒为 202（与历史行为一致），但带 ?wait=N 时响应里的
 // status / url 会反映等待后的最新状态，客户端可省去轮询。
 func (h *MediaGatewayHandler) Create(c *gin.Context) {
-	outcome := h.createMediaTask(c)
+	outcome := h.createMediaTask(c, DefaultVideoModel)
 	if outcome.record == nil {
 		mediaErrorResponse(c, outcome.status, outcome.errType, outcome.message)
 		return

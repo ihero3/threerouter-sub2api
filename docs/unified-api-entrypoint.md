@@ -125,10 +125,10 @@ curl -X POST https://your-site/v1/images/generations \
   -H "Authorization: Bearer sk-xxx" -H "Content-Type: application/json" \
   -d '{"model":"qwen-image-3.0","prompt":"一只在屋顶上的猫","size":"1024x1024"}'
 
-# 生视频（异步；带 ?wait=180 可同步等待最多 180 秒）
+# 生视频（异步；model 可省略，缺省 seedance-2.0-mini；带 ?wait=180 可同步等待最多 180 秒）
 curl -X POST "https://your-site/v1/videos/generations?wait=180" \
   -H "Authorization: Bearer sk-xxx" -H "Content-Type: application/json" \
-  -d '{"model":"seedance-1.0-pro","prompt":"海浪拍打礁石","resolution":"1080p"}'
+  -d '{"model":"seedance-2.0-mini","prompt":"海浪拍打礁石","resolution":"1080p"}'
 ```
 
 ### 图生图（/v1/images/edits）
@@ -166,10 +166,11 @@ client.images.edit(
 |---|---|
 | 路由 | 除 Grok 原生链路外，所有视频模型统一走 `MediaTaskService`（`media_tasks` 表） |
 | 默认行为 | 异步：`202` + `{id, status:"processing"}`，用 `GET /v1/videos/{id}` 轮询 |
+| 默认模型 | 未传 `model` 时使用 `seedance-2.0-mini`（Grok 分组原生链路除外，须显式指定 Grok 视频模型） |
 | 同步等待 | `?wait=N`（秒，上限 **180**）服务端内部轮询，N 秒内出结果直接返回，省去客户端写轮询 |
 | 历史任务 | `vid_` 开头的任务会先查 `media_tasks`，查不到再回退 `video_tasks`，老任务不会 404 |
 | 产物下载 | `GET /v1/videos/{id}/content` → 302 到实际地址 |
-| 模态校验 | 图片/音频模型打到本端点会被 **400** 拦在创建任务之前，并提示该用哪个端点 |
+| 模态校验 | 图片/音频模型打到本端点会被 **400** 拦在创建任务之前，并提示该用哪个端点或省略 `model` 使用默认模型 |
 
 最后一条是刻意设计的：任务的 ID 前缀由模态决定（视频是 `vid_`），而
 `GET /v1/videos/{id}` 只对 `vid_` 做媒体表路由。若放图片模型进来，会建出一个

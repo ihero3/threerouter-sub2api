@@ -111,12 +111,9 @@ func (h *VideoGatewayHandler) CreateTask(c *gin.Context) {
 		return
 	}
 
-	// 提取 model 字段
-	publicModel, _ := body["model"].(string)
-	if strings.TrimSpace(publicModel) == "" {
-		videoErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "model is required")
-		return
-	}
+	// 提取 model 字段；未指定时与 /v1/videos/*、/v1/media* 同口径补默认视频模型，
+	// 让在途预留、幂等载荷与任务落库使用同一个模型名。
+	publicModel := resolveMediaCreateModel(body, DefaultVideoModel)
 
 	reqLog := h.logger.With(
 		zap.String("component", "handler.video_gateway"),

@@ -177,7 +177,8 @@ func RegisterGatewayRoutes(
 					"error": gin.H{
 						"type": "invalid_request_error",
 						"message": "model " + model +
-							" is an image model; submit it to POST /v1/images/generations instead",
+							" is an image model; submit it to POST /v1/images/generations instead, or omit model to use the default " +
+							handler.DefaultVideoModel,
 					},
 				})
 				return
@@ -187,7 +188,8 @@ func RegisterGatewayRoutes(
 					"error": gin.H{
 						"type": "invalid_request_error",
 						"message": "model " + model +
-							" is an audio model; submit it to POST /v1/audio/speech instead",
+							" is an audio model; submit it to POST /v1/audio/speech instead, or omit model to use the default " +
+							handler.DefaultVideoModel,
 					},
 				})
 				return

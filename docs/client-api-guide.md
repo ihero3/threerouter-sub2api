@@ -218,9 +218,10 @@ const img = await client.images.generate({
 结果，超时才回 `processing`，客户端再按老办法轮询。不传 `wait` 时行为与以前完全一致。
 
 ```bash
+# model 可省略，缺省 seedance-2.0-mini
 curl -X POST "https://<站点>/v1/videos/generations?wait=180" \
   -H "Authorization: Bearer sk-xxx" -H "Content-Type: application/json" \
-  -d '{"model":"seedance-1.0-pro","prompt":"海浪拍打礁石","resolution":"1080p"}'
+  -d '{"model":"seedance-2.0-mini","prompt":"海浪拍打礁石","resolution":"1080p"}'
 ```
 
 > 视频任务统一写入 `media_tasks`（与图片同表、同结算口径）；历史 `/v1/video-tasks`
@@ -248,7 +249,7 @@ curl -X POST "https://<站点>/v1/videos/generations?wait=180" \
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `model` | string | 是 | 见第 3 节 |
+| `model` | string | 否 | 见第 3 节；**不传时默认 `seedance-2.0-mini`**（Grok 分组原生链路须显式指定 Grok 视频模型） |
 | `prompt` | string | 是 | 提示词 |
 | `resolution` / `size` | string | 否 | `480p` / `720p` / `1080p` |
 | `duration` / `duration_sec` / `seconds` | int \| string | 否 | 时长（秒）。支持 `10`、`"10"`、`"10s"`、`"10 秒"`；`auto` / `-1` / 不传 = 用模型默认 |

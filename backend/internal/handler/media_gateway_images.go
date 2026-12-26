@@ -83,7 +83,7 @@ func (h *MediaGatewayHandler) CreateImages(c *gin.Context) {
 		c.Request.Header.Set("Content-Type", "application/json")
 	}
 
-	outcome := h.createMediaTask(c)
+	outcome := h.createMediaTask(c, "")
 	if outcome.record == nil {
 		mediaErrorResponse(c, outcome.status, outcome.errType, outcome.message)
 		return
