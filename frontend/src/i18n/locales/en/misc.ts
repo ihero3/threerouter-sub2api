@@ -416,6 +416,7 @@ export default {
     noActiveSubscription: 'No active subscription',
     tabTopUp: 'Top Up',
     tabSubscribe: 'Subscribe',
+    mediaPaidBonusNote: 'Bonus credit (top-up bonus and daily credit) applies to text models only; image, video, and audio generation use paid recharge credit only.',
     noPlans: 'No subscription plans available',
     notAvailable: 'Top-up is currently unavailable',
     billingUnavailable: 'Neither top-up nor subscriptions are currently available. Please contact the administrator.',

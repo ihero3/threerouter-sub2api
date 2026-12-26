@@ -135,6 +135,10 @@ type BillingCacheService struct {
 	// 仅用于余额预检：有赠送金额时不应被余额门槛提前 402 拦截。
 	dailyCreditProvider DailyCreditEligibilityProvider
 
+	// mediaPaidQuota 查询用户「累计真实支付 / 媒体累计消费 / 媒体剩余额度」。
+	// 与 rechargeStatus 一样作为可选能力注入；nil 时仅靠计费事务内硬上限兜底。
+	mediaPaidQuota MediaPaidQuotaProvider
+
 	cacheWriteChan     chan cacheWriteTask
 	cacheWriteWg       sync.WaitGroup
 	cacheWriteStopOnce sync.Once
@@ -333,6 +337,14 @@ func (s *BillingCacheService) SetRechargeStatusProvider(provider RechargeStatusP
 		return
 	}
 	s.rechargeStatus = provider
+}
+
+// SetMediaPaidQuotaProvider 注入「媒体生成真实充值剩余额度」查询能力（可选）。
+func (s *BillingCacheService) SetMediaPaidQuotaProvider(provider MediaPaidQuotaProvider) {
+	if s == nil {
+		return
+	}
+	s.mediaPaidQuota = provider
 }
 
 // SetDailyCreditProvider 注入运营推广每日赠送金额查询器（可选）。
@@ -799,6 +811,46 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 // 没有粘性状态：窗口滚动（DoWindowMaintenance）后下一笔请求订阅重新有额度，
 // 自动回到订阅计费、停止扣余额。
 func (s *BillingCacheService) ResolveEffectiveSubscription(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, platform string) (*UserSubscription, error) {
+	allowDailyCredit := true
+	if IsMediaGenerationContext(ctx) {
+		if err := s.checkMediaPaidQuotaPreconditions(ctx, user); err != nil {
+			return nil, err
+		}
+		allowDailyCredit = false
+	}
+	return s.resolveEffectiveSubscriptionWithDailyCredit(ctx, user, apiKey, group, subscription, platform, allowDailyCredit)
+}
+
+// CheckMediaGenerationEligibility 媒体生成（图片 / 视频 / 音频）统一准入。
+// 供直接入口调用；路由层打标后，CheckBillingEligibility / ResolveEffectiveSubscription
+// 也会自动进入同一条规则路径，保证没有遗漏的媒体端点。
+func (s *BillingCacheService) CheckMediaGenerationEligibility(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, platform string) error {
+	return s.CheckBillingEligibility(WithMediaGeneration(ctx), user, apiKey, group, subscription, platform)
+}
+
+// checkMediaPaidQuotaPreconditions 总开关关闭时零行为变化；
+// 开启时执行真实支付与媒体剩余额度预检（精确上限仍在 applyUsageBilling 事务内原子校验）。
+func (s *BillingCacheService) checkMediaPaidQuotaPreconditions(ctx context.Context, user *User) error {
+	if s == nil || s.settingService == nil || !s.settingService.IsMediaPaidOnlyEnabled(ctx) {
+		return nil
+	}
+	if user == nil || user.ID <= 0 {
+		return ErrInsufficientBalance
+	}
+	if !s.isUserRechargedCached(ctx, user.ID) {
+		return ErrMediaRechargeRequired
+	}
+	if s.mediaPaidQuota != nil {
+		_, _, remaining, err := s.mediaPaidQuota.MediaPaidQuota(ctx, user.ID)
+		if err == nil && remaining <= mediaPaidQuotaEpsilon {
+			return ErrMediaPaidQuotaExceeded
+		}
+		// 查询失败不在此处误拦/误放，计费事务内仍做硬上限校验。
+	}
+	return nil
+}
+
+func (s *BillingCacheService) resolveEffectiveSubscriptionWithDailyCredit(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, platform string, allowDailyCredit bool) (*UserSubscription, error) {
 	// 简易模式默认跳过所有计费检查. An explicit key-window opt-in keeps
 	// balance/subscription/platform checks bypassed while enforcing the three
 	// API-key monetary windows from the database source of truth.
@@ -818,14 +870,14 @@ func (s *BillingCacheService) ResolveEffectiveSubscription(ctx context.Context, 
 
 	if isSubscriptionMode {
 		if err := s.checkSubscriptionEligibility(ctx, user.ID, group, subscription); err != nil {
-			fallbackSub, fallbackErr := s.trySubscriptionBalanceFallback(ctx, user, group, subscription, err)
+			fallbackSub, fallbackErr := s.trySubscriptionBalanceFallback(ctx, user, group, subscription, err, allowDailyCredit)
 			if fallbackErr != nil {
 				return nil, fallbackErr
 			}
 			effectiveSub = fallbackSub
 		}
 	} else {
-		if err := s.checkBalanceEligibility(ctx, user.ID); err != nil {
+		if err := s.checkBalanceEligibilityWithDailyCredit(ctx, user.ID, allowDailyCredit); err != nil {
 			return nil, err
 		}
 	}
@@ -865,14 +917,14 @@ func (s *BillingCacheService) IsSubscriptionBalanceFallbackEnabled(ctx context.C
 // trySubscriptionBalanceFallback 订阅档位耗尽时的余额回退。
 // 返回 (nil, nil) = 回退成功，本次请求按余额计费；
 // 返回 (nil, err) = 拒绝；非档位错误（订阅失效/过期等）原样透传，不做回退。
-func (s *BillingCacheService) trySubscriptionBalanceFallback(ctx context.Context, user *User, group *Group, subscription *UserSubscription, eligibilityErr error) (*UserSubscription, error) {
+func (s *BillingCacheService) trySubscriptionBalanceFallback(ctx context.Context, user *User, group *Group, subscription *UserSubscription, eligibilityErr error, allowDailyCredit bool) (*UserSubscription, error) {
 	if !isSubscriptionTierLimitError(eligibilityErr) {
 		return nil, eligibilityErr
 	}
 	if !s.IsSubscriptionBalanceFallbackEnabled(ctx) {
 		return nil, eligibilityErr
 	}
-	if err := s.checkBalanceEligibility(ctx, user.ID); err != nil {
+	if err := s.checkBalanceEligibilityWithDailyCredit(ctx, user.ID, allowDailyCredit); err != nil {
 		// 双耗尽：档位错误附上重置时间与回退被拒标记，handler 据此生成
 		// 429 + Retry-After + 「到点自动恢复」文案。
 		return nil, s.withSubscriptionTierResetMetadata(subscription, eligibilityErr, true)
@@ -1176,8 +1228,15 @@ func (s *BillingCacheService) balanceBelowEligibilityThreshold(balance float64) 
 	return minimumReserve > 0 && balance < minimumReserve
 }
 
-// checkBalanceEligibility 检查余额模式资格
+// checkBalanceEligibility 检查余额模式资格（文本等常规请求，允许每日赠送放行）
 func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userID int64) error {
+	return s.checkBalanceEligibilityWithDailyCredit(ctx, userID, true)
+}
+
+// checkBalanceEligibilityWithDailyCredit 检查余额模式资格。
+// allowDailyCredit=false 用于媒体生成：每日赠送额度仅限文本模型，
+// 不能因为用户有赠送金额就放行媒体请求。
+func (s *BillingCacheService) checkBalanceEligibilityWithDailyCredit(ctx context.Context, userID int64, allowDailyCredit bool) error {
 	balance, err := s.GetUserBalance(ctx, userID)
 	if err != nil {
 		if s.circuitBreaker != nil {
@@ -1193,7 +1252,8 @@ func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userI
 	if s.balanceBelowEligibilityThreshold(balance) {
 		// 运营推广赠送金额只走网关按量计费，但它同样是用户可支付的额度：
 		// 余额为 0（或低于保留门槛）但当天已领取且仍有赠送金额时，不能提前 402 拦截。
-		if s.hasPromotionDailyCredit(ctx, userID) {
+		// 媒体生成请求显式关闭这一放行（赠送额度仅限文本模型）。
+		if allowDailyCredit && s.hasPromotionDailyCredit(ctx, userID) {
 			return nil
 		}
 		return ErrInsufficientBalance

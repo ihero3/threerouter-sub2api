@@ -433,6 +433,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		SubscriptionEnabled:      settings.SubscriptionEnabled,
 
 		ModelPlazaEnabled:       settings.ModelPlazaEnabled,
+		MediaPaidOnlyEnabled:    settings.MediaPaidOnlyEnabled,
 		ModelPlazaRequireAuth:   settings.ModelPlazaRequireAuth,
 		PluginManagementEnabled: settings.PluginManagementEnabled,
 		ModelPlazaDescription:   settings.ModelPlazaDescription,

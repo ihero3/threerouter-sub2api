@@ -48,6 +48,11 @@ type UsageBillingCommand struct {
 	// 刻意不参与幂等指纹：指纹基于用户原应承担的 BalanceCost，升级前后保持一致。
 	DailyCreditDate string
 
+	// IsMediaGeneration 标记图片/视频/音频生成请求。总开关开启时，计费事务会在
+	// 同一事务内原子校验并累加 user_media_paid_usage.spent_usd（上限为累计实付），
+	// 且强制清空 DailyCreditDate，保证每日赠送不会用于媒体生成。
+	IsMediaGeneration bool
+
 	// UsageLogID 是本次请求对应的 usage_logs 主键（可能为 0，例如 usage_log 尚未落库）。
 	// 只用于把每日赠送抵扣流水 association 到具体用量记录；不参与幂等指纹，也不写进
 	// 计费事务的 SQL（流水表用 request_id 关联 usage_logs）。
@@ -205,6 +210,9 @@ type BatchImageBalanceHoldCommand struct {
 	BatchID            string
 	HoldAmount         float64
 	ActualAmount       float64
+	// MediaPaidOnly 总开关开启时为 true，批量图片 hold/capture/release 同步计入
+	// user_media_paid_usage 账本，防止绕过媒体实付额度上限。
+	MediaPaidOnly bool
 }
 
 func (c *BatchImageBalanceHoldCommand) Normalize() {

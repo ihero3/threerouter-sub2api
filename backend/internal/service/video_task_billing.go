@@ -375,6 +375,7 @@ func settleVideoTaskSuccess(ctx context.Context, deps *videoTaskBillingDeps, in 
 		AccountRateMultiplier: in.Account.BillingRateMultiplier(),
 		APIKeyService:         deps.apiKeyService,
 		Platform:              PlatformFromAPIKey(apiKey),
+		IsMediaGeneration:     true,
 	}, gw.billingDeps(), gw.usageBillingRepo); billingErr != nil {
 		// 扣费失败：保留预扣（Key 配额维度近似入账，供对账），日志按 0 费用落库
 		usageLog.TotalCost = 0

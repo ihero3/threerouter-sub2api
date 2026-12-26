@@ -85,6 +85,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	if rechargeProvider, ok := userRepository.(service.RechargeStatusProvider); ok {
 		billingCacheService.SetRechargeStatusProvider(rechargeProvider)
 	}
+	// 媒体生成「真实充值额度」准入与用户端展示，复用 userRepository 的支付订单/累计消费查询。
+	if mediaQuotaProvider, ok := userRepository.(service.MediaPaidQuotaProvider); ok {
+		billingCacheService.SetMediaPaidQuotaProvider(mediaQuotaProvider)
+	}
 	// 运营推广每日赠送金额：领取记录查询用于余额预检；服务注入用户 handler 暴露领取入口。
 	dailyCreditRepository := repository.NewDailyCreditRepository(db)
 	billingCacheService.SetDailyCreditProvider(dailyCreditRepository)
@@ -156,6 +160,9 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	registrationClickCaptchaHandler := handler.NewRegistrationClickCaptchaHandler(clickCaptchaService)
 	userHandler := handler.NewUserHandler(userService, authService, emailService, emailCache, affiliateService, serviceUserPlatformQuotaRepository)
 	userHandler.SetPromotionDailyCreditService(promotionDailyCreditService)
+	if mediaQuotaProvider, ok := userRepository.(service.MediaPaidQuotaProvider); ok {
+		userHandler.SetMediaPaidQuotaProvider(mediaQuotaProvider, settingService)
+	}
 	mcpoAuthHandler := handler.NewMCPOAuthHandler(mcpoAuthService, totpService, userService, settingService, configConfig)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService)
 	usageLogRepository := repository.NewUsageLogRepository(client, db)
@@ -164,6 +171,12 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	usageBillingRepository := repository.NewUsageBillingRepository(client, db)
 	// 手工同步（不能 go generate）：为结算扣款注入余额硬下限 billing.max_balance_overdraft。
 	repository.SetUsageBillingBalanceOverdraft(usageBillingRepository, configConfig)
+	// 媒体生成实付额度总开关注入（可选 setter，不改 UsageBillingRepository 主接口）。
+	if mediaQuotaRepo, ok := usageBillingRepository.(interface {
+		SetMediaPaidOnlyEnabledProvider(func(context.Context) bool)
+	}); ok {
+		mediaQuotaRepo.SetMediaPaidOnlyEnabledProvider(settingService.IsMediaPaidOnlyEnabled)
+	}
 	gatewayCache := repository.NewGatewayCache(redisClient)
 	schedulerOutboxRepository := repository.NewSchedulerOutboxRepository(db)
 	schedulerSnapshotService := service.ProvideSchedulerSnapshotService(schedulerCache, schedulerOutboxRepository, accountRepository, groupRepository, configConfig)

@@ -70,7 +70,14 @@ export default {
       claimSuccess: '今日赠送金额已领取',
       claimFailed: '领取失败',
       note: '赠送金额仅用于网关按量消费，会优先于账户余额扣除。',
+      mediaPaidOnlyNote: '赠送额度仅限文本模型，不可用于图片/视频/音频生成。',
       freeWindowActive: '当前处于免限时段：token 小时限额、每分钟请求数与并发上限已放开，仍正常计费。'
+    },
+    mediaPaidQuota: {
+      title: '媒体生成可用额度',
+      remaining: '剩余 {amount}',
+      detail: '累计实付 {paid}，媒体已用 {spent}',
+      note: '图片、视频、音频生成仅可使用真实充值额度；赠送额度仅限文本模型。',
     }
   },
 
@@ -771,6 +778,8 @@ export default {
     loadFailed: '加载模型广场失败',
     noSearchResult: '没有匹配的模型',
     anonymousHint: '登录后可查看你的专属分组与专属倍率',
+    mediaPaidRuleTitle: '媒体生成模型使用规则',
+    mediaPaidRule: '图片、视频、音频生成模型仅对已完成真实支付的用户开放（余额充值或订阅购买均可）。媒体生成只计入真实充值额度，累计消费不超过累计实付金额；每日赠送及活动赠送额度不会用于这些模型，赠送额度仅限文本模型使用。管理员调账、兑换码、邀请返利不计入充值。充值后即可解锁媒体生成。',
     filters: {
       platformLabel: '平台',
       groupLabel: '分组',

@@ -23,6 +23,13 @@ type UserHandler struct {
 	affiliateService      *service.AffiliateService
 	userPlatformQuotaRepo service.UserPlatformQuotaRepository
 	promotionDailyCredit  service.PromotionDailyCreditService
+	mediaPaidQuota        service.MediaPaidQuotaProvider
+	mediaPaidOnlySetting  mediaPaidOnlySettingProvider
+}
+
+// mediaPaidOnlySettingProvider 仅需读取「媒体生成仅限真实充值额度」总开关。
+type mediaPaidOnlySettingProvider interface {
+	IsMediaPaidOnlyEnabled(ctx context.Context) bool
 }
 
 // SetPromotionDailyCreditService 注入运营推广每日赠送金额服务（可选依赖）。
@@ -31,6 +38,50 @@ func (h *UserHandler) SetPromotionDailyCreditService(svc service.PromotionDailyC
 		return
 	}
 	h.promotionDailyCredit = svc
+}
+
+// SetMediaPaidQuotaProvider 注入媒体生成实付额度查询与总开关（可选依赖）。
+func (h *UserHandler) SetMediaPaidQuotaProvider(provider service.MediaPaidQuotaProvider, setting mediaPaidOnlySettingProvider) {
+	if h == nil {
+		return
+	}
+	h.mediaPaidQuota = provider
+	h.mediaPaidOnlySetting = setting
+}
+
+// GetMediaPaidQuota GET /api/v1/user/media-paid-quota
+// 返回当前用户的媒体生成实付额度：累计真实支付 - 媒体累计消费。
+// 总开关关闭时 enabled=false，前端据此隐藏该卡片。
+func (h *UserHandler) GetMediaPaidQuota(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	enabled := h.mediaPaidOnlySetting != nil && h.mediaPaidOnlySetting.IsMediaPaidOnlyEnabled(c.Request.Context())
+	if !enabled || h.mediaPaidQuota == nil {
+		response.Success(c, map[string]any{
+			"enabled":    false,
+			"paid_total": 0,
+			"spent":      0,
+			"remaining":  0,
+		})
+		return
+	}
+	paidTotal, spent, remaining, err := h.mediaPaidQuota.MediaPaidQuota(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if remaining < 0 {
+		remaining = 0
+	}
+	response.Success(c, map[string]any{
+		"enabled":    true,
+		"paid_total": paidTotal,
+		"spent":      spent,
+		"remaining":  remaining,
+	})
 }
 
 // NewUserHandler creates a new UserHandler

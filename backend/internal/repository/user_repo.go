@@ -1121,6 +1121,51 @@ func (r *userRepository) SumPaidRechargeAmount(ctx context.Context, userID int64
 	return sum, nil
 }
 
+// MediaPaidQuota 返回用户媒体生成可用的真实充值额度三元组：
+//   - paidTotal：累计成功支付金额（pay_amount，不含充值赠送 bonus_amount；余额充值 + 订阅购买）
+//   - spent：累计媒体生成消费（user_media_paid_usage.spent_usd）
+//   - remaining：max(0, paidTotal - spent)
+//
+// 与 HasPaidRecharge / SumPaidRechargeAmount 同源：管理员调账、兑换码、邀请返利不计入。
+func (r *userRepository) MediaPaidQuota(ctx context.Context, userID int64) (float64, float64, float64, error) {
+	if userID <= 0 {
+		return 0, 0, 0, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	if client == nil {
+		return 0, 0, 0, nil
+	}
+	paidTotal, err := r.SumPaidRechargeAmount(ctx, userID)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	var spent float64
+	rows, err := r.sql.QueryContext(ctx, `
+SELECT COALESCE(spent_usd, 0)
+FROM user_media_paid_usage
+WHERE user_id = $1`, userID)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		if err := rows.Scan(&spent); err != nil {
+			return 0, 0, 0, err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, 0, err
+	}
+	if spent < 0 {
+		spent = 0
+	}
+	remaining := paidTotal - spent
+	if remaining < 0 {
+		remaining = 0
+	}
+	return paidTotal, spent, remaining, nil
+}
+
 // loadRechargedUserIDs 返回给定用户中「有支付成功的支付订单」的集合。
 // 口径只看订单管理（payment_orders），不再把兑换码、管理员调账或邀请返利提现算作充值。
 func (r *userRepository) loadRechargedUserIDs(ctx context.Context, userIDs []int64) (map[int64]bool, error) {

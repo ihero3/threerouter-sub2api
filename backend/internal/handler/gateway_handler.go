@@ -2806,6 +2806,14 @@ func billingErrorDetails(err error, acceptLanguage ...string) (status int, code,
 		msg := subscriptionTierLimitMessage(err)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, extractQuotaResetSeconds(err)
 	}
+	// 媒体生成仅限真实充值额度：未真实支付 / 媒体实付额度耗尽均映射 402（客户端不重试并展示文案）。
+	if errors.Is(err, service.ErrMediaRechargeRequired) || errors.Is(err, service.ErrMediaPaidQuotaExceeded) {
+		lang := ""
+		if len(acceptLanguage) > 0 {
+			lang = acceptLanguage[0]
+		}
+		return http.StatusPaymentRequired, pkgerrors.Reason(err), mediaPaidQuotaMessage(err, lang), 0
+	}
 	// 余额不足：402 Payment Required。403 会被部分 SDK/CLI 当成可重试错误反复重试，
 	// 线上曾出现单账号两天重试 29 万次；402 客户端不重试且会展示文案。
 	if errors.Is(err, service.ErrInsufficientBalance) {
@@ -2824,6 +2832,21 @@ func billingErrorDetails(err error, acceptLanguage ...string) (status int, code,
 		msg = "Billing error"
 	}
 	return http.StatusForbidden, "billing_error", msg, 0
+}
+
+// mediaPaidQuotaMessage 媒体生成实付额度规则对外文案（按 Accept-Language 中英切换）。
+func mediaPaidQuotaMessage(err error, lang string) string {
+	zh := strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "zh")
+	if errors.Is(err, service.ErrMediaRechargeRequired) {
+		if zh {
+			return "使用图片、视频、音频生成模型需要先完成充值；赠送额度仅限文本模型使用。"
+		}
+		return "A completed recharge is required to use image, video, and audio generation models. Bonus credit applies to text models only."
+	}
+	if zh {
+		return "媒体生成额度已用完：图片、视频、音频模型仅可使用真实充值额度，赠送额度仅限文本模型。请充值后继续使用。"
+	}
+	return "Media generation quota reached: image, video, and audio models can only use your paid recharge balance. Bonus credit applies to text models only. Top up to continue."
 }
 
 // insufficientBalanceMessage 余额不足的对外文案：明确告知「充值」而非「重试」。

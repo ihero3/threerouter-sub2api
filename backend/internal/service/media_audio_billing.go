@@ -271,6 +271,7 @@ func settleMediaAudioTaskSuccess(ctx context.Context, deps *videoTaskBillingDeps
 		AccountRateMultiplier: in.Account.BillingRateMultiplier(),
 		APIKeyService:         deps.apiKeyService,
 		Platform:              PlatformFromAPIKey(apiKey),
+		IsMediaGeneration:     true,
 	}, gw.billingDeps(), gw.usageBillingRepo); billingErr != nil {
 		usageLog.TotalCost = 0
 		usageLog.ActualCost = 0

@@ -16,6 +16,17 @@ type usageBillingRepository struct {
 	// maxBalanceOverdraft 结算扣款允许的最大透支下限（>0 生效）；<=0 不做下限。
 	// 由 wire 注入 cfg.Billing.MaxBalanceOverdraft；未注入时 0 = 沿用无下限扣款（旧行为）。
 	maxBalanceOverdraft float64
+	// mediaPaidOnlyEnabled 可选总开关读取器（wire 注入 settingService.IsMediaPaidOnlyEnabled）。
+	// 关闭时批量图片预扣不写媒体账本，保持零行为变化。
+	mediaPaidOnlyEnabled func(context.Context) bool
+}
+
+// SetMediaPaidOnlyEnabledProvider 注入「媒体生成仅限真实充值额度」总开关读取器。
+func (r *usageBillingRepository) SetMediaPaidOnlyEnabledProvider(fn func(context.Context) bool) {
+	if r == nil {
+		return
+	}
+	r.mediaPaidOnlyEnabled = fn
 }
 
 func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) service.UsageBillingRepository {
@@ -161,6 +172,7 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 	if cmd.RequestID == "" {
 		return nil, service.ErrUsageBillingRequestIDRequired
 	}
+	cmd.MediaPaidOnly = r.mediaPaidOnlyEnabled != nil && r.mediaPaidOnlyEnabled(ctx)
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -197,6 +209,15 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 }
 
 func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, result *service.UsageBillingApplyResult) error {
+	// 媒体生成硬上限：与扣款同事务原子校验并累加 user_media_paid_usage.spent_usd。
+	// 放在所有扣款之前，超额直接回滚（含幂等 claim），不扣余额、不扣订阅档位。
+	if cmd.IsMediaGeneration {
+		mediaCost := cmd.BalanceCost + cmd.SubscriptionCost - result.DailyCreditCost
+		if err := consumeMediaPaidQuota(ctx, tx, cmd.UserID, mediaCost); err != nil {
+			return err
+		}
+	}
+
 	if cmd.SubscriptionCost > 0 && cmd.SubscriptionID != nil {
 		if err := incrementUsageBillingSubscription(ctx, tx, *cmd.SubscriptionID, cmd.SubscriptionCost); err != nil {
 			return err
@@ -206,7 +227,7 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	// 运营推广每日赠送金额：在同一个幂等计费事务里先扣赠送金额，再扣真实余额。
 	// 扣不完的部分才落到 users.balance，避免「余额为 0 但有赠送金额」被重复扣成负数。
 	balanceCost := cmd.BalanceCost
-	if balanceCost > 0 && cmd.DailyCreditDate != "" {
+	if balanceCost > 0 && cmd.DailyCreditDate != "" && !cmd.IsMediaGeneration {
 		covered, err := deductDailyCreditGrant(ctx, tx, cmd.UserID, cmd.DailyCreditDate, balanceCost)
 		if err != nil {
 			return err
@@ -426,6 +447,79 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 	return newBalance, false, writeOff, nil
 }
 
+// mediaPaidQuotaConsumeSQL 原子校验并累加媒体实付消费。
+// INSERT 与 ON CONFLICT UPDATE 两条路径都带同一上限条件，靠 user_id 主键行锁
+// 串行化并发请求，杜绝「先查后写」的超额竞态。
+const mediaPaidQuotaConsumeSQL = `
+INSERT INTO user_media_paid_usage (user_id, spent_usd)
+SELECT $1, $2
+WHERE $2 <= COALESCE((
+	SELECT SUM(pay_amount) FROM payment_orders
+	WHERE user_id = $1
+	  AND paid_at IS NOT NULL
+	  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
+	  AND order_type IN ('balance', 'subscription')
+), 0) + 0.00000001
+ON CONFLICT (user_id) DO UPDATE
+	SET spent_usd = user_media_paid_usage.spent_usd + EXCLUDED.spent_usd,
+		updated_at = NOW()
+	WHERE user_media_paid_usage.spent_usd + EXCLUDED.spent_usd <= COALESCE((
+		SELECT SUM(pay_amount) FROM payment_orders
+		WHERE user_id = $1
+		  AND paid_at IS NOT NULL
+		  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
+		  AND order_type IN ('balance', 'subscription')
+	), 0) + 0.00000001
+RETURNING spent_usd`
+
+func consumeMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, cost float64) error {
+	if userID <= 0 || cost <= 0 {
+		return nil
+	}
+	var spent float64
+	err := tx.QueryRowContext(ctx, mediaPaidQuotaConsumeSQL, userID, cost).Scan(&spent)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	paidTotal, err := paidRechargeTotalForMediaQuota(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	if paidTotal <= 0 {
+		return service.ErrMediaRechargeRequired
+	}
+	return service.ErrMediaPaidQuotaExceeded
+}
+
+func refundMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, amount float64) error {
+	if userID <= 0 || amount <= 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `
+		UPDATE user_media_paid_usage
+		SET spent_usd = GREATEST(0, spent_usd - $1),
+			updated_at = NOW()
+		WHERE user_id = $2
+	`, amount, userID)
+	return err
+}
+
+func paidRechargeTotalForMediaQuota(ctx context.Context, tx *sql.Tx, userID int64) (float64, error) {
+	var paidTotal float64
+	err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(pay_amount), 0)
+		FROM payment_orders
+		WHERE user_id = $1
+		  AND paid_at IS NOT NULL
+		  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
+		  AND order_type IN ('balance', 'subscription')
+	`, userID).Scan(&paidTotal)
+	return paidTotal, err
+}
+
 func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 {
 		return &service.BatchImageBalanceHoldResult{}, nil
@@ -440,6 +534,11 @@ func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
+		if cmd.MediaPaidOnly {
+			if err := consumeMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount); err != nil {
+				return nil, err
+			}
+		}
 		return &service.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -472,6 +571,11 @@ func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.ActualAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
+		if cmd.MediaPaidOnly && cmd.HoldAmount > cmd.ActualAmount {
+			if err := refundMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount-cmd.ActualAmount); err != nil {
+				return nil, err
+			}
+		}
 		return &service.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -509,6 +613,11 @@ func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
+		if cmd.MediaPaidOnly {
+			if err := refundMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount); err != nil {
+				return nil, err
+			}
+		}
 		return &service.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {

@@ -99,6 +99,10 @@ export default {
           priceDescription: '价格说明（Markdown）',
           priceDescriptionHint: '展示在模型广场页面顶部，可用于说明计费规则、汇率、优惠活动等。',
         },
+        mediaPaidOnly: {
+          enabled: '媒体生成仅限真实充值额度',
+          enabledHint: '开启后图片、视频、音频生成模型仅对已完成真实支付（余额充值或订阅购买）的用户开放，且累计消费不超过累计实付金额；每日赠送与活动赠送仅限文本模型，管理员调账/兑换码/邀请返利不计入充值。总开关关闭时完全不生效。',
+        },
         pluginManagement: {
           title: '插件管理',
           description: '控制管理员侧边栏是否显示插件管理入口。此开关不控制插件运行状态。',

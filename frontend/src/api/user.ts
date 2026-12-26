@@ -219,6 +219,18 @@ export async function claimPromotionDailyCredit(): Promise<PromotionDailyCreditS
   return data
 }
 
+export interface MediaPaidQuotaStatus {
+  enabled: boolean
+  paid_total: number
+  spent: number
+  remaining: number
+}
+
+export async function getMediaPaidQuota(): Promise<MediaPaidQuotaStatus> {
+  const { data } = await apiClient.get<MediaPaidQuotaStatus>('/user/media-paid-quota')
+  return data
+}
+
 export const userAPI = {
   getProfile,
   updateProfile,
@@ -237,6 +249,7 @@ export const userAPI = {
   getMyPlatformQuotas,
   getPromotionDailyCredit,
   claimPromotionDailyCredit,
+  getMediaPaidQuota,
 }
 
 export default userAPI

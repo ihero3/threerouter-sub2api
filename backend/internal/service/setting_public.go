@@ -242,6 +242,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeySubscriptionEnabled,
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
+		SettingKeyMediaPaidOnlyEnabled,
 		SettingKeyPluginManagementEnabled,
 		SettingKeyAffiliateEnabled,
 		// 营销文案金额：新用户注册赠送额度与邀请注册奖励。前端首页/推广横幅
@@ -404,6 +405,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SubscriptionEnabled: !isFalseSettingValue(settings[SettingKeySubscriptionEnabled]),
 
 		ModelPlazaEnabled:       settings[SettingKeyModelPlazaEnabled] == "true",
+		MediaPaidOnlyEnabled:    settings[SettingKeyMediaPaidOnlyEnabled] == "true",
 		ModelPlazaRequireAuth:   settings[SettingKeyModelPlazaRequireAuth] == "true",
 		PluginManagementEnabled: settings[SettingKeyPluginManagementEnabled] == "true",
 
@@ -561,6 +563,7 @@ func (s *SettingService) GetModelPlazaRuntime(ctx context.Context) ModelPlazaRun
 	vals, err := s.settingRepo.GetMultiple(ctx, []string{
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
+		SettingKeyMediaPaidOnlyEnabled,
 		SettingKeyModelPlazaDescription,
 	})
 	if err != nil {
@@ -578,6 +581,13 @@ func (s *SettingService) GetModelPlazaRuntime(ctx context.Context) ModelPlazaRun
 // false (opt-in default).
 func (s *SettingService) IsUserErrorViewAllowed(ctx context.Context) bool {
 	value, found := s.getCachedSettingValue(ctx, SettingKeyAllowUserViewErrorRequests)
+	return found && value == "true"
+}
+
+// IsMediaPaidOnlyEnabled 读取「媒体生成仅限真实充值额度」总开关。
+// 走 60s 进程内设置缓存；查询失败按关闭处理（opt-in 默认，不改变既有链路）。
+func (s *SettingService) IsMediaPaidOnlyEnabled(ctx context.Context) bool {
+	value, found := s.getCachedSettingValue(ctx, SettingKeyMediaPaidOnlyEnabled)
 	return found && value == "true"
 }
 
@@ -679,6 +689,7 @@ type PublicSettingsInjectionPayload struct {
 	AvailableChannelsEnabled      bool `json:"available_channels_enabled"`
 	SubscriptionEnabled           bool `json:"subscription_enabled"`
 	ModelPlazaEnabled             bool `json:"model_plaza_enabled"`
+	MediaPaidOnlyEnabled          bool `json:"media_paid_only_enabled"`
 	ModelPlazaRequireAuth         bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled       bool `json:"plugin_management_enabled"`
 	AffiliateEnabled              bool `json:"affiliate_enabled"`
@@ -773,6 +784,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		AvailableChannelsEnabled:             settings.AvailableChannelsEnabled,
 		SubscriptionEnabled:                  settings.SubscriptionEnabled,
 		ModelPlazaEnabled:                    settings.ModelPlazaEnabled,
+		MediaPaidOnlyEnabled:                 settings.MediaPaidOnlyEnabled,
 		ModelPlazaRequireAuth:                settings.ModelPlazaRequireAuth,
 		PluginManagementEnabled:              settings.PluginManagementEnabled,
 		AffiliateEnabled:                     settings.AffiliateEnabled,

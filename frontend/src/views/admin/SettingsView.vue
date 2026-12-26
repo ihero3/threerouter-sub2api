@@ -8539,6 +8539,18 @@
                 class="input font-mono text-sm"
               ></textarea>
             </div>
+
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.settings.features.mediaPaidOnly.enabled') }}
+                </label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.mediaPaidOnly.enabledHint') }}
+                </p>
+              </div>
+              <Toggle v-model="form.media_paid_only_enabled" />
+            </div>
           </div>
         </div>
 
@@ -12067,6 +12079,8 @@ const form = reactive<SettingsForm>({
   model_plaza_enabled: false,
   model_plaza_require_auth: false,
   model_plaza_description: '',
+  // Media generation paid-recharge-only switch
+  media_paid_only_enabled: false,
   // Plugin management menu visibility; plugin runtime is unaffected.
   plugin_management_enabled: false,
   // Affiliate (邀请返利) feature switch
@@ -14032,6 +14046,7 @@ async function saveSettings() {
       model_plaza_enabled: form.model_plaza_enabled,
       model_plaza_require_auth: form.model_plaza_require_auth,
       model_plaza_description: form.model_plaza_description,
+      media_paid_only_enabled: form.media_paid_only_enabled,
       plugin_management_enabled: form.plugin_management_enabled,
       // Affiliate (邀请返利) feature switch
       affiliate_enabled: form.affiliate_enabled,

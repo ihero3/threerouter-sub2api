@@ -538,6 +538,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		APIKeyService:              input.APIKeyService,
 		Platform:                   quotaPlatform,
 		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
+		IsMediaGeneration:          IsMediaGenerationContext(ctx),
 	}, s.billingDeps(), s.usageBillingRepo)
 
 	if billingErr != nil {

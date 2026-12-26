@@ -48,6 +48,7 @@ func generationsHandler(h *handler.Handlers, textHandler gin.HandlerFunc) gin.Ha
 		}
 		switch service.DispatchModelCapability(model) {
 		case service.ModelCapabilityImage, service.ModelCapabilityVideo, service.ModelCapabilityAudio:
+			c.Request = c.Request.WithContext(service.WithMediaGeneration(c.Request.Context()))
 			h.MediaGateway.Create(c)
 		default:
 			textHandler(c)
@@ -65,11 +66,13 @@ func chatCompletionsWithDispatch(h *handler.Handlers, textHandler gin.HandlerFun
 			if !rewriteChatRequestForMedia(c) {
 				return
 			}
+			c.Request = c.Request.WithContext(service.WithMediaGeneration(c.Request.Context()))
 			runMediaAsChat(c, h.MediaGateway.CreateImages, model)
 		case service.ModelCapabilityVideo, service.ModelCapabilityAudio:
 			if !rewriteChatRequestForMedia(c) {
 				return
 			}
+			c.Request = c.Request.WithContext(service.WithMediaGeneration(c.Request.Context()))
 			runMediaAsChat(c, h.MediaGateway.Create, model)
 		default:
 			textHandler(c)

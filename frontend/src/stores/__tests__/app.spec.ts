@@ -59,6 +59,7 @@ function createPublicSettings(overrides: Partial<PublicSettings> = {}): PublicSe
     payment_balance_disabled: false,
     model_plaza_enabled: false,
     model_plaza_require_auth: false,
+    media_paid_only_enabled: false,
     plugin_management_enabled: false,
     service_quota_enabled: false,
     affiliate_enabled: false,

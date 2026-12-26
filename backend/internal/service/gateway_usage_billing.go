@@ -93,6 +93,8 @@ type postUsageBillingParams struct {
 	// path that records only API-key 5h/1d/7d window usage. It must not trigger
 	// balance, subscription, account, platform, or lifetime-key-quota effects.
 	SimpleModeKeyRateLimitOnly bool
+	// IsMediaGeneration 标记媒体生成计费，用于用户实付额度账本与每日赠送隔离。
+	IsMediaGeneration bool
 }
 
 var ErrSimpleModeKeyRateLimitBillingUnavailable = errors.New("simple mode api key rate-limit billing unavailable")
@@ -304,6 +306,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		AccountID:          p.Account.ID,
 		AccountType:        p.Account.Type,
 		RequestPayloadHash: strings.TrimSpace(p.RequestPayloadHash),
+		IsMediaGeneration:  p.IsMediaGeneration,
 	}
 	if usageLog != nil {
 		cmd.UsageLogID = usageLog.ID
@@ -361,7 +364,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 // applyPromotionDailyCreditToCommand 只在「网关余额按量计费」场景启用每日赠送金额。
 // 订阅、simple mode、无实际扣费都不参与；活动关闭时不产生任何额外开销。
 func applyPromotionDailyCreditToCommand(cmd *UsageBillingCommand, p *postUsageBillingParams, deps *billingDeps) {
-	if cmd == nil || cmd.BalanceCost <= 0 || p == nil || p.IsSubscriptionBill || p.SimpleModeKeyRateLimitOnly {
+	if cmd == nil || cmd.BalanceCost <= 0 || p == nil || p.IsSubscriptionBill || p.SimpleModeKeyRateLimitOnly || p.IsMediaGeneration {
 		return
 	}
 	if deps == nil || deps.billingCacheService == nil || deps.billingCacheService.settingService == nil {
@@ -384,6 +387,11 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		// 价格数字直接是站点币种：usage_logs.actual_cost 与订阅/API Key/账号配额
 		// 使用同一金额口径，CNY 站点不再把价格当美元后乘汇率。
 		usageLog.ActualCost = p.Cost.ActualCost
+	}
+
+	// 媒体实付额度总开关关闭时完全退化为旧计费路径（零行为变化）。
+	if p.IsMediaGeneration && deps.billingCacheService != nil && deps.billingCacheService.settingService != nil {
+		p.IsMediaGeneration = deps.billingCacheService.settingService.IsMediaPaidOnlyEnabled(context.Background())
 	}
 
 	cmd := buildUsageBillingCommand(requestID, usageLog, p)
@@ -977,6 +985,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		APIKeyService:              input.APIKeyService,
 		Platform:                   quotaPlatform,
 		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
+		IsMediaGeneration:          IsMediaGenerationContext(ctx),
 	}, s.billingDeps(), s.usageBillingRepo)
 
 	if billingErr != nil {

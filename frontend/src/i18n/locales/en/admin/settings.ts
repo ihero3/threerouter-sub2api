@@ -99,6 +99,10 @@ export default {
           priceDescription: 'Pricing notes (Markdown)',
           priceDescriptionHint: 'Rendered at the top of the plaza page. Use it for billing rules, exchange rates, promotions, etc.',
         },
+        mediaPaidOnly: {
+          enabled: 'Paid-recharge-only media generation',
+          enabledHint: 'When enabled, image, video and audio generation models are available only after a completed payment (balance top-up or subscription purchase), and cumulative media spend cannot exceed cumulative paid amount. Daily and promotional bonus credit applies to text models only; admin adjustments, redemption codes and referral rewards do not count as a recharge. No effect when off.',
+        },
         pluginManagement: {
           title: 'Plugin Management',
           description: 'Controls whether the plugin management entry appears in the admin sidebar. This switch does not control plugin runtime state.',

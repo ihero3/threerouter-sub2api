@@ -440,6 +440,7 @@ export default {
     noActiveSubscription: '暂无有效订阅',
     tabTopUp: '充值',
     tabSubscribe: '订阅',
+    mediaPaidBonusNote: '赠送额度（含充值赠送与每日赠送）仅限文本模型使用；图片、视频、音频生成仅可使用真实充值额度。',
     noPlans: '暂无可用订阅套餐',
     notAvailable: '充值功能暂未开放',
     billingUnavailable: '充值与订阅均暂未开放，请联系管理员。',

@@ -70,7 +70,14 @@ export default {
       claimSuccess: 'Today’s credit has been claimed',
       claimFailed: 'Failed to claim credit',
       note: 'Credit only offsets metered gateway usage and is spent before your account balance.',
+      mediaPaidOnlyNote: 'Bonus credit applies to text models only and cannot be used for image, video, or audio generation.',
       freeWindowActive: 'Unlimited access window is active: hourly token, per-minute request and concurrency caps are lifted. Billing still applies.'
+    },
+    mediaPaidQuota: {
+      title: 'Media generation quota',
+      remaining: '{amount} remaining',
+      detail: 'Paid total {paid}, media spent {spent}',
+      note: 'Image, video, and audio generation use paid recharge credit only; bonus credit applies to text models only.',
     }
   },
 
@@ -766,6 +773,8 @@ export default {
     loadFailed: 'Failed to load model plaza',
     noSearchResult: 'No matching models',
     anonymousHint: 'Sign in to see your exclusive groups and personal rates',
+    mediaPaidRuleTitle: 'Media generation model rules',
+    mediaPaidRule: 'Image, video, and audio generation models are available only after a completed payment (balance top-up or subscription purchase). Media generation is billed solely against your paid recharge total \u2014 daily bonus credit and promotional bonus credit are never used for these models, and bonus credit applies to text models only. Admin adjustments, redemption codes, and referral rewards do not count as a recharge. Top up to unlock media generation.',
     filters: {
       platformLabel: 'Platform',
       groupLabel: 'Group',

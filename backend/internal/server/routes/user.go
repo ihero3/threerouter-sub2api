@@ -59,6 +59,9 @@ func RegisterUserRoutes(
 			user.GET("/promotion/daily-credit", h.User.GetPromotionDailyCreditStatus)
 			user.POST("/promotion/daily-credit/claim", h.User.ClaimPromotionDailyCredit)
 
+			// 媒体生成「真实充值额度」余额展示（总开关驱动）
+			user.GET("/media-paid-quota", h.User.GetMediaPaidQuota)
+
 			// 通知邮箱管理
 			notifyEmail := user.Group("/notify-email")
 			{

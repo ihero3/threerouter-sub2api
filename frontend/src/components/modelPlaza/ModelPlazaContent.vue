@@ -13,6 +13,16 @@
       v-html="descriptionHtml"
     ></div>
 
+    <!-- 媒体生成实付额度规则(总开关驱动) -->
+    <div
+      v-if="mediaPaidOnlyEnabled"
+      data-testid="model-plaza-media-paid-rule"
+      class="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+    >
+      <p class="font-semibold">{{ t('modelPlaza.mediaPaidRuleTitle') }}</p>
+      <p class="mt-1 leading-relaxed">{{ t('modelPlaza.mediaPaidRule') }}</p>
+    </div>
+
     <!-- 未登录提示 -->
     <p
       v-if="!isAuthenticated"
@@ -72,6 +82,7 @@ import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -83,7 +94,9 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const authStore = useAuthStore()
+const appStore = useAppStore()
 const isAuthenticated = computed(() => authStore.isAuthenticated)
+const mediaPaidOnlyEnabled = computed(() => appStore.cachedPublicSettings?.media_paid_only_enabled ?? false)
 
 const selectedPlatform = ref<string>('all')
 const selectedGroupId = ref<number | 'all'>('all')

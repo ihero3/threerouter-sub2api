@@ -687,6 +687,11 @@ const (
 	// and the header entry is hidden. Defaults to false (opt-in feature).
 	SettingKeyModelPlazaEnabled = "model_plaza_enabled"
 
+	// SettingKeyMediaPaidOnlyEnabled gates the rule that image/video/audio generation
+	// models require a completed payment and can only spend real paid recharge credit
+	// (daily/promotional bonus credit stays text-only). Defaults to false (opt-in).
+	SettingKeyMediaPaidOnlyEnabled = "media_paid_only_enabled"
+
 	// SettingKeyModelPlazaRequireAuth controls whether the Model Plaza page requires a
 	// logged-in user. When false the page is public and anonymous visitors see only
 	// non-exclusive groups.

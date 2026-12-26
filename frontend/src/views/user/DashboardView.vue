@@ -23,6 +23,13 @@
               {{ dailyCreditExpiresText }}
               · {{ t('dashboard.dailyCredit.note') }}
             </p>
+            <p
+              v-if="mediaPaidOnlyEnabled"
+              class="mt-1 text-xs text-amber-700 dark:text-amber-300"
+              data-testid="daily-credit-media-only-note"
+            >
+              {{ t('dashboard.dailyCredit.mediaPaidOnlyNote') }}
+            </p>
             <p class="mt-1 text-xs text-gray-400 dark:text-gray-500" data-testid="daily-credit-pacific-hint">
               {{ t('dashboard.dailyCredit.dailyResetHint', { now: dailyCreditPacificNow }) }}
             </p>
@@ -37,6 +44,27 @@
           >
             {{ claimingDailyCredit ? t('dashboard.dailyCredit.claiming') : t('dashboard.dailyCredit.claim') }}
           </button>
+        </div>
+
+        <div
+          v-if="mediaPaidOnlyEnabled && mediaPaidQuota?.enabled"
+          data-testid="media-paid-quota-card"
+          class="flex flex-col gap-1 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div>
+            <p class="font-semibold text-gray-900 dark:text-white">
+              {{ t('dashboard.mediaPaidQuota.title') }}
+            </p>
+            <p class="text-sm text-gray-600 dark:text-gray-300">
+              {{ t('dashboard.mediaPaidQuota.remaining', { amount: formatCredit(mediaPaidQuota.remaining) }) }}
+            </p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('dashboard.mediaPaidQuota.detail', { paid: formatCredit(mediaPaidQuota.paid_total), spent: formatCredit(mediaPaidQuota.spent) }) }}
+            </p>
+            <p class="mt-1 text-xs text-amber-700 dark:text-amber-300">
+              {{ t('dashboard.mediaPaidQuota.note') }}
+            </p>
+          </div>
         </div>
 
         <div
@@ -76,6 +104,8 @@ import {
   getPromotionDailyCredit,
   claimPromotionDailyCredit,
   type PromotionDailyCreditStatus,
+  getMediaPaidQuota,
+  type MediaPaidQuotaStatus,
 } from '@/api/user'
 import { formatDateLocalInput, formatUsPacificDateTime } from '@/utils/format'
 import { formatMoney } from '@/utils/money'
@@ -94,6 +124,8 @@ const recentUsage = ref<UsageLog[]>([])
 const platformQuotas = ref<PlatformQuotaItem[] | null>(null)
 const dailyCredit = ref<PromotionDailyCreditStatus | null>(null)
 const claimingDailyCredit = ref(false)
+const mediaPaidOnlyEnabled = computed(() => appStore.cachedPublicSettings?.media_paid_only_enabled ?? false)
+const mediaPaidQuota = ref<MediaPaidQuotaStatus | null>(null)
 // 仅本卡片使用美西时间（America/Los_Angeles）：后端 grant_date 是配置时区下的运营日
 // （默认美西），"结束" 即美西当日 23:59。其它页面的时间展示保持用户本地时区不变。
 const dailyCreditTimezone = computed(() => dailyCredit.value?.timezone || 'America/Los_Angeles')
@@ -121,6 +153,7 @@ const loadCharts = async () => { loadingCharts.value = true; try { const res = a
 const loadRecent = async () => { loadingUsage.value = true; try { const res = await usageAPI.getByDateRange(startDate.value, endDate.value); recentUsage.value = res.items.slice(0, 5) } catch (error) { console.error('Failed to load recent usage:', error) } finally { loadingUsage.value = false } }
 const loadPlatformQuotas = async () => { try { const data = await getMyPlatformQuotas(); platformQuotas.value = data.platform_quotas ?? [] } catch (error) { console.warn('Failed to load platform quotas:', error); platformQuotas.value = [] } }
 const loadDailyCredit = async () => { try { dailyCredit.value = await getPromotionDailyCredit() } catch (error) { console.warn('Failed to load promotion daily credit:', error); dailyCredit.value = null } }
+const loadMediaPaidQuota = async () => { if (!mediaPaidOnlyEnabled.value) { mediaPaidQuota.value = null; return } try { mediaPaidQuota.value = await getMediaPaidQuota() } catch (error) { console.warn('Failed to load media paid quota:', error); mediaPaidQuota.value = null } }
 
 const claimDailyCredit = async () => {
   if (claimingDailyCredit.value) return
@@ -136,7 +169,7 @@ const claimDailyCredit = async () => {
   }
 }
 
-const refreshAll = () => { loadStats(); loadCharts(); loadRecent(); loadPlatformQuotas(); loadDailyCredit() }
+const refreshAll = () => { loadStats(); loadCharts(); loadRecent(); loadPlatformQuotas(); loadDailyCredit(); loadMediaPaidQuota() }
 
 onMounted(() => { refreshAll() })
 </script>

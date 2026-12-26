@@ -298,6 +298,7 @@ func RegisterGatewayRoutes(
 	// protocol-specific 404 in simple mode before group assignment is required.
 	gateway.GET("/sub2api/billing", h.Gateway.KeyBillingInfo)
 	gateway.Use(groupModelAllowlist)
+	gateway.Use(mediaGenerationContext)
 
 	// 博客发布接口（OpenAI 兼容路径 /v1/blog）：仅需用户级 sk- API Key 鉴权，不依赖分组。
 	// 权限：仅管理员用户的密钥可创建/更新（发布），所有已鉴权调用方均可读取。
@@ -548,7 +549,7 @@ func RegisterGatewayRoutes(
 	// 根路径别名共用中间件链：白名单准入在 apiKeyAuth 之后、compositeTarget
 	// 之前，避免逐条路由手工维护链导致漏挂；IP 限流挂载最前，保留本地网关级限流。
 	rootRoute := func(method, path string, limit gin.HandlerFunc, handler gin.HandlerFunc) {
-		r.Handle(method, path, ipLimit, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic, handler)
+		r.Handle(method, path, ipLimit, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic, mediaGenerationContext, handler)
 	}
 	for _, prefix := range []string{"/api/v3", "/v3", "/v1", ""} {
 		rootRoute(http.MethodPost, prefix+"/contents/generations/tasks", bodyLimit, h.OpenAIGateway.SeedanceTasks)
@@ -876,6 +877,42 @@ func resetRequestBody(c *gin.Context, body []byte) {
 	c.Request.Body = io.NopCloser(bytes.NewReader(body))
 	c.Request.ContentLength = int64(len(body))
 	c.Request.Header.Set("Content-Length", strconv.Itoa(len(body)))
+}
+
+// mediaGenerationContext 统一为全部媒体生成入口打标 context。
+// BillingCacheService 的准入门据此切换到「仅限真实充值额度」规则；
+// 总开关关闭时完全无行为变化。
+func mediaGenerationContext(c *gin.Context) {
+	if c.Request != nil && c.Request.Method == http.MethodPost && isMediaGenerationRoutePath(c.FullPath(), c.Request.URL.Path) {
+		c.Request = c.Request.WithContext(service.WithMediaGeneration(c.Request.Context()))
+	}
+	c.Next()
+}
+
+func isMediaGenerationRoutePath(fullPath, rawPath string) bool {
+	p := fullPath
+	if p == "" {
+		p = rawPath
+	}
+	p = strings.TrimRight(p, "/")
+	for _, prefix := range []string{"/api/v3", "/v3", "/v1"} {
+		if strings.HasPrefix(p, prefix) {
+			p = strings.TrimPrefix(p, prefix)
+			break
+		}
+	}
+	switch p {
+	case "/images/generations", "/images/edits", "/images/generations/async", "/images/edits/async", "/images/batches",
+		"/videos", "/videos/generations", "/videos/edits", "/videos/extensions",
+		"/video-tasks", "/media", "/media/generations",
+		"/audio/speech", "/audio/transcriptions", "/audio/translations",
+		"/files/upload", "/voice_clone", "/t2a_async_v2",
+		"/tts", "/stt", "/custom-voices",
+		"/contents/generations/tasks":
+		return true
+	default:
+		return false
+	}
 }
 
 func compositeRouteEndpointForPath(path string) string {
