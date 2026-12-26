@@ -41,6 +41,11 @@ var mediaBillingFailureMarkers = []string{
 	"exceeded your current quota",
 	"billing",
 	"payment required",
+	// 阿里云模型服务欠费：HTTP 400 + {"code":"Arrearage","message":"Access denied,
+	// please make sure your account is in good standing...#overdue-payment"}。
+	// 既不是参数错误也不是鉴权失败，必须按欠费处理，否则账号永远留在调度池里反复失败。
+	"arrearage",
+	"overdue-payment",
 	// DashScope 免费额度用尽：HTTP 403 + {"code":"AllocationQuota.FreeTierOnly"}。
 	// 这是额度问题而非鉴权问题——按 auth 归类会把一个完全可用的账号冷却 10 分钟，
 	// 且错误面板会把「该充值/关开关」误导成「密钥失效」。

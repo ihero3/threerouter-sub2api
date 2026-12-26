@@ -248,6 +248,27 @@ func TestHandleUpstreamError_RelayUpstream402_DisablesWithProbe(t *testing.T) {
 	require.Contains(t, repo.lastErrorMsg, FailoverAutoRecoverMessageTag)
 }
 
+// 阿里云欠费返回 HTTP 400 + code=Arrearage，语义等同 402：
+// 必须永久停用并带 24h 自动复活探测，不能留账号在调度池里反复失败。
+func TestHandleUpstreamError_AliyunArrearage400_DisablesWithProbe(t *testing.T) {
+	repo := &authEscalationRepoStub{}
+	svc := newAuthEscalationService(repo, nil)
+	account := &Account{ID: 913, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
+	body := []byte(`{"request_id":"0c602358-8aab-9f8c-9e14-6fd04e498654","code":"Arrearage","message":"Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment"}`)
+	before := time.Now()
+
+	shouldDisable := svc.HandleUpstreamError(context.Background(), account, http.StatusBadRequest, http.Header{}, body)
+
+	require.True(t, shouldDisable)
+	require.Equal(t, 1, repo.setErrorCalls, "arrearage 400 must disable the account like 402")
+	require.Equal(t, 0, repo.tempCalls, "arrearage 400 must not be downgraded to a temp cooldown")
+	require.Equal(t, 1, repo.rateLimitedCalls, "arrearage 400 must write the auto-recovery probe time")
+	require.True(t, repo.lastRateLimitedAt.After(before.Add(failover402RecoverProbeInterval-time.Minute)),
+		"probe interval must be ~24h, got %s", repo.lastRateLimitedAt)
+	require.Contains(t, repo.lastErrorMsg, "Arrearage billing exhausted (400)")
+	require.Contains(t, repo.lastErrorMsg, FailoverAutoRecoverMessageTag)
+}
+
 // ===== 成功/恢复清零升级计数 =====
 
 func TestResetOpenAI403Counter_AlsoClearsEscalationCounters(t *testing.T) {

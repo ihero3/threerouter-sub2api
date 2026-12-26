@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
+
+	"github.com/tidwall/gjson"
 )
 
 // AuthErrorEscalationCache 是 401/403 账号级错误的通用升级计数器（可选依赖）。
@@ -95,6 +98,19 @@ func (s *RateLimitService) handleAuthErrorEscalating(ctx context.Context, accoun
 // 每隔该时长由 AccountAutoRecoveryService 把账号放回调度池试一次，
 // 上游充值后无需人工恢复。
 const failover402RecoverProbeInterval = 24 * time.Hour
+
+// isUpstreamArrearageBillingError 识别阿里云模型服务欠费（HTTP 400）：
+// {"request_id":"...","code":"Arrearage","message":"Access denied, please make sure
+// your account is in good standing. For details, see: ...#overdue-payment"}。
+// 语义等同 402 余额不足，不能当成参数错误或鉴权失败放行。
+func isUpstreamArrearageBillingError(responseBody []byte, upstreamMsg string) bool {
+	if strings.EqualFold(strings.TrimSpace(gjson.GetBytes(responseBody, "code").String()), "arrearage") ||
+		strings.EqualFold(strings.TrimSpace(extractUpstreamErrorCode(responseBody)), "arrearage") {
+		return true
+	}
+	msg := strings.ToLower(upstreamMsg)
+	return strings.Contains(msg, "overdue-payment") || strings.Contains(msg, "account is in good standing")
+}
 
 // handlePaymentRequiredError 处理 402（余额/计费不足）：这是唯一允许永久禁用
 // status=error 的账号级错误（用户哲学：只有没费用才关号），但必须带上自动复活

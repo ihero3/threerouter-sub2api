@@ -61,6 +61,14 @@ func TestClassifyMediaUpstreamFailure(t *testing.T) {
 			wantClass: MediaFailureBillingQuota, wantFailover: true, wantCooldown: true, wantMinSeconds: 30 * 60,
 		},
 		{
+			// 阿里云欠费：HTTP 400 + code=Arrearage（线上 happywan 连续失败的真实报文）。
+			// 不识别会被归为 unknown，既不换号也不关停欠费账号。
+			name:      "aliyun arrearage 400 is billing quota not unknown",
+			status:    http.StatusBadRequest,
+			body:      `{"request_id":"0c602358-8aab-9f8c-9e14-6fd04e498654","code":"Arrearage","message":"Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment"}`,
+			wantClass: MediaFailureBillingQuota, wantFailover: true, wantCooldown: true, wantMinSeconds: 30 * 60,
+		},
+		{
 			// 没有额度文案的裸 403 仍按鉴权失败处理，避免把密钥失效当成额度问题。
 			name:      "plain 403 without quota marker stays auth",
 			status:    http.StatusForbidden,

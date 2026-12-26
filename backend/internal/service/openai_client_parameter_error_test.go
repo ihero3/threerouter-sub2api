@@ -92,6 +92,12 @@ func TestIsOpenAICompatibleClientParameterError(t *testing.T) {
 			want:       false,
 		},
 		{
+			name:       "aliyun arrearage is account billing level",
+			statusCode: http.StatusBadRequest,
+			body:       `{"code":"Arrearage","error":{"type":"invalid_request_error","message":"Access denied, please make sure your account is in good standing. For details, see: https://help.aliyun.com/zh/model-studio/error-code#overdue-payment"}}`,
+			want:       false,
+		},
+		{
 			name:       "generic 400 stays unclassified",
 			statusCode: http.StatusBadRequest,
 			body:       `{"error":{"message":"something went wrong"}}`,

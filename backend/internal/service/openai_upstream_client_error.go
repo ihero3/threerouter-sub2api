@@ -67,6 +67,8 @@ var openAIUpstreamAccount400Keywords = []string{
 	"organization is disabled",
 	"identity verification is required",
 	"credit balance",
+	"arrearage",
+	"overdue-payment",
 	"insufficient balance",
 	"insufficient quota",
 	"account has been disabled",

@@ -471,6 +471,12 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 			msg := "Credit balance exhausted (400): " + upstreamMsg
 			s.handlePaymentRequiredError(ctx, account, msg)
 			shouldDisable = true
+		} else if isUpstreamArrearageBillingError(responseBody, upstreamMsg) {
+			// 阿里云模型服务欠费（HTTP 400 + code=Arrearage，语义等同 402）：
+			// 与 402 同口径永久禁用 + 24h 自动复活探测，充值后无需人工恢复。
+			msg := "Arrearage billing exhausted (400): " + upstreamMsg
+			s.handlePaymentRequiredError(ctx, account, msg)
+			shouldDisable = true
 		} else if strings.Contains(strings.ToLower(upstreamMsg), "identity verification is required") {
 			// KYC 身份验证要求 → 永久禁用，账号需完成身份验证后才能恢复
 			msg := "Identity verification required (400): " + upstreamMsg
