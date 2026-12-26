@@ -765,7 +765,7 @@ describe('admin UsageView ranking tab', () => {
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(false)
 
     const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
-    expect(tabs).toHaveLength(5)
+    expect(tabs).toHaveLength(4)
     await tabs[2].trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(true)
@@ -846,7 +846,7 @@ describe('admin UsageView model audit export', () => {
 	})
 })
 
-describe('admin UsageView media URL tab', () => {
+describe('admin UsageView media task detail (eye column)', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
@@ -856,49 +856,35 @@ describe('admin UsageView media URL tab', () => {
     })
     getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
     getModelStats.mockReset().mockResolvedValue({ models: [] })
-    mediaTasksList.mockReset().mockResolvedValue({
-      items: [{
-        id: 1, local_id: 'img_1', media_kind: 'image', user_id: 7, api_key_id: 1,
-        public_model: 'gpt-image-1', upstream_model: 'gpt-image-1', account_id: 3,
-        upstream_task_id: '', status: 'succeeded', resolution: '1024x1024', duration_sec: 0,
-        media_url: 'https://cdn.example.com/a.png',
-        media_urls: ['https://cdn.example.com/a.png', 'https://cdn.example.com/b.png'],
-        thumbnail_url: '', error_message: '', cost_usd: 0.01,
-        created_at: '2026-12-25T01:00:00Z', updated_at: '2026-12-25T01:00:00Z', finished_at: '',
-      }],
-      total: 1, page: 1, page_size: 20, pages: 1,
-    })
+    mediaTasksList.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('lazy-mounts the URL tab and requests media-tasks with image,video + date range', async () => {
+  it('removes the URL tab and exposes the detail column with a clickable eye', async () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="media-urls-tab"]').exists()).toBe(false)
+    // “URL（12小时有效）”tab 已删除：剩下 4 个 tab，且不再有 media-urls 入口
     const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
-    expect(tabs).toHaveLength(5)
-    expect(tabs[4].text()).toContain('usage.tabs.mediaUrls')
+    expect(tabs).toHaveLength(4)
+    expect(tabs.map((tab) => tab.text())).not.toContain('usage.tabs.mediaUrls')
 
-    await tabs[4].trigger('click')
+    // 管理端 UsageTable 拿到 detail 列（首列），并且点击眼睛可打开详情弹框
+    const usageTable = wrapper.findComponent(UsageTableStub)
+    const columns = usageTable.props('columns') as Array<{ key: string; label: string }>
+    expect(columns[0]).toEqual(expect.objectContaining({ key: 'detail' }))
+
+    usageTable.vm.$emit('detailClick', {
+      id: 1, request_id: 'media-image:img_1', model: 'gpt-image-1',
+    })
     await flushPromises()
 
-    expect(mediaTasksList).toHaveBeenCalledWith(expect.objectContaining({
-      media_kind: 'image,video',
-      only_with_url: true,
-      start_date: expect.any(String),
-      end_date: expect.any(String),
-      page: 1,
-    }))
-
-    // 多图全部列出
-    const links = wrapper.findAll('[data-testid="media-url-link"]')
-    expect(links).toHaveLength(2)
-    expect(links[0].attributes('href')).toBe('https://cdn.example.com/a.png')
-    expect(links[1].attributes('href')).toBe('https://cdn.example.com/b.png')
+    expect((wrapper.vm as any).mediaTaskDetailVisible).toBe(true)
+    expect((wrapper.vm as any).mediaTaskDetailRequestId).toBe('media-image:img_1')
+    wrapper.unmount()
   })
 })

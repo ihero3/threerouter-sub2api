@@ -60,19 +60,23 @@ const messages: Record<string, string> = {
   'usage.tabs.usage': 'Usage records',
   'usage.tabs.errors': 'Error records',
   'usage.tabs.bonus': 'Daily Bonus',
-  'usage.tabs.mediaUrls': 'URL（12小时有效）',
-  'usage.mediaUrls.hint': 'URL hint',
-  'usage.mediaUrls.kindAll': 'Images & videos',
-  'usage.mediaUrls.kindImage': 'Image',
-  'usage.mediaUrls.kindVideo': 'Video',
-  'usage.mediaUrls.time': 'Time',
-  'usage.mediaUrls.kind': 'Type',
-  'usage.mediaUrls.model': 'Model',
-  'usage.mediaUrls.url': 'URL',
-  'usage.mediaUrls.copy': 'Copy',
-  'usage.mediaUrls.copied': 'Copied',
-  'usage.mediaUrls.empty': 'No URLs',
-  'usage.mediaUrls.loadFailed': 'Load failed',
+  'usage.mediaTaskDetail.detailColumn': 'Detail',
+  'usage.mediaTaskDetail.viewDetail': 'View details',
+  'usage.mediaTaskDetail.title': 'Media task detail',
+  'usage.mediaTaskDetail.artifacts': 'Artifacts',
+  'usage.mediaTaskDetail.prompt': 'Prompt',
+  'usage.mediaTaskDetail.params': 'Other params',
+  'usage.mediaTaskDetail.noArtifacts': 'No artifacts',
+  'usage.mediaTaskDetail.noPrompt': 'No prompt',
+  'usage.mediaTaskDetail.noParams': 'No params',
+  'usage.mediaTaskDetail.notFound': 'Task detail not found',
+  'usage.mediaTaskDetail.notApplicable': 'Not applicable',
+  'usage.mediaTaskDetail.loadFailed': 'Failed to load task detail',
+  'usage.mediaTaskDetail.copied': 'Copied',
+  'usage.mediaTaskDetail.copyFailed': 'Copy failed',
+  'usage.mediaTaskDetail.close': 'Close',
+  'usage.mediaTaskDetail.resolution': 'Resolution',
+  'usage.mediaTaskDetail.duration': 'Duration',
   'usage.dailyBonus.title': 'Today’s Bonus',
   'usage.dailyBonus.summaryHint': 'Daily bonus hint',
   'usage.dailyBonus.dailyGrantUsNote': 'Daily bonus is granted and expires by US Pacific Time (America/Los_Angeles).',
@@ -918,7 +922,7 @@ describe('UsageView subscription feature flag', () => {
   })
 })
 
-describe('UsageView media URL tab', () => {
+describe('UsageView media task detail (eye column)', () => {
   beforeEach(() => {
     query.mockReset().mockResolvedValue({ items: [usageLog], total: 1, pages: 1 })
     getStats.mockReset().mockResolvedValue({
@@ -956,29 +960,26 @@ describe('UsageView media URL tab', () => {
     showInfo.mockReset()
   })
 
-  it('shows the URL（12小时有效）tab and loads only the current user media URLs', async () => {
+  it('removes the URL tab and opens the detail modal from the eye column', async () => {
     const wrapper = mountUsageView()
     await flushPromises()
 
-    const tab = wrapper.find('[data-testid="usage-tab-media-urls"]')
-    expect(tab.exists()).toBe(true)
-    expect(tab.text()).toBe('URL（12小时有效）')
+    // 独立“URL（12小时有效）”tab 已删除，不再出现在 tab 栏
+    expect(wrapper.find('[data-testid="usage-tab-media-urls"]').exists()).toBe(false)
 
-    await tab.trigger('click')
+    // 详情入口改为 usage 表格每行的眼睛列
+    const table = wrapper.findComponent(UsageTable)
+    const columns = table.props('columns') as Array<{ key: string }>
+    expect(columns[0].key).toBe('detail')
+    expect(columns.some((column) => column.key === 'detail')).toBe(true)
+
+    // 触发眼睛列事件 → 打开弹框并向当前用户拉取该条媒体任务详情
+    table.vm.$emit('detailClick', usageLog)
     await flushPromises()
 
-    expect((wrapper.vm as any).activeTab).toBe('media-urls')
-    expect(listMyMediaURLs).toHaveBeenCalledWith(expect.objectContaining({
-      media_kind: 'image,video',
-      start_date: expect.any(String),
-      end_date: expect.any(String),
-      page: 1,
-    }))
-    const links = wrapper.findAll('[data-testid="media-url-link"]')
-    expect(links).toHaveLength(2)
-    expect(links[1].attributes('href')).toBe('https://cdn.example.com/u2.png')
-    // 用户端不展示用户列
-    expect(wrapper.find('[data-testid="media-urls-tab"]').text()).not.toContain('usage.mediaUrls.user')
+    expect((wrapper.vm as any).mediaTaskDetailVisible).toBe(true)
+    expect((wrapper.vm as any).mediaTaskDetailRequestId).toBe(usageLog.request_id)
+    expect(listMyMediaURLs).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

@@ -85,7 +85,7 @@
 
         <!-- IP 排行只按时间窗聚合，页面级筛选（用户/模型/计费…）对它无效，
              直接隐藏筛选栏，避免摆一排不生效的控件；时间范围仍由顶部选择器控制 -->
-        <UsageFilters v-if="activeTab !== 'ip-ranking' && activeTab !== 'media-urls'" v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-gray-100 dark:border-dark-700/50" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel">
+        <UsageFilters v-if="activeTab !== 'ip-ranking'" v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-gray-100 dark:border-dark-700/50" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel">
           <template #after-reset>
             <!-- 地区封禁是预期 403，默认隐藏，避免把真正的错误挤出视野 -->
             <label
@@ -153,6 +153,7 @@
             @userClick="handleUserClick"
             @ipClick="handleIpClick"
             @ipGeoBatchFailed="handleIpGeoBatchFailed"
+            @detailClick="openMediaTaskDetail"
           />
           <Pagination v-if="pagination.total > 0" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
         </div>
@@ -190,17 +191,6 @@
             @select-ip="handleIpClick"
           />
         </div>
-        <!-- URL（12小时有效）：同样懒挂载，只有点开 tab 才查 media_tasks -->
-        <div v-if="mediaUrlsMounted" v-show="activeTab === 'media-urls'" class="overflow-hidden rounded-b-2xl">
-          <MediaURLsTab
-            ref="mediaUrlsRef"
-            mode="admin"
-            flat
-            :start-date="startDate"
-            :end-date="endDate"
-            :user-id="filters.user_id"
-          />
-        </div>
       </div>
       <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="'request'" />
     </div>
@@ -219,6 +209,11 @@
     :user="balanceHistoryUser"
     :hide-actions="true"
     @close="showBalanceHistoryModal = false; balanceHistoryUser = null"
+  />
+  <MediaTaskDetailModal
+    admin
+    v-model:show="mediaTaskDetailVisible"
+    :request-id="mediaTaskDetailRequestId"
   />
 </template>
 
@@ -239,7 +234,7 @@ import IpAccountRanking from '@/components/admin/usage/IpAccountRanking.vue'
 import UsageCleanupDialog from '@/components/admin/usage/UsageCleanupDialog.vue'
 import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryModal.vue'
 import OpsErrorLogTable from '@/views/admin/ops/components/OpsErrorLogTable.vue'
-import MediaURLsTab from '@/components/usage/MediaURLsTab.vue'
+import MediaTaskDetailModal from '@/components/usage/MediaTaskDetailModal.vue'
 import OpsErrorDetailModal from '@/views/admin/ops/components/OpsErrorDetailModal.vue'
 import { listErrorLogs } from '@/api/admin/ops'
 import type { OpsErrorLog } from '@/api/admin/ops'
@@ -587,7 +582,6 @@ const refreshData = () => {
   if (activeTab.value === 'errors') loadAdminErrors()
   if (rankingMounted.value) rankingRef.value?.reload()
   if (ipRankingMounted.value) ipRankingRef.value?.reload()
-  if (mediaUrlsMounted.value) void mediaUrlsRef.value?.load()
 }
 const resetFilters = () => {
   const range = getTodayRangeDates()
@@ -678,7 +672,7 @@ const exportToExcel = async () => {
 }
 
 // Column visibility
-const ALWAYS_VISIBLE = ['user', 'created_at']
+const ALWAYS_VISIBLE = ['detail', 'user', 'created_at']
 const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent']
 const HIDDEN_COLUMNS_KEY = 'usage-hidden-columns'
 const HIDDEN_COLUMNS_VERSION_KEY = 'usage-hidden-columns-version'
@@ -687,6 +681,7 @@ const HIDDEN_COLUMNS_PREV_VERSION = 'request-id-hidden-by-default'
 const HIDDEN_COLUMNS_CURRENT_VERSION = 'upstream-request-id-hidden-by-default'
 
 const allColumns = computed(() => [
+  { key: 'detail', label: t('usage.mediaTaskDetail.detailColumn'), sortable: false },
   { key: 'user', label: t('admin.usage.user'), sortable: false },
   { key: 'api_key', label: t('usage.apiKeyFilter'), sortable: false },
   { key: 'account', label: t('admin.usage.account'), sortable: false },
@@ -834,29 +829,32 @@ const loadSavedColumns = () => {
 }
 
 // Detail tabs
-type DetailTab = 'usage' | 'errors' | 'ranking' | 'ip-ranking' | 'media-urls'
+type DetailTab = 'usage' | 'errors' | 'ranking' | 'ip-ranking'
 const activeTab = ref<DetailTab>('usage')
 const detailTabs = computed(() => [
   { key: 'usage' as const, label: t('usage.tabs.usage'), icon: 'document' as const },
   { key: 'errors' as const, label: t('usage.tabs.errors'), icon: 'exclamationTriangle' as const },
   { key: 'ranking' as const, label: t('usage.tabs.ranking'), icon: 'chart' as const },
   { key: 'ip-ranking' as const, label: t('usage.tabs.ipRanking'), icon: 'globe' as const },
-  { key: 'media-urls' as const, label: t('usage.tabs.mediaUrls'), icon: 'link' as const },
 ])
 const usageFiltersRef = ref<InstanceType<typeof UsageFilters> | null>(null)
 const rankingMounted = ref(false)
 const rankingRef = ref<InstanceType<typeof UserTokenRanking> | null>(null)
 const ipRankingMounted = ref(false)
 const ipRankingRef = ref<InstanceType<typeof IpAccountRanking> | null>(null)
-const mediaUrlsMounted = ref(false)
-const mediaUrlsRef = ref<InstanceType<typeof MediaURLsTab> | null>(null)
+// 媒体任务详情弹框（眼睛列）
+const mediaTaskDetailVisible = ref(false)
+const mediaTaskDetailRequestId = ref('')
+const openMediaTaskDetail = (row: AdminUsageLog) => {
+  mediaTaskDetailRequestId.value = row.request_id || ''
+  mediaTaskDetailVisible.value = true
+}
 
 const switchTab = (tab: DetailTab) => {
   activeTab.value = tab
   if (tab === 'errors' && errRows.value.length === 0) loadAdminErrors()
   if (tab === 'ranking') rankingMounted.value = true
   if (tab === 'ip-ranking') ipRankingMounted.value = true
-  if (tab === 'media-urls') mediaUrlsMounted.value = true
 }
 
 // Error tab state

@@ -540,6 +540,26 @@ func (s *VideoTaskService) GetTaskByLocalID(ctx context.Context, localID string)
 	return record, nil
 }
 
+// GetTaskDetailByLocalID 按 local_id 查旧视频任务并折叠成「查看」弹窗展示数据。
+// 语义与 MediaTaskService.GetTaskDetailByLocalID 相同：notFound=true 表示不存在或不属于该用户
+// （userID>0 时强制归属校验；userID<=0 为管理端口径）。
+func (s *VideoTaskService) GetTaskDetailByLocalID(ctx context.Context, localID string, userID int64) (detail *MediaTaskDetail, notFound bool, err error) {
+	if s == nil || s.videoTaskRepo == nil {
+		return nil, true, nil
+	}
+	rec, getErr := s.videoTaskRepo.GetByLocalID(ctx, localID)
+	if getErr != nil {
+		if isMediaTaskNotFoundErr(getErr) {
+			return nil, true, nil
+		}
+		return nil, false, getErr
+	}
+	if userID > 0 && rec.UserID != userID {
+		return nil, true, nil
+	}
+	return MediaTaskDetailFromVideoTaskRecord(rec, nil), false, nil
+}
+
 // GetTaskByID 按主键 ID 查询任务（管理后台用，不校验 user_id）。
 func (s *VideoTaskService) GetTaskByID(ctx context.Context, id int64) (*VideoTaskRecord, error) {
 	record, err := s.videoTaskRepo.GetByID(ctx, id)

@@ -66,7 +66,7 @@
         </div>
       </div>
 
-      <div v-if="activeTab !== 'media-urls'" class="card p-6">
+      <div class="card p-6">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div v-if="activeTab === 'errors'" class="flex flex-1 flex-wrap items-end gap-4">
             <div class="w-full sm:w-auto sm:min-w-[220px]">
@@ -178,9 +178,6 @@
         <button v-if="dailyBonusEnabled" class="tab" :class="{ 'tab-active': activeTab === 'bonus' }" @click="switchToBonus">
           {{ t('usage.tabs.bonus') }}
         </button>
-        <button class="tab" :class="{ 'tab-active': activeTab === 'media-urls' }" data-testid="usage-tab-media-urls" @click="activeTab = 'media-urls'">
-          {{ t('usage.tabs.mediaUrls') }}
-        </button>
       </div>
 
       <template v-if="activeTab === 'usage'">
@@ -196,6 +193,7 @@
           default-sort-order="desc"
           @sort="handleSort"
           @ipGeoBatchFailed="handleIpGeoBatchFailed"
+          @detailClick="openMediaTaskDetail"
         />
 
         <Pagination
@@ -311,6 +309,7 @@
               :show-upstream-endpoint="false"
               :show-balance-in-cost="true"
               flat
+              @detailClick="openMediaTaskDetail"
             />
           </div>
           <Pagination
@@ -324,16 +323,13 @@
         </div>
       </template>
 
-      <MediaURLsTab
-        v-else-if="activeTab === 'media-urls'"
-        ref="mediaUrlsRef"
-        mode="user"
-        :start-date="startDate"
-        :end-date="endDate"
-      />
     </div>
   </AppLayout>
 
+  <MediaTaskDetailModal
+    v-model:show="mediaTaskDetailVisible"
+    :request-id="mediaTaskDetailRequestId"
+  />
 </template>
 
 <script setup lang="ts">
@@ -354,7 +350,7 @@ import EndpointDistributionChart from '@/components/charts/EndpointDistributionC
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
-import MediaURLsTab from '@/components/usage/MediaURLsTab.vue'
+import MediaTaskDetailModal from '@/components/usage/MediaTaskDetailModal.vue'
 import type { DailyBonusUsageRecord, DailyBonusUsageResponse } from '@/types'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useMoney } from '@/composables/useMoney'
@@ -481,9 +477,8 @@ const modelDistributionMetric = ref<DistributionMetric>('tokens')
 const groupDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionSource = ref<EndpointSource>('inbound')
-const activeTab = ref<'usage' | 'errors' | 'bonus' | 'media-urls'>('usage')
+const activeTab = ref<'usage' | 'errors' | 'bonus'>('usage')
 const errorViewEnabled = computed(() => appStore.cachedPublicSettings?.allow_user_view_error_requests ?? false)
-const mediaUrlsRef = ref<InstanceType<typeof MediaURLsTab> | null>(null)
 
 const filters = ref<UsageQueryParams>({
   start_date: startDate.value,
@@ -754,7 +749,6 @@ const refreshData = () => {
   if (activeTab.value === 'errors') void loadErrors()
   // 「每日赠送」tab 的刷新只在该 tab 下触发；首次加载由 onMounted 单独拉一次用于按钮显隐。
   if (activeTab.value === 'bonus') void loadDailyBonus()
-  if (activeTab.value === 'media-urls') void mediaUrlsRef.value?.load()
 }
 
 const resetFilters = () => {
@@ -930,11 +924,12 @@ const exportToCSV = async () => {
   }
 }
 
-const ALWAYS_VISIBLE = ['created_at']
+const ALWAYS_VISIBLE = ['detail', 'created_at']
 const DEFAULT_HIDDEN_COLUMNS = ['user_agent']
 const HIDDEN_COLUMNS_KEY = 'user-usage-hidden-columns'
 
 const allColumns = computed<Column[]>(() => [
+  { key: 'detail', label: t('usage.mediaTaskDetail.detailColumn'), sortable: false },
   { key: 'api_key', label: t('usage.apiKeyFilter'), sortable: false },
   { key: 'model', label: t('usage.model'), sortable: true },
   { key: 'reasoning_effort', label: t('usage.reasoningEffort'), sortable: false },
@@ -1026,6 +1021,14 @@ const isCurrentColumnVisible = (key: string) =>
 const toggleCurrentColumn = (key: string) => {
   if (activeTab.value === 'errors') toggleErrColumn(key)
   else toggleColumn(key)
+}
+
+// 用量记录「查看」弹窗（提示词 + 生成物 + 其它参数）：眼睛列点击打开
+const mediaTaskDetailVisible = ref(false)
+const mediaTaskDetailRequestId = ref('')
+const openMediaTaskDetail = (row: UsageLog | DailyBonusUsageRecord) => {
+  mediaTaskDetailRequestId.value = (row as UsageLog).request_id || ''
+  mediaTaskDetailVisible.value = true
 }
 
 const showColumnDropdown = ref(false)

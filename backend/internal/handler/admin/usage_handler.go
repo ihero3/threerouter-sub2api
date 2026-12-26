@@ -27,6 +27,9 @@ type UsageHandler struct {
 	apiKeyService  *service.APIKeyService
 	adminService   service.AdminService
 	cleanupService *service.UsageCleanupService
+	// mediaTaskService / videoTaskService 提供用量记录「查看」弹窗详情（setter 注入）。
+	mediaTaskService *service.MediaTaskService
+	videoTaskService *service.VideoTaskService
 }
 
 // NewUsageHandler creates a new admin usage handler

@@ -273,6 +273,42 @@ export async function cancelCleanupTask(taskId: number): Promise<{ id: number; s
   return data
 }
 
+// ==================== Media Task Detail (用量记录「查看」弹窗) ====================
+
+export interface MediaTaskDetailParam {
+  key: string
+  value: string
+}
+
+export interface MediaTaskDetail {
+  id: number
+  local_id: string
+  media_kind: string
+  public_model: string
+  status: string
+  resolution: string
+  duration_sec: number
+  created_at: string
+  urls: string[]
+  prompt: string
+  params: MediaTaskDetailParam[]
+  /** 管理端附加的排障字段 */
+  user_id?: number
+  account_id?: number
+  upstream_model?: string
+  upstream_task_id?: string
+}
+
+/**
+ * 按 usage_logs.request_id 取媒体任务的提示词 / 生成物 / 其它参数（管理端）。
+ */
+export async function getMediaTaskDetail(requestID: string): Promise<MediaTaskDetail> {
+  const { data } = await apiClient.get<MediaTaskDetail>('/admin/usage/media-task-detail', {
+    params: { request_id: requestID }
+  })
+  return data
+}
+
 export const adminUsageAPI = {
   list,
   getStats,
@@ -282,7 +318,8 @@ export const adminUsageAPI = {
   searchApiKeys,
   listCleanupTasks,
   createCleanupTask,
-  cancelCleanupTask
+  cancelCleanupTask,
+  getMediaTaskDetail
 }
 
 export default adminUsageAPI

@@ -436,6 +436,38 @@ export async function listMyMediaURLs(
   return data
 }
 
+// ==================== Media Task Detail (用量记录「查看」弹窗) ====================
+
+export interface UserMediaTaskDetailParam {
+  key: string
+  value: string
+}
+
+export interface UserMediaTaskDetail {
+  id: number
+  local_id: string
+  media_kind: string
+  public_model: string
+  status: string
+  resolution: string
+  duration_sec: number
+  created_at: string
+  urls: string[]
+  prompt: string
+  params: UserMediaTaskDetailParam[]
+}
+
+/**
+ * 按 usage_logs.request_id 取当前用户某条媒体任务的提示词 / 生成物 / 其它参数。
+ * 非媒体任务或不属于当前用户的记录返回 404。
+ */
+export async function getMyMediaTaskDetail(requestID: string): Promise<UserMediaTaskDetail> {
+  const { data } = await apiClient.get<UserMediaTaskDetail>('/usage/media-task-detail', {
+    params: { request_id: requestID },
+  })
+  return data
+}
+
 export async function getMyErrorDetail(id: number): Promise<UserErrorRequestDetail> {
   const { data } = await apiClient.get<UserErrorRequestDetail>(`/usage/errors/${id}`)
   return data
@@ -457,6 +489,7 @@ export const usageAPI = {
   getDashboardApiKeysUsage,
   // Media URLs (Usage 页「URL（12小时有效）」tab)
   listMyMediaURLs,
+  getMyMediaTaskDetail,
   // Error requests
   listMyErrorRequests,
   getMyErrorDetail,

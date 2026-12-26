@@ -26,6 +26,19 @@
         :default-sort-order="defaultSortOrder"
         @sort="(key, order) => $emit('sort', key, order)"
       >
+        <template #cell-detail="{ row }">
+          <button
+            type="button"
+            class="inline-flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-900/30 dark:hover:text-primary-400"
+            :title="t('usage.mediaTaskDetail.viewDetail')"
+            :aria-label="t('usage.mediaTaskDetail.viewDetail')"
+            data-testid="usage-detail-eye"
+            @click="$emit('detailClick', row)"
+          >
+            <Icon name="eye" size="sm" />
+          </button>
+        </template>
+
         <template #cell-user="{ row }">
           <div class="text-sm">
             <button
@@ -688,6 +701,7 @@ const emit = defineEmits<{
   ipClick: [ip: string]
   sort: [key: string, order: 'asc' | 'desc']
   ipGeoBatchFailed: []
+  detailClick: [row: AdminUsageLog]
 }>()
 const { t } = useI18n()
 const { symbol: moneySymbol } = useMoney()

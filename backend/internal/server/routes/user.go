@@ -126,6 +126,8 @@ func RegisterUserRoutes(
 			usage.GET("/daily-bonus", h.Usage.GetMyDailyBonusUsage)
 			// 当前用户自己的图片/视频产物 URL 列表（Usage 页「URL（12小时有效）」tab）
 			usage.GET("/media-urls", h.Usage.GetMyMediaURLs)
+			// 用量记录「查看」弹窗：按 request_id 取该条媒体任务的提示词 + 生成物 + 其它参数
+			usage.GET("/media-task-detail", h.Usage.GetMyMediaTaskDetail)
 			usage.GET("/errors/:id", h.Usage.GetErrorDetail)
 			usage.GET("/:id", h.Usage.GetByID)
 			usage.GET("/stats", h.Usage.Stats)

@@ -463,6 +463,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	mediaTaskService := service.NewMediaTaskService(mediaTaskRepo, accountService, gatewayService, rateLimitService, billingService, apiKeyService, openAIGatewayService, mediaAdapter, imageStorageSettingService, miniMaxBindingStore)
 	// 用户端 Usage 页「URL（12小时有效）」tab 复用媒体任务查询（用法保持 setter 注入，不扩大 NewUsageHandler 签名）。
 	usageHandler.SetMediaTaskService(mediaTaskService)
+	// 用量记录「查看」弹窗兜底旧视频链路任务（video_tasks）；同样用 setter 注入。
+	usageHandler.SetVideoTaskService(videoTaskService)
+	adminUsageHandler.SetMediaTaskService(mediaTaskService)
+	adminUsageHandler.SetVideoTaskService(videoTaskService)
 	mediaGatewayHandler := handler.NewMediaGatewayHandler(mediaTaskService, billingCacheService)
 	// 手工同步（不能 go generate）：视频创建端余额在途预留需要按渠道/分组定价卡估算
 	// 「最坏情况费用」；用 setter 注入，避免改动 NewMediaGatewayHandler 的既有构造签名。

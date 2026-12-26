@@ -55,10 +55,19 @@ type UsageHandler struct {
 	billingCacheService *service.BillingCacheService
 	// promotionDailyCredit 提供每日赠送金额状态与当天抵扣明细（Usage 页「每日赠送」tab）。
 	promotionDailyCredit service.PromotionDailyCreditService
-	// mediaTaskService 提供当前用户自己的图片/视频产物 URL 列表（Usage 页「URL（12小时有效）」tab）；
-	// 未注入时该接口返回空列表。
-	mediaTaskService    *service.MediaTaskService
+	// mediaTaskService 提供当前用户自己的图片/视频产物 URL 列表（Usage 页「URL（12小时有效）」tab）
+	// 与用量记录「查看」弹窗的提示词/生成物详情（GET /api/v1/usage/media-task-detail）；
+	// 未注入时列表接口返回空列表、详情接口返回 404。
+	mediaTaskService *service.MediaTaskService
+	// videoTaskService 兜底旧视频链路（/v1/video-tasks，video_tasks 表）的任务详情。
+	videoTaskService    *service.VideoTaskService
 	dashboardStatsCache *userDashboardStatsCache
+}
+
+// SetVideoTaskService 注入旧视频任务服务（用量记录「查看」弹窗的兜底数据源）。
+// 采用 setter 而非构造函数参数，避免波及既有构造函数调用点与单测。
+func (h *UsageHandler) SetVideoTaskService(svc *service.VideoTaskService) {
+	h.videoTaskService = svc
 }
 
 // SetMediaTaskService 注入媒体任务服务（Usage 页「URL（12小时有效）」tab）。
@@ -274,6 +283,53 @@ func (h *UsageHandler) GetMyMediaURLs(c *gin.Context) {
 		})
 	}
 	response.Paginated(c, out, int64(total), page, pageSize)
+}
+
+// GetMyMediaTaskDetail 返回当前用户某条用量记录对应的媒体任务详情（提示词 + 生成物 + 其它参数）。
+// GET /api/v1/usage/media-task-detail?request_id=video-task:<local_id>
+//
+// 数据来自 media_tasks.request_body 快照（旧链路 video_tasks 兜底），只返回用户自己提交的内容；
+// 任务不存在 / 不属于当前用户 / 该行不是媒体任务时统一 404，不泄露他人任务是否存在。
+func (h *UsageHandler) GetMyMediaTaskDetail(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	requestID := strings.TrimSpace(c.Query("request_id"))
+	if requestID == "" {
+		response.BadRequest(c, "request_id is required")
+		return
+	}
+	localID, isMedia := service.MediaTaskLocalIDFromRequestID(requestID)
+	if !isMedia {
+		response.NotFound(c, "Media task detail not found")
+		return
+	}
+	ctx := c.Request.Context()
+	if h.mediaTaskService != nil {
+		detail, notFound, err := h.mediaTaskService.GetTaskDetailByLocalID(ctx, localID, subject.UserID)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		if !notFound && detail != nil {
+			response.Success(c, detail)
+			return
+		}
+	}
+	if h.videoTaskService != nil {
+		detail, notFound, err := h.videoTaskService.GetTaskDetailByLocalID(ctx, localID, subject.UserID)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		if !notFound && detail != nil {
+			response.Success(c, detail)
+			return
+		}
+	}
+	response.NotFound(c, "Media task detail not found")
 }
 
 // splitCSVValues 解析逗号分隔的多值参数（去空、去重保持顺序）。

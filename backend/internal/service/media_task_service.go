@@ -1021,6 +1021,28 @@ func (s *MediaTaskService) GetTaskByID(ctx context.Context, id int64) (*MediaTas
 	return record, nil
 }
 
+// GetTaskDetailByLocalID 按 local_id 查任务并折叠成「查看」弹窗展示数据（见 media_task_detail.go）。
+// 返回 (detail, notFound, err)：
+//   - notFound=true：任务不存在（已清理 / 整单失败没落任务记录）；
+//   - userID > 0 时强制归属校验：任务不属于该用户一律按 notFound 处理（不泄露他人任务内容）；
+//     userID <= 0 为管理端口径，不做归属限制。
+func (s *MediaTaskService) GetTaskDetailByLocalID(ctx context.Context, localID string, userID int64) (detail *MediaTaskDetail, notFound bool, err error) {
+	if s == nil || s.mediaTaskRepo == nil {
+		return nil, true, nil
+	}
+	rec, getErr := s.mediaTaskRepo.GetByLocalID(ctx, localID)
+	if getErr != nil {
+		if isMediaTaskNotFoundErr(getErr) {
+			return nil, true, nil
+		}
+		return nil, false, getErr
+	}
+	if userID > 0 && rec.UserID != userID {
+		return nil, true, nil
+	}
+	return MediaTaskDetailFromRecord(rec, nil), false, nil
+}
+
 // CancelTask 管理员手动取消任务：仅更新本地状态。
 func (s *MediaTaskService) CancelTask(ctx context.Context, id int64) error {
 	record, err := s.mediaTaskRepo.GetByID(ctx, id)
