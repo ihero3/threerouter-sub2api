@@ -46,6 +46,10 @@ const messages: Record<string, string> = {
   'keys.expiresAt': 'Expires',
   'keys.group': 'Group',
   'keys.id': 'ID',
+  'keys.ipRiskNotice.title': 'Account Security Notice',
+  'keys.ipRiskNotice.ruleOne': 'Using one account on 3 or more IP addresses within 1 hour may trigger account restrictions.',
+  'keys.ipRiskNotice.ruleTwo': 'Using 3 or more accounts on the same IP address within 24 hours may trigger account restrictions.',
+  'keys.ipRiskNotice.exempt': 'Users with a real recharge are exempt from these automatic risk controls.',
   'keys.currentConcurrency': 'Current Concurrency',
   'keys.lastUsedAt': 'Last Used',
   'keys.lastUsedIP': 'Last Used IP',
@@ -343,6 +347,17 @@ describe('user KeysView column settings', () => {
     await wrapper.get('#key-form').trigger('submit')
     await flushPromises()
     expect(updateKey).toHaveBeenNthCalledWith(2, key.id, expect.objectContaining({ name: 'Unsaved name', status: formStatus }))
+    wrapper.unmount()
+  })
+
+  it('shows the persistent IP risk notice with both rules and the recharge exemption', async () => {
+    const wrapper = await mountView()
+
+    const notice = wrapper.get('[data-testid="keys-ip-risk-notice"]')
+    expect(notice.text()).toContain('Account Security Notice')
+    expect(notice.text()).toContain('3 or more IP addresses')
+    expect(notice.text()).toContain('3 or more accounts on the same IP address')
+    expect(notice.text()).toContain('Users with a real recharge are exempt')
     wrapper.unmount()
   })
 

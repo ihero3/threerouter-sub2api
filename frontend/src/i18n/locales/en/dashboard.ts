@@ -90,6 +90,12 @@ export default {
   keys: {
     title: 'API Keys',
     description: 'Manage your API keys and access tokens',
+    ipRiskNotice: {
+      title: 'Account Security Notice',
+      ruleOne: 'Using one account on 3 or more IP addresses within 1 hour may trigger account restrictions.',
+      ruleTwo: 'Using 3 or more accounts on the same IP address within 24 hours may trigger account restrictions.',
+      exempt: 'Users with a real recharge are exempt from these automatic risk controls.',
+    },
     searchPlaceholder: 'Search name or key...',
     endpoints: {
       title: 'API Endpoints',

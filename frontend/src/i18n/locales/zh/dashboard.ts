@@ -90,6 +90,12 @@ export default {
   keys: {
     title: 'API 密钥',
     description: '管理您的 API 密钥和访问令牌',
+    ipRiskNotice: {
+      title: '账号安全提示',
+      ruleOne: '同一账号 1 小时内使用 3 个及以上 IP 地址，可能触发账号风控限制。',
+      ruleTwo: '同一 IP 地址 24 小时内用于 3 个及以上账号，可能触发账号风控限制。',
+      exempt: '完成真实充值的用户不受上述自动风控限制。',
+    },
     searchPlaceholder: '搜索名称或Key...',
     endpoints: {
       title: 'API 端点',

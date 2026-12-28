@@ -28,6 +28,22 @@
             :api-base-url="publicSettings?.api_base_url || ''"
             :custom-endpoints="publicSettings?.custom_endpoints || []"
           />
+          <div
+            class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 dark:border-amber-900/50 dark:bg-amber-900/20"
+            data-testid="keys-ip-risk-notice"
+          >
+            <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+            </svg>
+            <div class="min-w-0 space-y-0.5">
+              <p class="text-xs font-semibold text-amber-900 dark:text-amber-200">{{ t('keys.ipRiskNotice.title') }}</p>
+              <ul class="list-disc space-y-0.5 pl-4 text-xs leading-5 text-amber-800 dark:text-amber-300/90">
+                <li>{{ t('keys.ipRiskNotice.ruleOne') }}</li>
+                <li>{{ t('keys.ipRiskNotice.ruleTwo') }}</li>
+              </ul>
+              <p class="text-xs font-medium text-emerald-700 dark:text-emerald-300">{{ t('keys.ipRiskNotice.exempt') }}</p>
+            </div>
+          </div>
           <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-3 text-sm">
             <span class="text-gray-600 dark:text-gray-300">
               {{ t('keys.bulkEdit.selectedCount', { count: selectedIds.length }) }}
