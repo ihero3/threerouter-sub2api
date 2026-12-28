@@ -22,6 +22,9 @@ type adminMediaTaskDetail struct {
 	AccountID      int64  `json:"account_id,omitempty"`
 	UpstreamModel  string `json:"upstream_model,omitempty"`
 	UpstreamTaskID string `json:"upstream_task_id,omitempty"`
+	// ErrorMessage 失败任务的原因（管理端排障用）：经 MediaTaskClientErrorMessage
+	// 与终端用户同口径脱敏，绝不回传上游原文；仅失败/取消时有值。
+	ErrorMessage string `json:"error_message,omitempty"`
 }
 
 // SetMediaTaskService 注入媒体任务服务（用量记录「查看」弹窗）。
@@ -61,6 +64,9 @@ func (h *UsageHandler) GetMediaTaskDetail(c *gin.Context) {
 				out.AccountID = rec.AccountID
 				out.UpstreamModel = rec.UpstreamModel
 				out.UpstreamTaskID = rec.UpstreamTaskID
+				if msg := strings.TrimSpace(rec.ErrorMessage); msg != "" {
+					out.ErrorMessage = service.MediaTaskClientErrorMessage(msg)
+				}
 				// 任务快照（request_body）按原始 JSON 键顺序重排参数，前端展示顺序稳定。
 				if len(rec.RequestBody) > 0 {
 					detail.Params = service.FormatMediaTaskParams(rec.RequestBody, nil)
@@ -83,6 +89,9 @@ func (h *UsageHandler) GetMediaTaskDetail(c *gin.Context) {
 				out.AccountID = rec.AccountID
 				out.UpstreamModel = rec.UpstreamModel
 				out.UpstreamTaskID = rec.UpstreamTaskID
+				if msg := strings.TrimSpace(rec.ErrorMessage); msg != "" {
+					out.ErrorMessage = service.MediaTaskClientErrorMessage(msg)
+				}
 			}
 			response.Success(c, out)
 			return

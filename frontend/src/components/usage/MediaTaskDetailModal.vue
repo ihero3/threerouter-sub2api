@@ -129,6 +129,44 @@ const kindLabel = computed(() => {
   if (kind === 'image') return t('usage.mediaUrls.kindImage')
   return kind || ''
 })
+
+/** 任务状态：后端 media_tasks.status 取值（succeeded/failed/processing/cancelled） */
+const statusKey = computed<'succeeded' | 'failed' | 'cancelled' | 'processing' | ''>(() => {
+  switch (detail.value?.status) {
+    case 'succeeded':
+      return 'succeeded'
+    case 'failed':
+      return 'failed'
+    case 'cancelled':
+      return 'cancelled'
+    case 'processing':
+      return 'processing'
+    default:
+      return ''
+  }
+})
+const statusLabel = computed(() => (statusKey.value ? t(`usage.mediaTaskDetail.status.${statusKey.value}`) : ''))
+const statusBadgeClass = computed(() => {
+  switch (statusKey.value) {
+    case 'succeeded':
+      return 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
+    case 'failed':
+      return 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30'
+    case 'processing':
+      return 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30'
+    case 'cancelled':
+      return 'bg-gray-100 text-gray-600 ring-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:ring-dark-600'
+    default:
+      return ''
+  }
+})
+
+/** 失败原因：仅管理端展示（接口只对管理端返回脱敏后的 error_message） */
+const errorMessage = computed(() => {
+  if (!props.admin) return ''
+  return (detail.value as MediaTaskDetail | null)?.error_message?.trim() ?? ''
+})
+
 const metaItems = computed<Array<{ label: string; value: string }>>(() => {
   const d = detail.value
   if (!d) return []
@@ -185,6 +223,25 @@ const metaItems = computed<Array<{ label: string; value: string }>>(() => {
             <span class="text-gray-400 dark:text-gray-500">{{ item.label }}:</span>
             <span class="ml-1 font-medium text-gray-700 dark:text-gray-200">{{ item.value }}</span>
           </span>
+          <!-- 任务状态徽标（成功 / 失败 / 处理中 / 已取消） -->
+          <span
+            v-if="statusLabel"
+            class="inline-flex items-center rounded px-1.5 py-px text-[11px] font-medium ring-1 ring-inset"
+            :class="statusBadgeClass"
+            data-testid="media-task-detail-status"
+          >
+            {{ statusLabel }}
+          </span>
+        </div>
+
+        <!-- 管理员可见：失败原因（接口仅管理端返回，已脱敏） -->
+        <div
+          v-if="errorMessage"
+          class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+          data-testid="media-task-detail-error-message"
+        >
+          <span class="font-medium">{{ t('usage.mediaTaskDetail.failureReason') }}:</span>
+          <span class="ml-1 break-all">{{ errorMessage }}</span>
         </div>
 
         <!-- 1. 生成物 -->

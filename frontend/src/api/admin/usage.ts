@@ -297,6 +297,8 @@ export interface MediaTaskDetail {
   account_id?: number
   upstream_model?: string
   upstream_task_id?: string
+  /** 失败原因（管理端排障用，已脱敏；仅失败任务有值） */
+  error_message?: string
 }
 
 /**

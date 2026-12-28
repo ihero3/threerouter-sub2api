@@ -525,6 +525,13 @@ export default {
       userId: 'User',
       channelId: 'Channel',
       upstreamModel: 'Upstream model',
+      failureReason: 'Failure reason',
+      status: {
+        succeeded: 'Succeeded',
+        failed: 'Failed',
+        processing: 'Processing',
+        cancelled: 'Cancelled',
+      },
     },
     mediaUrls: {
       hint: 'Only links saved when each task finished (image / video). Presigned links may expire after 12 hours and then need to be regenerated.',

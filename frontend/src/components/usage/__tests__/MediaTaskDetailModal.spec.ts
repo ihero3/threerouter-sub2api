@@ -60,6 +60,11 @@ vi.mock('vue-i18n', async () => {
     'usage.mediaTaskDetail.userId': '用户',
     'usage.mediaTaskDetail.channelId': '渠道',
     'usage.mediaTaskDetail.upstreamModel': '上游模型',
+    'usage.mediaTaskDetail.failureReason': '失败原因',
+    'usage.mediaTaskDetail.status.succeeded': '成功',
+    'usage.mediaTaskDetail.status.failed': '失败',
+    'usage.mediaTaskDetail.status.processing': '处理中',
+    'usage.mediaTaskDetail.status.cancelled': '已取消',
     'usage.mediaUrls.kindImage': '图片',
     'usage.mediaUrls.kindVideo': '视频',
     'usage.mediaUrls.model': '模型',
@@ -148,6 +153,47 @@ describe('MediaTaskDetailModal', () => {
     expect(text).toContain('#7')
     expect(text).toContain('#3')
     expect(text).toContain('doubao-seedance-2-0-mini-250928')
+  })
+
+  it('shows task status badge and failure reason for admin on failed tasks', async () => {
+    getMediaTaskDetail.mockResolvedValue(videoDetail({
+      status: 'failed',
+      urls: [],
+      prompt: 'a cat on a train',
+      error_message: 'Reference image must be a public URL',
+      user_id: 7,
+    }))
+    const wrapper = mountModal({ admin: true })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="media-task-detail-status"]').text()).toBe('失败')
+    expect(wrapper.get('[data-testid="media-task-detail-error-message"]').text()).toContain('Reference image must be a public URL')
+    // 失败任务无生成物，也不显示 12 小时有效期提示
+    expect(wrapper.find('[data-testid="media-task-detail-url-hint"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="media-task-detail-artifacts"]').text()).toContain('暂无生成物')
+  })
+
+  it('never renders failure reason on the user side even if the payload carries it', async () => {
+    getMyMediaTaskDetail.mockResolvedValue(videoDetail({
+      status: 'failed',
+      urls: [],
+      error_message: 'should not be visible to user',
+    }))
+    const wrapper = mountModal()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="media-task-detail-status"]').text()).toBe('失败')
+    expect(wrapper.find('[data-testid="media-task-detail-error-message"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('should not be visible to user')
+  })
+
+  it('renders succeeded badge without failure reason on successful admin detail', async () => {
+    getMediaTaskDetail.mockResolvedValue(videoDetail({ status: 'succeeded', user_id: 7 }))
+    const wrapper = mountModal({ admin: true })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="media-task-detail-status"]').text()).toBe('成功')
+    expect(wrapper.find('[data-testid="media-task-detail-error-message"]').exists()).toBe(false)
   })
 
   it('does not request for non-media request ids and shows not-applicable empty state', async () => {

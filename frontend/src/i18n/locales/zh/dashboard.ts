@@ -530,6 +530,13 @@ export default {
       userId: '用户',
       channelId: '渠道',
       upstreamModel: '上游模型',
+      failureReason: '失败原因',
+      status: {
+        succeeded: '成功',
+        failed: '失败',
+        processing: '处理中',
+        cancelled: '已取消',
+      },
     },
     mediaUrls: {
       hint: '仅展示任务完成时保存的媒体链接（图片 / 视频）；预签名链接 12 小时后可能失效，过期后需重新生成。',
