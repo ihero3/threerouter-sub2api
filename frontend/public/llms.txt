@@ -17,7 +17,7 @@
 - [Homepage](https://www.threerouter.com/home): Product overview, core advantages, pricing comparison, FAQ
 - [Enterprise](https://www.threerouter.com/enterprise): Enterprise token governance, team collaboration, security & compliance
 - [Model Plaza](https://api.threerouter.com/models): Supported AI models and pricing
-- [Help Documentation (English)](https://www.threerouter.com/help-en.html): Quick start, models, billing, FAQ
+- [Help Documentation (English)](https://www.threerouter.com/help-en.html): API documentation - quick start, endpoints, models, image/video/audio generation, error codes
 - [帮助文档 (中文)](https://www.threerouter.com/help-cn.html): 快速开始、模型说明、充值指南、FAQ
 - [Service Status](https://status.threerouter.com/): Real-time service availability
 
