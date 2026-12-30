@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -19,6 +20,9 @@ type usageBillingRepository struct {
 	// mediaPaidOnlyEnabled 可选总开关读取器（wire 注入 settingService.IsMediaPaidOnlyEnabled）。
 	// 关闭时批量图片预扣不写媒体账本，保持零行为变化。
 	mediaPaidOnlyEnabled func(context.Context) bool
+	// mediaPaidQuotaConfig 媒体实付额度倍数与生效时间读取器（wire 手工注入）。
+	// 未注入时回退默认（倍数 1、不做时间过滤），保持旧 SQL 语义。
+	mediaPaidQuotaConfig func(context.Context) service.MediaPaidQuotaConfig
 }
 
 // SetMediaPaidOnlyEnabledProvider 注入「媒体生成仅限真实充值额度」总开关读取器。
@@ -27,6 +31,21 @@ func (r *usageBillingRepository) SetMediaPaidOnlyEnabledProvider(fn func(context
 		return
 	}
 	r.mediaPaidOnlyEnabled = fn
+}
+
+// SetMediaPaidQuotaConfigProvider 注入媒体实付额度倍数与生效时间读取器。
+func (r *usageBillingRepository) SetMediaPaidQuotaConfigProvider(fn func(context.Context) service.MediaPaidQuotaConfig) {
+	if r == nil {
+		return
+	}
+	r.mediaPaidQuotaConfig = fn
+}
+
+func (r *usageBillingRepository) quotaConfig(ctx context.Context) service.MediaPaidQuotaConfig {
+	if r == nil || r.mediaPaidQuotaConfig == nil {
+		return service.DefaultMediaPaidQuotaConfig()
+	}
+	return r.mediaPaidQuotaConfig(ctx)
 }
 
 func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) service.UsageBillingRepository {
@@ -173,6 +192,11 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		return nil, service.ErrUsageBillingRequestIDRequired
 	}
 	cmd.MediaPaidOnly = r.mediaPaidOnlyEnabled != nil && r.mediaPaidOnlyEnabled(ctx)
+	if cmd.MediaPaidOnly {
+		quotaCfg := r.quotaConfig(ctx)
+		cmd.MediaPaidQuotaMultiplier = quotaCfg.Multiplier
+		cmd.MediaPaidQuotaEffectiveAt = quotaCfg.EffectiveAt
+	}
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -213,7 +237,7 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	// 放在所有扣款之前，超额直接回滚（含幂等 claim），不扣余额、不扣订阅档位。
 	if cmd.IsMediaGeneration {
 		mediaCost := cmd.BalanceCost + cmd.SubscriptionCost - result.DailyCreditCost
-		if err := consumeMediaPaidQuota(ctx, tx, cmd.UserID, mediaCost); err != nil {
+		if err := consumeMediaPaidQuota(ctx, tx, cmd.UserID, mediaCost, r.quotaConfig(ctx)); err != nil {
 			return err
 		}
 	}
@@ -454,41 +478,57 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 // mediaPaidQuotaConsumeSQL 原子校验并累加媒体实付消费。
 // INSERT 与 ON CONFLICT UPDATE 两条路径都带同一上限条件，靠 user_id 主键行锁
 // 串行化并发请求，杜绝「先查后写」的超额竞态。
+// $3 为规则生效时间（NULL = 全历史口径，消费走 spent_usd；非 NULL = 新充值新规则，消费走 spent_since_effective_at），
+// $4 为实付额度倍数（1~10）：上限 = SUM(pay_amount) × 倍数。
 const mediaPaidQuotaConsumeSQL = `
-INSERT INTO user_media_paid_usage (user_id, spent_usd)
-SELECT $1, $2
+INSERT INTO user_media_paid_usage (user_id, spent_usd, spent_since_effective_at)
+SELECT $1, $2, CASE WHEN $3::timestamptz IS NOT NULL THEN $2 ELSE 0 END
 WHERE $2 <= COALESCE((
 	SELECT SUM(pay_amount) FROM payment_orders
 	WHERE user_id = $1
 	  AND paid_at IS NOT NULL
+	  AND ($3::timestamptz IS NULL OR paid_at >= $3::timestamptz)
 	  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
 	  AND order_type IN ('balance', 'subscription')
-), 0) + 0.00000001
+), 0) * $4 + 0.00000001
 ON CONFLICT (user_id) DO UPDATE
 	SET spent_usd = user_media_paid_usage.spent_usd + EXCLUDED.spent_usd,
+		spent_since_effective_at = user_media_paid_usage.spent_since_effective_at + EXCLUDED.spent_since_effective_at,
 		updated_at = NOW()
-	WHERE user_media_paid_usage.spent_usd + EXCLUDED.spent_usd <= COALESCE((
+	WHERE (CASE WHEN $3::timestamptz IS NULL THEN user_media_paid_usage.spent_usd
+	            ELSE user_media_paid_usage.spent_since_effective_at END) + EXCLUDED.spent_usd
+	      <= COALESCE((
 		SELECT SUM(pay_amount) FROM payment_orders
 		WHERE user_id = $1
 		  AND paid_at IS NOT NULL
+		  AND ($3::timestamptz IS NULL OR paid_at >= $3::timestamptz)
 		  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
 		  AND order_type IN ('balance', 'subscription')
-	), 0) + 0.00000001
+	), 0) * $4 + 0.00000001
 RETURNING spent_usd`
 
-func consumeMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, cost float64) error {
+func mediaQuotaEffectiveArg(effectiveAt *time.Time) any {
+	if effectiveAt == nil {
+		return nil
+	}
+	return *effectiveAt
+}
+
+func consumeMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, cost float64, cfg service.MediaPaidQuotaConfig) error {
 	if userID <= 0 || cost <= 0 {
 		return nil
 	}
+	multiplier := service.NormalizeMediaPaidQuotaMultiplier(cfg.Multiplier)
+	effectiveAt := mediaQuotaEffectiveArg(cfg.EffectiveAt)
 	var spent float64
-	err := tx.QueryRowContext(ctx, mediaPaidQuotaConsumeSQL, userID, cost).Scan(&spent)
+	err := tx.QueryRowContext(ctx, mediaPaidQuotaConsumeSQL, userID, cost, effectiveAt, multiplier).Scan(&spent)
 	if err == nil {
 		return nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	paidTotal, err := paidRechargeTotalForMediaQuota(ctx, tx, userID)
+	paidTotal, err := paidRechargeTotalForMediaQuota(ctx, tx, userID, multiplier, effectiveAt)
 	if err != nil {
 		return err
 	}
@@ -498,29 +538,31 @@ func consumeMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, cost f
 	return service.ErrMediaPaidQuotaExceeded
 }
 
-func refundMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, amount float64) error {
+func refundMediaPaidQuota(ctx context.Context, tx *sql.Tx, userID int64, amount float64, cfg service.MediaPaidQuotaConfig) error {
 	if userID <= 0 || amount <= 0 {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `
 		UPDATE user_media_paid_usage
 		SET spent_usd = GREATEST(0, spent_usd - $1),
+			spent_since_effective_at = GREATEST(0, spent_since_effective_at - CASE WHEN $3::timestamptz IS NOT NULL THEN $1 ELSE 0 END),
 			updated_at = NOW()
 		WHERE user_id = $2
-	`, amount, userID)
+	`, amount, userID, mediaQuotaEffectiveArg(cfg.EffectiveAt))
 	return err
 }
 
-func paidRechargeTotalForMediaQuota(ctx context.Context, tx *sql.Tx, userID int64) (float64, error) {
+func paidRechargeTotalForMediaQuota(ctx context.Context, tx *sql.Tx, userID int64, multiplier int, effectiveAt any) (float64, error) {
 	var paidTotal float64
 	err := tx.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(pay_amount), 0)
+		SELECT COALESCE(SUM(pay_amount), 0) * $2
 		FROM payment_orders
 		WHERE user_id = $1
 		  AND paid_at IS NOT NULL
+		  AND ($3::timestamptz IS NULL OR paid_at >= $3::timestamptz)
 		  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
 		  AND order_type IN ('balance', 'subscription')
-	`, userID).Scan(&paidTotal)
+	`, userID, multiplier, effectiveAt).Scan(&paidTotal)
 	return paidTotal, err
 }
 
@@ -539,7 +581,8 @@ func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
 		if cmd.MediaPaidOnly {
-			if err := consumeMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount); err != nil {
+			cfg := service.MediaPaidQuotaConfig{Multiplier: cmd.MediaPaidQuotaMultiplier, EffectiveAt: cmd.MediaPaidQuotaEffectiveAt}
+			if err := consumeMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount, cfg); err != nil {
 				return nil, err
 			}
 		}
@@ -576,7 +619,8 @@ func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 	`, cmd.HoldAmount, cmd.ActualAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
 		if cmd.MediaPaidOnly && cmd.HoldAmount > cmd.ActualAmount {
-			if err := refundMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount-cmd.ActualAmount); err != nil {
+			cfg := service.MediaPaidQuotaConfig{Multiplier: cmd.MediaPaidQuotaMultiplier, EffectiveAt: cmd.MediaPaidQuotaEffectiveAt}
+			if err := refundMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount-cmd.ActualAmount, cfg); err != nil {
 				return nil, err
 			}
 		}
@@ -618,7 +662,8 @@ func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
 		if cmd.MediaPaidOnly {
-			if err := refundMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount); err != nil {
+			cfg := service.MediaPaidQuotaConfig{Multiplier: cmd.MediaPaidQuotaMultiplier, EffectiveAt: cmd.MediaPaidQuotaEffectiveAt}
+			if err := refundMediaPaidQuota(ctx, tx, cmd.UserID, cmd.HoldAmount, cfg); err != nil {
 				return nil, err
 			}
 		}

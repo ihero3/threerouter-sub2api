@@ -837,15 +837,26 @@ func (s *BillingCacheService) checkMediaPaidQuotaPreconditions(ctx context.Conte
 	if user == nil || user.ID <= 0 {
 		return ErrInsufficientBalance
 	}
-	if !s.isUserRechargedCached(ctx, user.ID) {
-		return ErrMediaRechargeRequired
-	}
 	if s.mediaPaidQuota != nil {
-		_, _, remaining, err := s.mediaPaidQuota.MediaPaidQuota(ctx, user.ID)
-		if err == nil && remaining <= mediaPaidQuotaEpsilon {
-			return ErrMediaPaidQuotaExceeded
+		// MediaPaidQuota 已按倍数与生效时间折算，是媒体准入的唯一额度来源：
+		// 生效前的历史充值不再放行媒体，也不能用「曾经充过值」的旧缓存绕过。
+		paidTotal, spent, remaining, err := s.mediaPaidQuota.MediaPaidQuota(ctx, user.ID)
+		if err == nil {
+			if paidTotal <= mediaPaidQuotaEpsilon {
+				return ErrMediaRechargeRequired
+			}
+			if spent < 0 {
+				spent = 0
+			}
+			if remaining <= mediaPaidQuotaEpsilon || spent >= paidTotal-mediaPaidQuotaEpsilon {
+				return ErrMediaPaidQuotaExceeded
+			}
+			return nil
 		}
 		// 查询失败不在此处误拦/误放，计费事务内仍做硬上限校验。
+	}
+	if !s.isUserRechargedCached(ctx, user.ID) {
+		return ErrMediaRechargeRequired
 	}
 	return nil
 }

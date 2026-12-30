@@ -432,11 +432,13 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		AvailableChannelsEnabled: settings.AvailableChannelsEnabled,
 		SubscriptionEnabled:      settings.SubscriptionEnabled,
 
-		ModelPlazaEnabled:       settings.ModelPlazaEnabled,
-		MediaPaidOnlyEnabled:    settings.MediaPaidOnlyEnabled,
-		ModelPlazaRequireAuth:   settings.ModelPlazaRequireAuth,
-		PluginManagementEnabled: settings.PluginManagementEnabled,
-		ModelPlazaDescription:   settings.ModelPlazaDescription,
+		ModelPlazaEnabled:        settings.ModelPlazaEnabled,
+		MediaPaidOnlyEnabled:     settings.MediaPaidOnlyEnabled,
+		MediaPaidQuotaMultiplier: settings.MediaPaidQuotaMultiplier,
+		MediaPaidOnlyEffectiveAt: settings.MediaPaidOnlyEffectiveAt,
+		ModelPlazaRequireAuth:    settings.ModelPlazaRequireAuth,
+		PluginManagementEnabled:  settings.PluginManagementEnabled,
+		ModelPlazaDescription:    settings.ModelPlazaDescription,
 
 		AffiliateEnabled: settings.AffiliateEnabled,
 

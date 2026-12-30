@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -173,4 +174,135 @@ func TestApplyPromotionDailyCreditSkippedForMedia(t *testing.T) {
 	cmd.Normalize()
 	applyPromotionDailyCreditToCommand(cmd, p, deps)
 	require.Empty(t, cmd.DailyCreditDate, "媒体生成禁止使用每日赠送金额")
+}
+
+// TestMediaPaidQuotaConfigParsing 覆盖倍数 1~10 边界、非法回退与 RFC3339 生效时间解析。
+func TestMediaPaidQuotaConfigParsing(t *testing.T) {
+	require.Equal(t, 1, NormalizeMediaPaidQuotaMultiplier(0))
+	require.Equal(t, 1, NormalizeMediaPaidQuotaMultiplier(-5))
+	require.Equal(t, 1, NormalizeMediaPaidQuotaMultiplier(1))
+	require.Equal(t, 3, NormalizeMediaPaidQuotaMultiplier(3))
+	require.Equal(t, 10, NormalizeMediaPaidQuotaMultiplier(10))
+	require.Equal(t, 10, NormalizeMediaPaidQuotaMultiplier(99))
+
+	effectiveAt, err := ParseMediaPaidOnlyEffectiveAt("")
+	require.NoError(t, err)
+	require.Nil(t, effectiveAt)
+
+	effectiveAt, err = ParseMediaPaidOnlyEffectiveAt("2026-12-30T18:00:00Z")
+	require.NoError(t, err)
+	require.NotNil(t, effectiveAt)
+	require.Equal(t, time.Date(2026, 12, 30, 18, 0, 0, 0, time.UTC), *effectiveAt)
+
+	_, err = ParseMediaPaidOnlyEffectiveAt("not-a-timestamp")
+	require.Error(t, err)
+
+	ctx := context.Background()
+	var nilSvc *SettingService
+	require.Equal(t, 1, nilSvc.MediaPaidQuotaConfig(ctx).Multiplier)
+
+	repo := newPromoSettingRepoStub()
+	settings := &SettingService{settingRepo: repo}
+	require.Equal(t, 1, settings.MediaPaidQuotaConfig(ctx).Multiplier)
+	require.NoError(t, repo.Set(ctx, SettingKeyMediaPaidQuotaMultiplier, "3"))
+	require.NoError(t, repo.Set(ctx, SettingKeyMediaPaidOnlyEffectiveAt, "2026-12-30T18:00:00Z"))
+	settings.invalidateAllCachedSettingValues()
+	cfg := settings.MediaPaidQuotaConfig(ctx)
+	require.Equal(t, 3, cfg.Multiplier)
+	require.NotNil(t, cfg.EffectiveAt)
+	require.Equal(t, time.Date(2026, 12, 30, 18, 0, 0, 0, time.UTC), *cfg.EffectiveAt)
+
+	require.NoError(t, repo.Set(ctx, SettingKeyMediaPaidQuotaMultiplier, "99"))
+	settings.invalidateAllCachedSettingValues()
+	require.Equal(t, 10, settings.MediaPaidQuotaConfig(ctx).Multiplier)
+}
+
+// TestEffectiveMediaPaidQuotaMatrix 覆盖倍数 × 生效后消费 × 边界的状态矩阵。
+func TestEffectiveMediaPaidQuotaMatrix(t *testing.T) {
+	cases := []struct {
+		name       string
+		multiplier int
+		paidSum    float64
+		spent      float64
+		wantPaid   float64
+		wantSpent  float64
+		wantRemain float64
+	}{
+		{"legacy_multiplier_1", 1, 10, 8, 10, 8, 2},
+		{"multiplier_3", 3, 10, 8, 30, 8, 22},
+		{"multiplier_3_overspent", 3, 10, 31, 30, 31, 0},
+		{"zero_paid", 2, 0, 0, 0, 0, 0},
+		{"negative_spent_clamped", 2, 5, -1, 10, 0, 10},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paid, spent, remaining := EffectiveMediaPaidQuota(
+				MediaPaidQuotaConfig{Multiplier: tc.multiplier}, tc.paidSum, tc.spent,
+			)
+			require.Equal(t, tc.wantPaid, paid)
+			require.Equal(t, tc.wantSpent, spent)
+			require.Equal(t, tc.wantRemain, remaining)
+		})
+	}
+}
+
+// TestMediaGenerationEligibilityMatrix_EffectiveAtAndMultiplier 验证生效时间点之后
+// 无实付时，即使历史充过值（recharged=true）且余额充足，媒体请求仍被 402 拦下；
+// 生效后实付 × 倍数足以覆盖生效后消费时放行。
+func TestMediaGenerationEligibilityMatrix_EffectiveAtAndMultiplier(t *testing.T) {
+	ctx := context.Background()
+	user := &User{ID: 7, Balance: 100}
+	apiKey := &APIKey{ID: 3, User: user, Group: &Group{ID: 5, Platform: "openai"}}
+	effectiveAt := "2026-12-30T18:00:00Z"
+
+	cases := []struct {
+		name       string
+		recharged  bool    // 历史是否充过值（HasPaidRecharge）
+		paidTotal  float64 // MediaPaidQuota 折算后的媒体可用总额
+		spent      float64 // 生效后账本消费
+		multiplier int
+		media      bool
+		wantErr    error
+	}{
+		{"historical_paid_only_media_blocked", true, 0, 0, 2, true, ErrMediaRechargeRequired},
+		{"historical_paid_only_text_passes", true, 0, 0, 2, false, nil},
+		{"effective_paid_x2_media_passes", true, 20, 8, 2, true, nil},
+		{"effective_paid_x2_media_exhausted", true, 20, 20, 2, true, ErrMediaPaidQuotaExceeded},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newPromoSettingRepoStub()
+			settings := &SettingService{settingRepo: repo}
+			require.NoError(t, repo.Set(ctx, SettingKeyMediaPaidOnlyEnabled, "true"))
+			require.NoError(t, repo.Set(ctx, SettingKeyMediaPaidQuotaMultiplier, "2"))
+			require.NoError(t, repo.Set(ctx, SettingKeyMediaPaidOnlyEffectiveAt, effectiveAt))
+			stub := &mediaPaidTestRechargeStub{
+				recharged: tc.recharged,
+				paidTotal: tc.paidTotal,
+				spent:     tc.spent,
+			}
+			dailyCfg := settings.GetPromotionDailyCreditSettingsCached(ctx)
+			dailyRepo := newPromoDailyCreditRepoStub()
+			_, err := dailyRepo.ClaimGrant(ctx, 7, PromotionDailyCreditToday(dailyCfg), dailyCfg.AmountUSD)
+			require.NoError(t, err)
+			svc := &BillingCacheService{
+				settingService:      settings,
+				dailyCreditProvider: dailyRepo,
+				cache:               &mediaPaidTestBalanceCache{balance: user.Balance},
+			}
+			svc.SetRechargeStatusProvider(stub)
+			svc.SetMediaPaidQuotaProvider(stub)
+
+			callCtx := ctx
+			if tc.media {
+				callCtx = WithMediaGeneration(ctx)
+			}
+			err = svc.CheckBillingEligibility(callCtx, user, apiKey, apiKey.Group, nil, "openai")
+			if tc.wantErr == nil {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, tc.wantErr)
+			}
+		})
+	}
 }

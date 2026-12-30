@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
@@ -213,6 +214,10 @@ type BatchImageBalanceHoldCommand struct {
 	// MediaPaidOnly 总开关开启时为 true，批量图片 hold/capture/release 同步计入
 	// user_media_paid_usage 账本，防止绕过媒体实付额度上限。
 	MediaPaidOnly bool
+	// MediaPaidQuotaMultiplier / MediaPaidQuotaEffectiveAt 由 repository 层从设置注入，
+	// 与后扣计费共用同一套「生效后实付 × 倍数」上限口径。
+	MediaPaidQuotaMultiplier  int
+	MediaPaidQuotaEffectiveAt *time.Time
 }
 
 func (c *BatchImageBalanceHoldCommand) Normalize() {

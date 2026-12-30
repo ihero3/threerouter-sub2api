@@ -75,6 +75,12 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	groupRepository := repository.NewGroupRepository(client, db)
 	proxyRepository := repository.NewProxyRepository(client, db)
 	settingService := service.ProvideSettingService(scopedAdminKeyRepository, settingRepository, groupRepository, proxyRepository, configConfig)
+	// 媒体实付额度倍数与「新充值新规则」生效时间读取器（手工同步，不能 go generate）。
+	if mediaQuotaCfgRepo, ok := userRepository.(interface {
+		SetMediaPaidQuotaConfigProvider(func(context.Context) service.MediaPaidQuotaConfig)
+	}); ok {
+		mediaQuotaCfgRepo.SetMediaPaidQuotaConfigProvider(settingService.MediaPaidQuotaConfig)
+	}
 	emailCache := repository.NewEmailCache(redisClient)
 	emailService := service.NewEmailService(settingRepository, emailCache)
 	turnstileVerifier := repository.NewTurnstileVerifier()
@@ -176,6 +182,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	if mediaQuotaProvider, ok := userRepository.(service.MediaPaidQuotaProvider); ok {
 		userHandler.SetMediaPaidQuotaProvider(mediaQuotaProvider, settingService)
 	}
+	userHandler.SetMediaPaidQuotaConfigProvider(settingService)
 	mcpoAuthHandler := handler.NewMCPOAuthHandler(mcpoAuthService, totpService, userService, settingService, configConfig)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService)
 	usageLogRepository := repository.NewUsageLogRepository(client, db)
@@ -189,6 +196,11 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		SetMediaPaidOnlyEnabledProvider(func(context.Context) bool)
 	}); ok {
 		mediaQuotaRepo.SetMediaPaidOnlyEnabledProvider(settingService.IsMediaPaidOnlyEnabled)
+	}
+	if mediaQuotaCfgRepo, ok := usageBillingRepository.(interface {
+		SetMediaPaidQuotaConfigProvider(func(context.Context) service.MediaPaidQuotaConfig)
+	}); ok {
+		mediaQuotaCfgRepo.SetMediaPaidQuotaConfigProvider(settingService.MediaPaidQuotaConfig)
 	}
 	gatewayCache := repository.NewGatewayCache(redisClient)
 	schedulerOutboxRepository := repository.NewSchedulerOutboxRepository(db)

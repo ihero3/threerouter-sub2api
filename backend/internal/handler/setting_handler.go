@@ -120,10 +120,11 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 		AvailableChannelsEnabled: settings.AvailableChannelsEnabled,
 		SubscriptionEnabled:      settings.SubscriptionEnabled,
 
-		ModelPlazaEnabled:       settings.ModelPlazaEnabled,
-		MediaPaidOnlyEnabled:    settings.MediaPaidOnlyEnabled,
-		ModelPlazaRequireAuth:   settings.ModelPlazaRequireAuth,
-		PluginManagementEnabled: settings.PluginManagementEnabled,
+		ModelPlazaEnabled:        settings.ModelPlazaEnabled,
+		MediaPaidOnlyEnabled:     settings.MediaPaidOnlyEnabled,
+		MediaPaidQuotaMultiplier: settings.MediaPaidQuotaMultiplier,
+		ModelPlazaRequireAuth:    settings.ModelPlazaRequireAuth,
+		PluginManagementEnabled:  settings.PluginManagementEnabled,
 
 		AffiliateEnabled: settings.AffiliateEnabled,
 

@@ -76,7 +76,8 @@ export default {
     mediaPaidQuota: {
       title: '媒体生成可用额度',
       remaining: '剩余 {amount}',
-      detail: '累计实付 {paid}，媒体已用 {spent}',
+      detail: '媒体可用总额 {paid}，媒体已用 {spent}',
+      multiplierNote: '可用总额按生效后实付 ×{multiplier} 计算',
       note: '图片、视频、音频生成仅可使用真实充值额度；赠送额度仅限文本模型。',
     }
   },
@@ -793,7 +794,7 @@ export default {
     noSearchResult: '没有匹配的模型',
     anonymousHint: '登录后可查看你的专属分组与专属倍率',
     mediaPaidRuleTitle: '媒体生成模型使用规则',
-    mediaPaidRule: '图片、视频、音频生成模型仅对已完成真实支付的用户开放（余额充值或订阅购买均可）。媒体生成只计入真实充值额度，累计消费不超过累计实付金额；每日赠送及活动赠送额度不会用于这些模型，赠送额度仅限文本模型使用。管理员调账、兑换码、邀请返利不计入充值。充值后即可解锁媒体生成。',
+    mediaPaidRule: '图片、视频、音频生成模型仅对已完成真实支付的用户开放（余额充值或订阅购买均可）。媒体生成只计入生效后的真实充值额度（按站点配置的倍数折算可用额度），累计消费不超过媒体可用额度；每日赠送及活动赠送额度不会用于这些模型，赠送额度仅限文本模型使用。管理员调账、兑换码、邀请返利不计入充值。充值后即可解锁媒体生成。',
     filters: {
       platformLabel: '平台',
       groupLabel: '分组',

@@ -101,7 +101,11 @@ export default {
         },
         mediaPaidOnly: {
           enabled: 'Paid-recharge-only media generation',
-          enabledHint: 'When enabled, image, video and audio generation models are available only after a completed payment (balance top-up or subscription purchase), and cumulative media spend cannot exceed cumulative paid amount. Daily and promotional bonus credit applies to text models only; admin adjustments, redemption codes and referral rewards do not count as a recharge. No effect when off.',
+          enabledHint: 'When enabled, image, video and audio generation models are available only after a completed payment (balance top-up or subscription purchase), and media spend cannot exceed the available quota. Daily and promotional bonus credit applies to text models only; admin adjustments, redemption codes and referral rewards do not count as a recharge. No effect when off.',
+          multiplier: 'Media paid quota multiplier',
+          multiplierHint: 'Available quota = qualifying paid recharges × multiplier − media spend since effective time. Configurable 1~10, default 1.',
+          effectiveAt: 'Effective time for new recharges (UTC, RFC3339)',
+          effectiveAtHint: 'Leave blank to count all historical recharges; when set, only payments at or after this timestamp count, so past recharges are unaffected. Write-once, e.g. 2026-12-30T18:00:00Z.',
         },
         pluginManagement: {
           title: 'Plugin Management',

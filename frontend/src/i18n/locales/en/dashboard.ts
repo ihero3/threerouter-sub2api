@@ -76,7 +76,8 @@ export default {
     mediaPaidQuota: {
       title: 'Media generation quota',
       remaining: '{amount} remaining',
-      detail: 'Paid total {paid}, media spent {spent}',
+      detail: 'Media quota total {paid}, media spent {spent}',
+      multiplierNote: 'Quota total = qualifying paid recharges ×{multiplier}',
       note: 'Image, video, and audio generation use paid recharge credit only; bonus credit applies to text models only.',
     }
   },
@@ -788,7 +789,7 @@ export default {
     noSearchResult: 'No matching models',
     anonymousHint: 'Sign in to see your exclusive groups and personal rates',
     mediaPaidRuleTitle: 'Media generation model rules',
-    mediaPaidRule: 'Image, video, and audio generation models are available only after a completed payment (balance top-up or subscription purchase). Media generation is billed solely against your paid recharge total \u2014 daily bonus credit and promotional bonus credit are never used for these models, and bonus credit applies to text models only. Admin adjustments, redemption codes, and referral rewards do not count as a recharge. Top up to unlock media generation.',
+    mediaPaidRule: 'Image, video, and audio generation models are available only after a completed payment (balance top-up or subscription purchase). Media generation is billed solely against qualifying paid recharges (with the site-configured multiplier applied to your media quota) \u2014 daily bonus credit and promotional bonus credit are never used for these models, and bonus credit applies to text models only. Admin adjustments, redemption codes, and referral rewards do not count as a recharge. Top up to unlock media generation.',
     filters: {
       platformLabel: 'Platform',
       groupLabel: 'Group',

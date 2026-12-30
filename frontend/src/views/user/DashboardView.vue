@@ -61,6 +61,9 @@
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
               {{ t('dashboard.mediaPaidQuota.detail', { paid: formatCredit(mediaPaidQuota.paid_total), spent: formatCredit(mediaPaidQuota.spent) }) }}
             </p>
+            <p v-if="(mediaPaidQuota.multiplier ?? 1) > 1" class="mt-1 text-xs text-amber-700 dark:text-amber-300">
+              {{ t('dashboard.mediaPaidQuota.multiplierNote', { multiplier: mediaPaidQuota.multiplier }) }}
+            </p>
             <p class="mt-1 text-xs text-amber-700 dark:text-amber-300">
               {{ t('dashboard.mediaPaidQuota.note') }}
             </p>

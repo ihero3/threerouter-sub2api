@@ -25,6 +25,7 @@ type UserHandler struct {
 	promotionDailyCredit  service.PromotionDailyCreditService
 	mediaPaidQuota        service.MediaPaidQuotaProvider
 	mediaPaidOnlySetting  mediaPaidOnlySettingProvider
+	mediaPaidQuotaConfig  service.MediaPaidQuotaConfigProvider
 }
 
 // mediaPaidOnlySettingProvider 仅需读取「媒体生成仅限真实充值额度」总开关。
@@ -49,6 +50,14 @@ func (h *UserHandler) SetMediaPaidQuotaProvider(provider service.MediaPaidQuotaP
 	h.mediaPaidOnlySetting = setting
 }
 
+// SetMediaPaidQuotaConfigProvider 注入媒体实付额度倍数与生效时间读取器（可选依赖）。
+func (h *UserHandler) SetMediaPaidQuotaConfigProvider(provider service.MediaPaidQuotaConfigProvider) {
+	if h == nil {
+		return
+	}
+	h.mediaPaidQuotaConfig = provider
+}
+
 // GetMediaPaidQuota GET /api/v1/user/media-paid-quota
 // 返回当前用户的媒体生成实付额度：累计真实支付 - 媒体累计消费。
 // 总开关关闭时 enabled=false，前端据此隐藏该卡片。
@@ -59,12 +68,17 @@ func (h *UserHandler) GetMediaPaidQuota(c *gin.Context) {
 		return
 	}
 	enabled := h.mediaPaidOnlySetting != nil && h.mediaPaidOnlySetting.IsMediaPaidOnlyEnabled(c.Request.Context())
+	multiplier := service.MediaPaidQuotaMultiplierDefault
+	if h.mediaPaidQuotaConfig != nil {
+		multiplier = service.NormalizeMediaPaidQuotaMultiplier(h.mediaPaidQuotaConfig.MediaPaidQuotaConfig(c.Request.Context()).Multiplier)
+	}
 	if !enabled || h.mediaPaidQuota == nil {
 		response.Success(c, map[string]any{
 			"enabled":    false,
 			"paid_total": 0,
 			"spent":      0,
 			"remaining":  0,
+			"multiplier": multiplier,
 		})
 		return
 	}
@@ -81,6 +95,7 @@ func (h *UserHandler) GetMediaPaidQuota(c *gin.Context) {
 		"paid_total": paidTotal,
 		"spent":      spent,
 		"remaining":  remaining,
+		"multiplier": multiplier,
 	})
 }
 

@@ -360,11 +360,13 @@ type SystemSettings struct {
 	SubscriptionEnabled bool `json:"subscription_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
-	ModelPlazaEnabled       bool   `json:"model_plaza_enabled"`
-	MediaPaidOnlyEnabled    bool   `json:"media_paid_only_enabled"`
-	ModelPlazaRequireAuth   bool   `json:"model_plaza_require_auth"`
-	ModelPlazaDescription   string `json:"model_plaza_description"`
-	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
+	ModelPlazaEnabled        bool   `json:"model_plaza_enabled"`
+	MediaPaidOnlyEnabled     bool   `json:"media_paid_only_enabled"`
+	MediaPaidQuotaMultiplier int    `json:"media_paid_quota_multiplier"`
+	MediaPaidOnlyEffectiveAt string `json:"media_paid_only_effective_at"`
+	ModelPlazaRequireAuth    bool   `json:"model_plaza_require_auth"`
+	ModelPlazaDescription    string `json:"model_plaza_description"`
+	PluginManagementEnabled  bool   `json:"plugin_management_enabled"`
 
 	// 风控中心功能开关
 	RiskControlEnabled bool `json:"risk_control_enabled"`
@@ -481,10 +483,11 @@ type PublicSettings struct {
 
 	SubscriptionEnabled bool `json:"subscription_enabled"`
 
-	ModelPlazaEnabled       bool `json:"model_plaza_enabled"`
-	MediaPaidOnlyEnabled    bool `json:"media_paid_only_enabled"`
-	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
-	PluginManagementEnabled bool `json:"plugin_management_enabled"`
+	ModelPlazaEnabled        bool `json:"model_plaza_enabled"`
+	MediaPaidOnlyEnabled     bool `json:"media_paid_only_enabled"`
+	MediaPaidQuotaMultiplier int  `json:"media_paid_quota_multiplier"`
+	ModelPlazaRequireAuth    bool `json:"model_plaza_require_auth"`
+	PluginManagementEnabled  bool `json:"plugin_management_enabled"`
 
 	AffiliateEnabled bool `json:"affiliate_enabled"`
 

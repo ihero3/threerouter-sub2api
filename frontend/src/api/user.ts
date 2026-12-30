@@ -224,6 +224,7 @@ export interface MediaPaidQuotaStatus {
   paid_total: number
   spent: number
   remaining: number
+  multiplier?: number
 }
 
 export async function getMediaPaidQuota(): Promise<MediaPaidQuotaStatus> {

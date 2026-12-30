@@ -37,6 +37,9 @@ type userRepository struct {
 	// maxBalanceOverdraft 余额透支硬下限（billing.max_balance_overdraft）；>0 生效。
 	// wire_gen.go 手工注入；未注入时为 0（DeductBalance 沿用无下限旧行为）。
 	maxBalanceOverdraft float64
+	// mediaPaidQuotaConfig 媒体实付额度倍数与生效时间读取器（wire_gen.go 手工注入）。
+	// 未注入时回退默认（倍数 1、不做时间过滤），保持既有行为。
+	mediaPaidQuotaConfig func(context.Context) service.MediaPaidQuotaConfig
 
 	// sharedIPsCache 缓存近 10 天共享 IP 聚合结果（管理端用户列表每次都会查）。
 	// 该聚合跨全表 usage_logs，短 TTL 足以吸收列表翻页/刷新的重复查询，同时
@@ -62,6 +65,21 @@ func NewUserRepository(client *dbent.Client, sqlDB *sql.DB) service.UserReposito
 
 func newUserRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor) *userRepository {
 	return &userRepository{client: client, sql: sqlq}
+}
+
+// SetMediaPaidQuotaConfigProvider 注入媒体实付额度的倍数与生效时间读取器。
+func (r *userRepository) SetMediaPaidQuotaConfigProvider(fn func(context.Context) service.MediaPaidQuotaConfig) {
+	if r == nil {
+		return
+	}
+	r.mediaPaidQuotaConfig = fn
+}
+
+func (r *userRepository) quotaConfig(ctx context.Context) service.MediaPaidQuotaConfig {
+	if r == nil || r.mediaPaidQuotaConfig == nil {
+		return service.DefaultMediaPaidQuotaConfig()
+	}
+	return r.mediaPaidQuotaConfig(ctx)
 }
 
 func (r *userRepository) Create(ctx context.Context, userIn *service.User) error {
@@ -1122,8 +1140,8 @@ func (r *userRepository) SumPaidRechargeAmount(ctx context.Context, userID int64
 }
 
 // MediaPaidQuota 返回用户媒体生成可用的真实充值额度三元组：
-//   - paidTotal：累计成功支付金额（pay_amount，不含充值赠送 bonus_amount；余额充值 + 订阅购买）
-//   - spent：累计媒体生成消费（user_media_paid_usage.spent_usd）
+//   - paidTotal：计入规则生效时间后的累计实付（pay_amount，不含 bonus_amount）× 倍数系数；
+//   - spent：对应账本列的累计媒体消费（生效时间未配置走 spent_usd，已配置走 spent_since_effective_at）；
 //   - remaining：max(0, paidTotal - spent)
 //
 // 与 HasPaidRecharge / SumPaidRechargeAmount 同源：管理员调账、兑换码、邀请返利不计入。
@@ -1131,39 +1149,61 @@ func (r *userRepository) MediaPaidQuota(ctx context.Context, userID int64) (floa
 	if userID <= 0 {
 		return 0, 0, 0, nil
 	}
-	client := clientFromContext(ctx, r.client)
-	if client == nil {
+	if r.sql == nil {
 		return 0, 0, 0, nil
 	}
-	paidTotal, err := r.SumPaidRechargeAmount(ctx, userID)
+	cfg := r.quotaConfig(ctx)
+	var effectiveAt any
+	if cfg.EffectiveAt != nil {
+		effectiveAt = *cfg.EffectiveAt
+	}
+	paidRows, err := r.sql.QueryContext(ctx, `
+SELECT COALESCE(SUM(pay_amount), 0)
+FROM payment_orders
+WHERE user_id = $1
+  AND paid_at IS NOT NULL
+  AND ($2::timestamptz IS NULL OR paid_at >= $2::timestamptz)
+  AND status IN ('PAID', 'RECHARGING', 'COMPLETED')
+  AND order_type IN ('balance', 'subscription')
+`, userID, effectiveAt)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	var paidSum float64
+	if paidRows.Next() {
+		if err := paidRows.Scan(&paidSum); err != nil {
+			_ = paidRows.Close()
+			return 0, 0, 0, err
+		}
+	}
+	err = paidRows.Err()
+	_ = paidRows.Close()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	spentRows, err := r.sql.QueryContext(ctx, `
+SELECT COALESCE(CASE WHEN $2::timestamptz IS NULL THEN spent_usd ELSE spent_since_effective_at END, 0)
+FROM user_media_paid_usage
+WHERE user_id = $1
+`, userID, effectiveAt)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	var spent float64
-	rows, err := r.sql.QueryContext(ctx, `
-SELECT COALESCE(spent_usd, 0)
-FROM user_media_paid_usage
-WHERE user_id = $1`, userID)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	defer rows.Close()
-	if rows.Next() {
-		if err := rows.Scan(&spent); err != nil {
+	if spentRows.Next() {
+		if err := spentRows.Scan(&spent); err != nil {
+			_ = spentRows.Close()
 			return 0, 0, 0, err
 		}
 	}
-	if err := rows.Err(); err != nil {
+	err = spentRows.Err()
+	_ = spentRows.Close()
+	if err != nil {
 		return 0, 0, 0, err
 	}
-	if spent < 0 {
-		spent = 0
-	}
-	remaining := paidTotal - spent
-	if remaining < 0 {
-		remaining = 0
-	}
-	return paidTotal, spent, remaining, nil
+	paidTotal, spentTotal, remaining := service.EffectiveMediaPaidQuota(cfg, paidSum, spent)
+	return paidTotal, spentTotal, remaining, nil
 }
 
 // loadRechargedUserIDs 返回给定用户中「有支付成功的支付订单」的集合。

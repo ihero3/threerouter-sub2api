@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -22,8 +26,101 @@ var (
 // mediaPaidQuotaEpsilon 容忍 NUMERIC(20,8) 与 float64 的 8 位量化误差。
 const mediaPaidQuotaEpsilon = 1e-8
 
+// MediaPaidQuotaConfig 是「仅实付可用媒体」的计算参数（与后台设置同源）。
+//   - Multiplier：媒体可用额度倍数，范围 [MediaPaidQuotaMultiplierMin, MediaPaidQuotaMultiplierMax]，默认 1；
+//   - EffectiveAt：新充值新规则生效时间点（UTC）。nil 表示不做时间过滤，
+//     计入全部历史实付、消费走 user_media_paid_usage.spent_usd 旧账本；
+//     非 nil 时只计 paid_at >= EffectiveAt 的实付，消费走 spent_since_effective_at。
+type MediaPaidQuotaConfig struct {
+	Multiplier  int
+	EffectiveAt *time.Time
+}
+
+// MediaPaidQuotaConfigProvider 提供媒体实付额度的实时配置。
+type MediaPaidQuotaConfigProvider interface {
+	MediaPaidQuotaConfig(ctx context.Context) MediaPaidQuotaConfig
+}
+
+func DefaultMediaPaidQuotaConfig() MediaPaidQuotaConfig {
+	return MediaPaidQuotaConfig{Multiplier: MediaPaidQuotaMultiplierDefault}
+}
+
+// NormalizeMediaPaidQuotaMultiplier 把异常/越界倍数收敛到 [1,10]。
+func NormalizeMediaPaidQuotaMultiplier(value int) int {
+	if value < MediaPaidQuotaMultiplierMin {
+		return MediaPaidQuotaMultiplierDefault
+	}
+	if value > MediaPaidQuotaMultiplierMax {
+		return MediaPaidQuotaMultiplierMax
+	}
+	return value
+}
+
+func parseMediaPaidQuotaMultiplier(raw string) int {
+	value, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return MediaPaidQuotaMultiplierDefault
+	}
+	return NormalizeMediaPaidQuotaMultiplier(value)
+}
+
+// ParseMediaPaidOnlyEffectiveAt 解析后台填写的规则生效时间点（RFC3339 / RFC3339Nano）。
+// 空串表示不设时间过滤（全历史计入）。
+func ParseMediaPaidOnlyEffectiveAt(raw string) (*time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(MediaPaidOnlyEffectiveAtLayout, raw)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid media paid only effective time %q: expected RFC3339", raw)
+		}
+	}
+	t = t.UTC()
+	return &t, nil
+}
+
+// MediaPaidQuotaConfig 从 60s 进程内设置缓存读取倍数与生效时间；
+// 查询失败或非法值回退默认（倍数 1、不做时间过滤），保持向后兼容。
+func (s *SettingService) MediaPaidQuotaConfig(ctx context.Context) MediaPaidQuotaConfig {
+	cfg := DefaultMediaPaidQuotaConfig()
+	if s == nil {
+		return cfg
+	}
+	if raw, found := s.getCachedSettingValue(ctx, SettingKeyMediaPaidQuotaMultiplier); found {
+		cfg.Multiplier = parseMediaPaidQuotaMultiplier(raw)
+	}
+	if raw, found := s.getCachedSettingValue(ctx, SettingKeyMediaPaidOnlyEffectiveAt); found {
+		if effectiveAt, err := ParseMediaPaidOnlyEffectiveAt(raw); err == nil {
+			cfg.EffectiveAt = effectiveAt
+		}
+	}
+	return cfg
+}
+
+// EffectiveMediaPaidQuota 按配置把「过滤后的实付合计」和「对应账本消费」折算成媒体额度三元组。
+// paidSum 为 SUM(pay_amount)（已按 EffectiveAt 过滤、不含 bonus_amount），尚未乘倍数。
+func EffectiveMediaPaidQuota(cfg MediaPaidQuotaConfig, paidSum, spent float64) (paidTotal, spentTotal, remaining float64) {
+	paidTotal = paidSum * float64(NormalizeMediaPaidQuotaMultiplier(cfg.Multiplier))
+	if paidTotal < 0 {
+		paidTotal = 0
+	}
+	if spent < 0 {
+		spent = 0
+	}
+	remaining = paidTotal - spent
+	if remaining < 0 {
+		remaining = 0
+	}
+	return paidTotal, spent, remaining
+}
+
 // MediaPaidQuotaProvider 查询用户「真实充值累计 / 媒体累计消费 / 媒体剩余可用额度」。
 // 与 RechargeStatusProvider 一样作为可选能力注入，避免改动 UserRepository 主接口影响所有测试桩。
+// 返回的 paidTotal 已按倍数与生效时间折算为媒体可用总额（不再是原始实付合计），
+// spent 为对应账本列，remaining = max(0, paidTotal - spent)。
 type MediaPaidQuotaProvider interface {
 	MediaPaidQuota(ctx context.Context, userID int64) (paidTotal, spent, remaining float64, err error)
 }

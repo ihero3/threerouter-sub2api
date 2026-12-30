@@ -692,6 +692,15 @@ const (
 	// (daily/promotional bonus credit stays text-only). Defaults to false (opt-in).
 	SettingKeyMediaPaidOnlyEnabled = "media_paid_only_enabled"
 
+	// SettingKeyMediaPaidQuotaMultiplier 是媒体实付额度的倍数系数（整数 1~10，默认 1）。
+	// 媒体可用额度 = (计入的累计实付 × 倍数) − 生效后媒体消费。
+	SettingKeyMediaPaidQuotaMultiplier = "media_paid_quota_multiplier"
+	MediaPaidQuotaMultiplierDefault    = 1
+	MediaPaidQuotaMultiplierMin        = 1
+	MediaPaidQuotaMultiplierMax        = 10
+	SettingKeyMediaPaidOnlyEffectiveAt = "media_paid_only_effective_at"
+	MediaPaidOnlyEffectiveAtLayout     = time.RFC3339
+
 	// SettingKeyModelPlazaRequireAuth controls whether the Model Plaza page requires a
 	// logged-in user. When false the page is public and anonymous visitors see only
 	// non-exclusive groups.

@@ -8551,6 +8551,47 @@
               </div>
               <Toggle v-model="form.media_paid_only_enabled" />
             </div>
+
+            <div class="space-y-4 border-t border-gray-100 pt-5 dark:border-dark-700">
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300" for="media-paid-quota-multiplier">
+                    {{ t('admin.settings.features.mediaPaidOnly.multiplier') }}
+                  </label>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.mediaPaidOnly.multiplierHint') }}
+                  </p>
+                </div>
+                <input
+                  id="media-paid-quota-multiplier"
+                  v-model.number="form.media_paid_quota_multiplier"
+                  type="number"
+                  min="1"
+                  max="10"
+                  step="1"
+                  class="input w-32"
+                />
+              </div>
+
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300" for="media-paid-only-effective-at">
+                    {{ t('admin.settings.features.mediaPaidOnly.effectiveAt') }}
+                  </label>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.mediaPaidOnly.effectiveAtHint') }}
+                  </p>
+                </div>
+                <input
+                  id="media-paid-only-effective-at"
+                  v-model.trim="form.media_paid_only_effective_at"
+                  type="text"
+                  :readonly="Boolean(form.media_paid_only_effective_at)"
+                  placeholder="2026-12-30T18:00:00Z"
+                  class="input w-60 font-mono text-sm"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -12079,8 +12120,10 @@ const form = reactive<SettingsForm>({
   model_plaza_enabled: false,
   model_plaza_require_auth: false,
   model_plaza_description: '',
-  // Media generation paid-recharge-only switch
+  // Media generation paid-recharge-only switch + quota multiplier / effective time
   media_paid_only_enabled: false,
+  media_paid_quota_multiplier: 1,
+  media_paid_only_effective_at: '',
   // Plugin management menu visibility; plugin runtime is unaffected.
   plugin_management_enabled: false,
   // Affiliate (邀请返利) feature switch
@@ -14047,6 +14090,8 @@ async function saveSettings() {
       model_plaza_require_auth: form.model_plaza_require_auth,
       model_plaza_description: form.model_plaza_description,
       media_paid_only_enabled: form.media_paid_only_enabled,
+      media_paid_quota_multiplier: Number(form.media_paid_quota_multiplier) || 1,
+      media_paid_only_effective_at: form.media_paid_only_effective_at.trim(),
       plugin_management_enabled: form.plugin_management_enabled,
       // Affiliate (邀请返利) feature switch
       affiliate_enabled: form.affiliate_enabled,

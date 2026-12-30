@@ -404,6 +404,8 @@ export interface PublicSettings {
   model_plaza_require_auth: boolean
   /** When true, image/video/audio generation is limited to real paid recharge credit. */
   media_paid_only_enabled?: boolean
+  /** Multiplier applied to qualifying paid recharges for the media quota (1~10). */
+  media_paid_quota_multiplier?: number
   plugin_management_enabled: boolean
   service_quota_enabled: boolean
   affiliate_enabled: boolean

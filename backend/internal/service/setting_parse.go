@@ -227,9 +227,11 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeySubscriptionEnabled: "true",
 
 		// Model plaza feature (default disabled; opt-in, public unless require_auth)
-		SettingKeyModelPlazaEnabled:       "false",
-		SettingKeyMediaPaidOnlyEnabled:    "false",
-		SettingKeyModelPlazaRequireAuth:   "false",
+		SettingKeyModelPlazaEnabled:        "false",
+		SettingKeyMediaPaidOnlyEnabled:     "false",
+		SettingKeyMediaPaidQuotaMultiplier: strconv.Itoa(MediaPaidQuotaMultiplierDefault),
+		SettingKeyMediaPaidOnlyEffectiveAt: "",
+		SettingKeyModelPlazaRequireAuth:    "false",
 		SettingKeyModelPlazaDescription:   "",
 		SettingKeyPluginManagementEnabled: "false",
 
@@ -916,6 +918,8 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	// Model plaza feature (default: disabled; strict true)
 	result.ModelPlazaEnabled = settings[SettingKeyModelPlazaEnabled] == "true"
 	result.MediaPaidOnlyEnabled = settings[SettingKeyMediaPaidOnlyEnabled] == "true"
+	result.MediaPaidQuotaMultiplier = NormalizeMediaPaidQuotaMultiplier(parseMediaPaidQuotaMultiplier(settings[SettingKeyMediaPaidQuotaMultiplier]))
+	result.MediaPaidOnlyEffectiveAt = strings.TrimSpace(settings[SettingKeyMediaPaidOnlyEffectiveAt])
 	result.ModelPlazaRequireAuth = settings[SettingKeyModelPlazaRequireAuth] == "true"
 	result.ModelPlazaDescription = settings[SettingKeyModelPlazaDescription]
 	result.PluginManagementEnabled = settings[SettingKeyPluginManagementEnabled] == "true"

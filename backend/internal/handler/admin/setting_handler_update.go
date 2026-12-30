@@ -380,10 +380,12 @@ type UpdateSettingsRequest struct {
 	SubscriptionEnabled *bool `json:"subscription_enabled"`
 
 	// Model Plaza feature switches + description
-	ModelPlazaEnabled     *bool   `json:"model_plaza_enabled"`
-	MediaPaidOnlyEnabled  *bool   `json:"media_paid_only_enabled"`
-	ModelPlazaRequireAuth *bool   `json:"model_plaza_require_auth"`
-	ModelPlazaDescription *string `json:"model_plaza_description"`
+	ModelPlazaEnabled        *bool   `json:"model_plaza_enabled"`
+	MediaPaidOnlyEnabled     *bool   `json:"media_paid_only_enabled"`
+	MediaPaidQuotaMultiplier *int    `json:"media_paid_quota_multiplier"`
+	MediaPaidOnlyEffectiveAt *string `json:"media_paid_only_effective_at"`
+	ModelPlazaRequireAuth    *bool   `json:"model_plaza_require_auth"`
+	ModelPlazaDescription    *string `json:"model_plaza_description"`
 
 	// Plugin management menu visibility switch; plugin runtime is unaffected.
 	PluginManagementEnabled *bool `json:"plugin_management_enabled"`
@@ -711,6 +713,34 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	}
 	if affiliateIPGuardMaxAccounts > service.AffiliateIPGuardMaxAccountsMax {
 		affiliateIPGuardMaxAccounts = service.AffiliateIPGuardMaxAccountsMax
+	}
+	// 媒体实付额度倍数（1~10，默认 1）与「新充值新规则」生效时间点。
+	// 生效时间点一次性写入：一旦设置不得再改，否则 spent_since_effective_at 账本口径会错位。
+	mediaPaidQuotaMultiplier := previousSettings.MediaPaidQuotaMultiplier
+	if req.MediaPaidQuotaMultiplier != nil {
+		mediaPaidQuotaMultiplier = *req.MediaPaidQuotaMultiplier
+	}
+	if mediaPaidQuotaMultiplier < service.MediaPaidQuotaMultiplierMin || mediaPaidQuotaMultiplier > service.MediaPaidQuotaMultiplierMax {
+		response.BadRequest(c, "Media paid quota multiplier must be between 1 and 10")
+		return
+	}
+	mediaPaidOnlyEffectiveAt := previousSettings.MediaPaidOnlyEffectiveAt
+	if req.MediaPaidOnlyEffectiveAt != nil {
+		parsed, err := service.ParseMediaPaidOnlyEffectiveAt(*req.MediaPaidOnlyEffectiveAt)
+		if err != nil {
+			response.BadRequest(c, "Media paid only effective time must be an RFC3339 timestamp")
+			return
+		}
+		if previousSettings.MediaPaidOnlyEffectiveAt != "" {
+			prevAt, _ := service.ParseMediaPaidOnlyEffectiveAt(previousSettings.MediaPaidOnlyEffectiveAt)
+			if prevAt == nil || parsed == nil || !prevAt.Equal(*parsed) {
+				response.BadRequest(c, "Media paid only effective time is write-once and cannot be changed after it is set")
+				return
+			}
+		}
+		if parsed != nil {
+			mediaPaidOnlyEffectiveAt = parsed.Format(service.MediaPaidOnlyEffectiveAtLayout)
+		}
 	}
 	// 通用表格配置：兼容旧客户端未传字段时保留当前值。
 	if req.TableDefaultPageSize <= 0 {
@@ -2141,6 +2171,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.MediaPaidOnlyEnabled
 		}(),
+		MediaPaidQuotaMultiplier: mediaPaidQuotaMultiplier,
+		MediaPaidOnlyEffectiveAt: mediaPaidOnlyEffectiveAt,
 		ModelPlazaEnabled: func() bool {
 			if req.ModelPlazaEnabled != nil {
 				return *req.ModelPlazaEnabled
@@ -2631,11 +2663,13 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		AvailableChannelsEnabled: updatedSettings.AvailableChannelsEnabled,
 		SubscriptionEnabled:      updatedSettings.SubscriptionEnabled,
 
-		ModelPlazaEnabled:       updatedSettings.ModelPlazaEnabled,
-		MediaPaidOnlyEnabled:    updatedSettings.MediaPaidOnlyEnabled,
-		ModelPlazaRequireAuth:   updatedSettings.ModelPlazaRequireAuth,
-		ModelPlazaDescription:   updatedSettings.ModelPlazaDescription,
-		PluginManagementEnabled: updatedSettings.PluginManagementEnabled,
+		ModelPlazaEnabled:        updatedSettings.ModelPlazaEnabled,
+		MediaPaidOnlyEnabled:     updatedSettings.MediaPaidOnlyEnabled,
+		MediaPaidQuotaMultiplier: updatedSettings.MediaPaidQuotaMultiplier,
+		MediaPaidOnlyEffectiveAt: updatedSettings.MediaPaidOnlyEffectiveAt,
+		ModelPlazaRequireAuth:    updatedSettings.ModelPlazaRequireAuth,
+		ModelPlazaDescription:    updatedSettings.ModelPlazaDescription,
+		PluginManagementEnabled:  updatedSettings.PluginManagementEnabled,
 
 		AffiliateEnabled: updatedSettings.AffiliateEnabled,
 

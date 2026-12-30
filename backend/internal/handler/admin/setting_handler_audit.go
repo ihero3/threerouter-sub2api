@@ -635,6 +635,12 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.MediaPaidOnlyEnabled != after.MediaPaidOnlyEnabled {
 		changed = append(changed, "media_paid_only_enabled")
 	}
+	if before.MediaPaidQuotaMultiplier != after.MediaPaidQuotaMultiplier {
+		changed = append(changed, "media_paid_quota_multiplier")
+	}
+	if before.MediaPaidOnlyEffectiveAt != after.MediaPaidOnlyEffectiveAt {
+		changed = append(changed, "media_paid_only_effective_at")
+	}
 	if before.ModelPlazaEnabled != after.ModelPlazaEnabled {
 		changed = append(changed, "model_plaza_enabled")
 	}

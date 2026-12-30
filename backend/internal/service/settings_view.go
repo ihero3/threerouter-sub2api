@@ -253,11 +253,13 @@ type SystemSettings struct {
 	SubscriptionEnabled bool `json:"subscription_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
-	ModelPlazaEnabled       bool   `json:"model_plaza_enabled"`
-	MediaPaidOnlyEnabled    bool   `json:"media_paid_only_enabled"`
-	ModelPlazaRequireAuth   bool   `json:"model_plaza_require_auth"`
-	ModelPlazaDescription   string `json:"model_plaza_description"`
-	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
+	ModelPlazaEnabled        bool   `json:"model_plaza_enabled"`
+	MediaPaidOnlyEnabled     bool   `json:"media_paid_only_enabled"`
+	MediaPaidQuotaMultiplier int    `json:"media_paid_quota_multiplier"`  // 媒体实付额度倍数（1~10，默认 1）
+	MediaPaidOnlyEffectiveAt string `json:"media_paid_only_effective_at"` // 新充值新规则生效时间点（RFC3339，空=全部历史）
+	ModelPlazaRequireAuth    bool   `json:"model_plaza_require_auth"`
+	ModelPlazaDescription    string `json:"model_plaza_description"`
+	PluginManagementEnabled  bool   `json:"plugin_management_enabled"`
 
 	// Claude Code version check
 	MinClaudeCodeVersion string
@@ -450,10 +452,11 @@ type PublicSettings struct {
 	SubscriptionEnabled bool `json:"subscription_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
-	ModelPlazaEnabled       bool `json:"model_plaza_enabled"`
-	MediaPaidOnlyEnabled    bool `json:"media_paid_only_enabled"`
-	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
-	PluginManagementEnabled bool `json:"plugin_management_enabled"`
+	ModelPlazaEnabled        bool `json:"model_plaza_enabled"`
+	MediaPaidOnlyEnabled     bool `json:"media_paid_only_enabled"`
+	MediaPaidQuotaMultiplier int  `json:"media_paid_quota_multiplier"`
+	ModelPlazaRequireAuth    bool `json:"model_plaza_require_auth"`
+	PluginManagementEnabled  bool `json:"plugin_management_enabled"`
 
 	// Affiliate (邀请返利) feature toggle
 	AffiliateEnabled bool `json:"affiliate_enabled"`

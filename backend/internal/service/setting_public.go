@@ -243,6 +243,8 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
 		SettingKeyMediaPaidOnlyEnabled,
+		SettingKeyMediaPaidQuotaMultiplier,
+		SettingKeyMediaPaidOnlyEffectiveAt,
 		SettingKeyPluginManagementEnabled,
 		SettingKeyAffiliateEnabled,
 		// 营销文案金额：新用户注册赠送额度与邀请注册奖励。前端首页/推广横幅
@@ -404,10 +406,11 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 
 		SubscriptionEnabled: !isFalseSettingValue(settings[SettingKeySubscriptionEnabled]),
 
-		ModelPlazaEnabled:       settings[SettingKeyModelPlazaEnabled] == "true",
-		MediaPaidOnlyEnabled:    settings[SettingKeyMediaPaidOnlyEnabled] == "true",
-		ModelPlazaRequireAuth:   settings[SettingKeyModelPlazaRequireAuth] == "true",
-		PluginManagementEnabled: settings[SettingKeyPluginManagementEnabled] == "true",
+		ModelPlazaEnabled:        settings[SettingKeyModelPlazaEnabled] == "true",
+		MediaPaidOnlyEnabled:     settings[SettingKeyMediaPaidOnlyEnabled] == "true",
+		MediaPaidQuotaMultiplier: NormalizeMediaPaidQuotaMultiplier(parseMediaPaidQuotaMultiplier(settings[SettingKeyMediaPaidQuotaMultiplier])),
+		ModelPlazaRequireAuth:    settings[SettingKeyModelPlazaRequireAuth] == "true",
+		PluginManagementEnabled:  settings[SettingKeyPluginManagementEnabled] == "true",
 
 		AffiliateEnabled: settings[SettingKeyAffiliateEnabled] == "true",
 
@@ -690,6 +693,7 @@ type PublicSettingsInjectionPayload struct {
 	SubscriptionEnabled           bool `json:"subscription_enabled"`
 	ModelPlazaEnabled             bool `json:"model_plaza_enabled"`
 	MediaPaidOnlyEnabled          bool `json:"media_paid_only_enabled"`
+	MediaPaidQuotaMultiplier      int  `json:"media_paid_quota_multiplier"`
 	ModelPlazaRequireAuth         bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled       bool `json:"plugin_management_enabled"`
 	AffiliateEnabled              bool `json:"affiliate_enabled"`
@@ -785,6 +789,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		SubscriptionEnabled:                  settings.SubscriptionEnabled,
 		ModelPlazaEnabled:                    settings.ModelPlazaEnabled,
 		MediaPaidOnlyEnabled:                 settings.MediaPaidOnlyEnabled,
+		MediaPaidQuotaMultiplier:             settings.MediaPaidQuotaMultiplier,
 		ModelPlazaRequireAuth:                settings.ModelPlazaRequireAuth,
 		PluginManagementEnabled:              settings.PluginManagementEnabled,
 		AffiliateEnabled:                     settings.AffiliateEnabled,
